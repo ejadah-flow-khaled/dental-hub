@@ -327,9 +327,13 @@ export function pgCtl(releaseRoot, platform = process.platform, arch = process.a
 const postmasterPid = (pgDir) => { try { return Number(fs.readFileSync(path.join(pgDir, 'postmaster.pid'), 'utf8').split('\n')[0]) || null; } catch { return null; } };
 /** Asks a running database to close ("fast": open work is rolled back, files are flushed). Safe to call when nothing runs. */
 export function stopDatabase(releaseRoot, pgDir, log = () => undefined) {
-  const pid = postmasterPid(pgDir); if (!pid || !alive(pid)) return { asked: false, state: dbState(pgDir) };
   const ctl = pgCtl(releaseRoot); if (!ctl) { log('pg_ctl was not found, the database cannot be asked to close'); return { asked: false, state: dbState(pgDir) }; }
-  const r = spawnSync(ctl, ['stop', '-D', pgDir, '-m', 'fast', '-w', '-t', '60'], { encoding: 'utf8' }); log(`pg_ctl stop: exit ${r.status} ${(r.stdout || '').trim()} ${(r.stderr || '').trim()}`);
+  // pg_ctl is asked even when the pid file says nothing is running: on Windows the app can end in a way that takes its
+  // database with it, and pg_ctl is the one tool that knows whether a server is really there. Asking a stopped or empty
+  // folder is harmless and comes back at once.
+  const pid = postmasterPid(pgDir);
+  const r = spawnSync(ctl, ['stop', '-D', pgDir, '-m', 'fast', '-w', '-t', '60'], { encoding: 'utf8' });
+  log(`pg_ctl stop (postmaster ${pid ?? 'not in the pid file'}): exit ${r.status} ${(r.stdout || '').trim()} ${(r.stderr || '').trim()}`);
   return { asked: true, exit: r.status, state: dbState(pgDir) };
 }
 
@@ -362,16 +366,22 @@ export async function runService(cfg, { releaseRoot = path.resolve(HERE, '..'), 
   };
   const stop = async (why) => {
     if (stopping) return; stopping = true; note(`stop asked (${why})`);
+    // Linux and Mac: SIGTERM lets the server close its connections and its database.
+    // Windows has no such signal: the server is ended at once, and ending it takes the database with it, so the database
+    // is asked to close first, while the app is still there and the database is still running.
+    // DH_STOP_LIKE_WINDOWS=1 makes Linux take the Windows road, so that road can be tried without a Windows machine.
+    const hard = process.platform === 'win32' || process.env.DH_STOP_LIKE_WINDOWS === '1';
+    let db = hard ? stopDatabase(releaseRoot, plan.pgDir, note) : null;
+    if (db) note(`database asked to close first: ${db.asked ? 'yes' : 'no'}, state on disk: ${db.state}`);
     if (child) {
       const c = child, gone = new Promise((r) => c.once('exit', r));
-      // Linux and Mac: SIGTERM lets the server close its connections and its database. Windows has no such signal: the server is ended at once and the database is closed by the next step.
-      // DH_STOP_LIKE_WINDOWS=1 makes Linux take the Windows road (end at once, then close the database), so that road can be tried without a Windows machine.
-      const hard = process.platform === 'win32' || process.env.DH_STOP_LIKE_WINDOWS === '1';
       c.kill(hard ? 'SIGKILL' : 'SIGTERM');
       await Promise.race([gone, sleep(45000)]); if (child) { note('the server did not end in 45 seconds, ending it hard'); try { c.kill('SIGKILL'); } catch { /* already gone */ } await Promise.race([gone, sleep(5000)]); }
     }
-    const db = stopDatabase(releaseRoot, plan.pgDir, note), state = dbState(plan.pgDir), clean = state === 'shut down' || state === 'no database yet' || !!cfg.databaseUrl;
-    writeJson(plan.lastStopFile, { at: new Date().toISOString(), why, databaseState: state, clean, askedDatabase: db.asked });
+    if (!db) db = stopDatabase(releaseRoot, plan.pgDir, note);
+    else if (db.state !== 'shut down' && db.state !== 'no database yet') { const again = stopDatabase(releaseRoot, plan.pgDir, note); db = { asked: db.asked || again.asked, exit: again.exit, state: again.state }; }
+    const state = dbState(plan.pgDir), clean = state === 'shut down' || state === 'no database yet' || !!cfg.databaseUrl;
+    writeJson(plan.lastStopFile, { at: new Date().toISOString(), why, databaseState: state, clean, askedDatabase: db.asked, databaseStopExit: db.exit ?? null });
     note(`stopped. database state on disk: ${state}${clean ? '' : ' (NOT a clean stop)'}`);
     fs.rmSync(plan.pidFile, { force: true }); fs.rmSync(plan.stopFile, { force: true }); exit(0);
   };

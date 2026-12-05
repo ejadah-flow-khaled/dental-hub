@@ -82,7 +82,7 @@ jobs:
           $state = node $env:DH_SCRIPT dbstate
           Write-Host "database state on disk: $state"
           Get-Content 'C:\ProgramData\DentalHub\run\last-stop.json' | Write-Host
-          if ($state -ne 'shut down') { throw "the database was not closed cleanly: $state" }
+          if ($state -ne 'shut down') { Get-Content 'C:\ProgramData\DentalHub\logs\service.log' -Tail 40 | Write-Host; throw "the database was not closed cleanly: $state" }
           if (Get-Process postgres -ErrorAction SilentlyContinue) { throw 'database processes are still running' }
           Start-ScheduledTask -TaskName DentalHub
           node $env:DH_SCRIPT health --wait 300
