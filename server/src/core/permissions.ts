@@ -111,6 +111,7 @@ export const PERMISSIONS: { key: string; module: string; label: string; label_ar
   { key: 'settings.lists.manage', module: 'Settings', label: 'Manage expense categories and treasuries', label_ar: 'إدارة بنود المصروفات والخزائن' },
   { key: 'logs.messages.view', module: 'Logs', label: 'View sent messages log', label_ar: 'عرض سجل الرسائل المرسلة' },
   { key: 'settings.messaging.manage', module: 'Settings', label: 'Set up email and WhatsApp sending', label_ar: 'إعداد إرسال الإيميل والواتساب' },
+  { key: 'messages.auto.manage', module: 'Settings', label: 'Switch automatic messages on and off', label_ar: 'تشغيل وإيقاف الرسائل الأوتوماتيك' },
 ];
 export const ALL_KEYS = PERMISSIONS.map((p) => p.key);
 const pick = (...prefixes: string[]) => ALL_KEYS.filter((k) => prefixes.some((p) => k === p || k.startsWith(p + '.')));

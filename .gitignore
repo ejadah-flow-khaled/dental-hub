@@ -22,6 +22,7 @@ server/models/*.onnx.data
 server/models/LICENSE-*
 server/models/NOTICE-*
 server/models/installed.json
+server/models/speech/
 
 # backups made by npm run backup
 backups/

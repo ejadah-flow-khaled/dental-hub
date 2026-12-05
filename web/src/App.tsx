@@ -14,6 +14,7 @@ import { AssociatesPage, InventoryPage, LabPage } from './pages/Ops';
 import { CrmPage } from './pages/Crm';
 import { PlansPage, PublicCase, PublicPlan, PublicPortal } from './pages/Hub';
 import { PortalApp } from './pages/PortalLogin';
+import { ForcedTwoFactor, TwoFactorBanner, useTwoFactorWatch } from './pages/Security2';
 import { CasesPage, DesignPage, FacultyPage, LabProdPage, OutreachPage, RadiologyPage } from './pages/Hub2';
 import { AlertsPanel, AnalyticsPage, ClockButton, TasksPanel } from './pages/Analytics';
 import { SharePage } from './pages/Imaging';
@@ -106,6 +107,7 @@ function Shell() {
           <button className="btn" data-act="account" onClick={() => setAccount(true)}>{secT(lang, t)('My account')}</button>
           <button className="btn" onClick={logout}>{t('Log out')}</button>
         </header>
+        <TwoFactorBanner state={(me as any).two_factor} lang={lang} onOpen={() => setAccount(true)} />
         {account && <AccountModal onClose={() => setAccount(false)} />}
         <Routes>
           <Route path="/" element={can('dashboard.view') ? <Dashboard /> : <Navigate to="/patients" />} />
@@ -134,7 +136,9 @@ function Shell() {
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined), [lookups, setLookups] = useState<any>({ rooms: [], visitTypes: [], doctors: [], staff: [] });
   const [lang, setLangState] = useState<Lang>((localStorage.getItem('lang') as Lang) || 'en'), [branch, setBranchState] = useState(localStorage.getItem('branch') || ''), [err, setErr] = useState('');
-  const load = () => api<Me>('/api/me').then(async (m) => { setLookups(await api('/api/lookups')); setMe(m); }).catch((e) => { if (e.status === 401) setMe(null); else setErr(e.message); });
+  // A limited session (two factor required by the group, not set up yet) may ask only who it is: nothing else is loaded for it.
+  const load = () => api<Me>('/api/me').then(async (m) => { if (!(m as any).two_factor?.limited) setLookups(await api('/api/lookups')); setMe(m); }).catch((e) => { if (e.status === 401) setMe(null); else setErr(e.message); });
+  useTwoFactorWatch(load);
   useEffect(() => { load(); }, []);
   useEffect(() => { document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'; }, [lang]);
   const state = useMemo(() => me && ({
@@ -149,5 +153,6 @@ export function App() {
   if (err) return <div className="page"><Err msg={err} /></div>;
   if (me === undefined) return null;
   if (!me || !state) return <Login onDone={load} />;
+  if ((me as any).two_factor?.limited) return <ForcedTwoFactor user={me.user as any} lang={lang} setLang={state.setLang} onDone={load} />;
   return <AppCtx.Provider value={state}><Shell /></AppCtx.Provider>;
 }

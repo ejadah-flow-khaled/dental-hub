@@ -20,6 +20,7 @@ export async function createApp() {
   app.use('/api/pub/portal/:token/photo', express.raw({ type: () => true, limit: '15mb' }));   // a photo sent by a patient from the portal
   app.use('/api/portal/session/photo', express.raw({ type: () => true, limit: '15mb' }));      // the same photo, sent by a patient who logged in to the portal
   app.use('/api/files/:id/analyse', express.raw({ type: () => true, limit: '20mb' }));          // the picture to analyse, sent by the viewer as plain RGB bytes
+  app.use('/api/ai/transcribe', (req: any, res: any, next: any) => (req.method === 'POST' ? express.raw({ type: () => true, limit: '32mb' })(req, res, next) : next()));   // a recording to turn into text: plain 16 bit samples, never stored
   app.use('/api/ai/face-landmarks', express.raw({ type: () => true, limit: '2mb' }));            // a face photo for the smile design tool, plain RGB bytes, at most 640 pixels a side
   app.use('/api/pub/wa/:hook', express.raw({ type: () => true, limit: '2mb' }));                 // Meta's webhook: the signature is checked over the exact bytes received
   // The same server hands out the web app, so the browser and the desktop shell load one address.

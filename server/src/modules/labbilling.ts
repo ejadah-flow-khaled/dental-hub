@@ -25,6 +25,9 @@ const log = (q: Q, orgId: string, userId: string | null | undefined, action: str
   q('insert into audit_log(org_id, user_id, action, entity, entity_id, summary) values ($1,$2,$3,$4,$5,$6)', [orgId, userId ?? null, action, entity, id, summary]);
 const orgName = async (q: Q, id: string) => (await q('select name from organisations where id = $1', [id]))[0]?.name ?? '';
 const money = (n: any) => Math.round(Number(n || 0) * 100) / 100;
+/** What a lab invoice can bill: delivered work, or a case the lab agreed to cancel after work started and charges for (labcancel.ts). */
+const BILLABLE = `((c.stage = 'delivered' and c.cancelled_at is null) or (c.cancelled_at is not null and coalesce(c.cancel_charge, 0) > 0))`;
+const LINE_PRODUCT = `case when c.cancelled_at is not null then 'Cancellation charge: ' || coalesce(p.name, c.note, 'case') else coalesce(p.name, c.note) end`;
 /** paid, part paid or unpaid, against the invoice total after its credit notes. */
 const payStatus = (net: number, paid: number) => (paid >= net ? 'paid' : paid > 0 ? 'part_paid' : 'unpaid');
 
@@ -112,11 +115,11 @@ export async function labInvoice(q: Q, lab: Who, id: string) {
     lines: await q('select id, case_id, case_number, order_number, product, teeth, price from lab_invoice_lines where invoice_id = $1 order by case_number', [id]),
     credits: (await q(`${INV_SQL} and i.credit_of = $1 order by i.number`, [id])).map(shape) };
 }
-/** Delivered cases of one clinic that are on no invoice yet. Cancelled cases are never offered. */
+/** Cases of one clinic that are on no invoice yet: delivered ones, and cancelled ones the lab charges for. A case cancelled without a charge is never offered. */
 export async function invoiceable(q: Q, lab: Who, linkId: string) {
   const l = await labLink(q, lab.orgId, linkId);
-  return q(`select c.id, c.number, c.patient_ref, coalesce(p.name, c.note) as product, c.teeth, c.price, c.delivered_at, c.is_remake from lab_cases c left join lab_products p on p.id = c.product_id
-    where c.source_org_id = $1 and c.stage = 'delivered' and c.invoice_id is null and c.cancelled_at is null and c.deleted_at is null order by c.number`, [l.clinic_org_id]);
+  return q(`select c.id, c.number, c.patient_ref, ${LINE_PRODUCT} as product, c.teeth, c.price, c.delivered_at, c.is_remake, (c.cancelled_at is not null) as cancelled, c.cancelled_at, c.cancel_charge_note from lab_cases c left join lab_products p on p.id = c.product_id
+    where c.source_org_id = $1 and ${BILLABLE} and c.invoice_id is null and c.deleted_at is null order by c.number`, [l.clinic_org_id]);
 }
 const nextNumber = async (q: Q, labOrg: string) => { await q('select pg_advisory_xact_lock(hashtext($1))', [`lab_invoices:${labOrg}`]); return (await q('select coalesce(max(number), 0) + 1 as n from lab_invoices'))[0].n as number; };
 
@@ -124,9 +127,9 @@ const nextNumber = async (q: Q, labOrg: string) => { await q('select pg_advisory
 export async function createInvoice(q: Q, lab: Who, linkId: string, caseIds: string[], note?: string) {
   const l = await labLink(q, lab.orgId, linkId, true);
   const ids = [...new Set((Array.isArray(caseIds) ? caseIds : []).filter((x) => /^[0-9a-f-]{36}$/i.test(String(x))))]; if (!ids.length) throw new BadRequestException('Choose at least one delivered case');
-  const cases = await q(`select c.id, c.number, c.teeth, c.price, c.source_order_id, coalesce(p.name, c.note) as product from lab_cases c left join lab_products p on p.id = c.product_id
-    where c.id = any($1::uuid[]) and c.source_org_id = $2 and c.stage = 'delivered' and c.invoice_id is null and c.cancelled_at is null and c.deleted_at is null order by c.number for update of c`, [ids, l.clinic_org_id]);
-  if (cases.length !== ids.length) throw new BadRequestException('Some of these cases cannot be invoiced: a case must be delivered, belong to this clinic, not be cancelled, and not be on another invoice');
+  const cases = await q(`select c.id, c.number, c.teeth, c.price, c.source_order_id, ${LINE_PRODUCT} as product from lab_cases c left join lab_products p on p.id = c.product_id
+    where c.id = any($1::uuid[]) and c.source_org_id = $2 and ${BILLABLE} and c.invoice_id is null and c.deleted_at is null order by c.number for update of c`, [ids, l.clinic_org_id]);
+  if (cases.length !== ids.length) throw new BadRequestException('Some of these cases cannot be invoiced: a case must be delivered or cancelled with a charge, belong to this clinic, and not be on another invoice');
   // the clinic's own order numbers, so the clinic can match each line; order facts only
   const orderIds = cases.map((c) => c.source_order_id).filter(Boolean);
   const orders: any[] = orderIds.length ? await asOrg(q, lab.orgId, l.clinic_org_id, () => q('select id, number from lab_orders where id = any($1::uuid[])', [orderIds])) : [];
@@ -221,7 +224,7 @@ export async function clinicStatement(q: Q, lab: Who) {
       coalesce((select -sum(i.total) from lab_invoices i where i.clinic_org_id = l.clinic_org_id and i.kind = 'credit' and i.deleted_at is null), 0) as credited,
       coalesce((select sum(i.paid) from lab_invoices i where i.clinic_org_id = l.clinic_org_id and i.kind = 'invoice' and i.status = 'issued' and i.deleted_at is null), 0) as paid,
       coalesce((select sum(i.total) - sum(i.paid) from lab_invoices i where i.clinic_org_id = l.clinic_org_id and i.status = 'issued' and i.deleted_at is null), 0) as balance,
-      coalesce((select sum(c.price) from lab_cases c where c.source_org_id = l.clinic_org_id and c.stage = 'delivered' and c.invoice_id is null and c.cancelled_at is null and c.deleted_at is null), 0) as not_invoiced
+      coalesce((select sum(c.price) from lab_cases c where c.source_org_id = l.clinic_org_id and ${BILLABLE} and c.invoice_id is null and c.deleted_at is null), 0) as not_invoiced
     from lab_links l where l.lab_org_id = $1 group by l.clinic_org_id order by 2`, [lab.orgId]);
 }
 
@@ -275,7 +278,7 @@ export async function cancelOnHub(q: Q, clinic: Who, orderId: string, reason?: s
   const done = await asOrg(q, clinic.orgId, o.lab_org, async () => {
     const [c] = await q('select id, number, stage, cancelled_at from lab_cases where id = $1 and source_org_id = $2 and deleted_at is null for update', [o.hub_case_id, clinic.orgId]); if (!c) return null;
     if (c.cancelled_at) return c;
-    if (!BEFORE_MILLING.includes(c.stage)) throw new BadRequestException('The lab already started milling this case, so it cannot be cancelled from here. Call the lab to stop it.');
+    if (!BEFORE_MILLING.includes(c.stage)) throw new BadRequestException('The lab already started milling this case, so it cannot be cancelled at once from here. Send a cancellation request and the lab will answer it. Call the lab if it is urgent.');
     await q(`update lab_cases set cancelled_at = now(), cancel_reason = $2, stage_log = stage_log || jsonb_build_object('stage', 'cancelled', 'at', now(), 'by', $3::text), updated_at = now() where id = $1`, [c.id, why, me]);
     await log(q, o.lab_org, null, 'update', 'lab_case', c.id, `Cancelled by ${me}, their order ${o.number}. Reason: ${why}`);
     return c;

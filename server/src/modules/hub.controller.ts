@@ -293,7 +293,7 @@ export class HubController {
   @Perm('labprod.view') @Get('labprod/stats')
   labStats(@CurrentAuth() a: Auth) {
     return tx(a, async (q) => ({
-      clients: await q(`select client, count(*)::int as cases, sum(price) as billed, sum(paid) as paid, sum(price - paid) as balance from lab_cases where deleted_at is null and cancelled_at is null group by 1 order by 3 desc`),
+      clients: await q(`select client, count(*)::int as cases, sum(price) as billed, sum(paid) as paid, sum(price - paid) as balance from lab_cases where deleted_at is null and (cancelled_at is null or coalesce(cancel_charge, 0) > 0) group by 1 order by 3 desc`),
       clinics: await clinicStatement(q, a),   // linked clinics: invoiced, credited, paid, still owed, and delivered work not invoiced yet
       technicians: await q(`select coalesce(u.name, 'Unassigned') as technician, count(*)::int as cases, count(*) filter (where c.stage <> 'delivered')::int as open from lab_cases c left join users u on u.id = c.technician_id where c.deleted_at is null and c.cancelled_at is null group by 1 order by 2 desc`),
       totals: (await q(`select count(*)::int as cases, count(*) filter (where is_remake)::int as remakes, count(*) filter (where stage = 'delivered')::int as delivered, count(*) filter (where stage = 'delivered' and delivered_at::date <= due_on)::int as on_time, count(*) filter (where due_on < current_date and stage <> 'delivered')::int as late from lab_cases where deleted_at is null and cancelled_at is null`))[0] }));

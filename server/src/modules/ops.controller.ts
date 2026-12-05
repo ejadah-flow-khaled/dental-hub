@@ -24,7 +24,9 @@ export class OpsController {
       const one = async (ok: boolean, sql: string, col: string | null, extra: any[] = []) => { if (!ok) return 0; const params = [...extra]; const w = col ? branchClause(a, col, params, branch) : ''; return Number((await q(sql.replace('$W', w), params))[0].n); };
       return {
         lab: await one(has('lab.view'), `select count(*) as n from lab_orders x where x.deleted_at is null and x.due_on < current_date and x.status in ('sent','in_lab')$W`, 'x.branch_id'),
-        crm: await one(has('crm.view'), `select count(*) as n from leads x where x.deleted_at is null and x.stage not in ('won','lost') and x.next_follow_up <= current_date${has('crm.view_all') ? '' : ' and x.owner_id = $1'}$W`, 'x.branch_id', has('crm.view_all') ? [] : [a.userId]),
+        crm: await one(has('crm.view'), `select count(*) as n from leads x where x.deleted_at is null and x.stage not in ('won','lost') and x.next_follow_up <= current_date${has('crm.view_all') ? '' : ' and x.owner_id = $1'}$W`, 'x.branch_id', has('crm.view_all') ? [] : [a.userId])
+          // unread messages from patients in the inbox (email replies, and WhatsApp when the clinic switched it on)
+          + await one(has('messages.send'), `select count(*) as n from msg_inbound i join patients p on p.id = i.patient_id where i.read_at is null and i.kind = 'message'$W`, 'p.branch_id'),
         finances: await one(has('expenses.view'), `select count(*) as n from expenses x where x.deleted_at is null and x.paid < x.amount and x.due_on < current_date$W`, 'x.branch_id'),
         inventory: await one(has('inventory.view'), `select count(*) as n from items i where i.deleted_at is null and coalesce((select sum(m.qty) from stock_moves m where m.item_id = i.id$W), 0) <= i.min_qty`, 'm.branch_id'),
         tasks: await one(has('tasks.view'), `select count(*) as n from tasks x where x.deleted_at is null and x.status = 'open' and x.assignee_id = $1 and (x.due_on is null or x.due_on <= current_date)`, null, [a.userId]),
@@ -115,7 +117,7 @@ export class OpsController {
   saveClinic(@CurrentAuth() a: Auth, @Body() b: any) {
     if (!String(b.name || '').trim()) throw new BadRequestException('Name is required');
     const s = b.settings ?? {}, keep = Object.fromEntries(['phone', 'address', 'address_ar', 'tax_number', 'commercial_register', 'invoice_footer', 'invoice_footer_ar', 'opens', 'closes', 'whatsapp'].map((k) => [k, String(s[k] ?? '').slice(0, 500)]));
-    return tx(a, async (q) => { await q('update organisations set name = $2, name_ar = $3, settings = $4::jsonb where id = $1', [a.orgId, b.name.trim(), b.name_ar || null, JSON.stringify(keep)]); await audit(q, a, 'update', 'clinic_profile', a.orgId); return { ok: true }; });
+    return tx(a, async (q) => { await q("update organisations set name = $2, name_ar = $3, settings = coalesce(settings, '{}'::jsonb) || $4::jsonb where id = $1", [a.orgId, b.name.trim(), b.name_ar || null, JSON.stringify(keep)]); await audit(q, a, 'update', 'clinic_profile', a.orgId); return { ok: true }; });
   }
 
   // ---------- dashboard tabs: payments, inventory, summary

@@ -157,12 +157,14 @@ export async function enqueueMessage(q: Q, a: { orgId: string; userId?: string |
   if (text.length > 4000) throw new BadRequestException('The message is longer than 4,000 characters');
   const s = await loadSettings(q, a.orgId), cfg = s.config;
   if (!channelReady(s, m.channel)) throw new BadRequestException(m.channel === 'email' ? 'Email sending is not set up. IT sets it up in Settings, Messaging' : 'WhatsApp sending from the system is switched off. IT sets it up in Settings, Messaging');
-  const [p] = await q(`select p.id, p.branch_id, p.email, p.no_marketing, p.no_email, p.no_whatsapp, pe.full_name, pe.phone from patients p join persons pe on pe.id = p.person_id where p.id = $1 and p.deleted_at is null`, [m.patient_id]);
+  const [p] = await q(`select p.id, p.branch_id, p.email, p.email_bad, p.no_marketing, p.no_email, p.no_whatsapp, pe.full_name, pe.phone from patients p join persons pe on pe.id = p.person_id where p.id = $1 and p.deleted_at is null`, [m.patient_id]);
   if (!p) throw new NotFoundException('Patient not found');
   if (m.channel === 'email' ? p.no_email : p.no_whatsapp) throw new BadRequestException(m.channel === 'email' ? 'This patient asked not to get emails' : 'This patient asked not to get WhatsApp messages');
   if (m.purpose === 'campaign' && p.no_marketing) throw new BadRequestException('This patient asked not to get offers');
   let to: string;
-  if (m.channel === 'email') { to = String(m.to ?? p.email ?? '').trim().toLowerCase(); if (!to) throw new BadRequestException('This patient has no email address'); if (!EMAIL.test(to)) throw new BadRequestException('The email address of this patient is not valid'); }
+  if (m.channel === 'email') { to = String(m.to ?? p.email ?? '').trim().toLowerCase(); if (!to) throw new BadRequestException('This patient has no email address'); if (!EMAIL.test(to)) throw new BadRequestException('The email address of this patient is not valid');
+    // a mail server reported this address as not existing (see inbox.ts): nothing more goes to it until staff correct it in the patient file
+    if (p.email_bad && to === String(p.email ?? '').trim().toLowerCase()) throw new BadRequestException('The last email to this address came back as not deliverable. Correct the address in the patient file first'); }
   else { const raw = String(m.to ?? p.phone ?? '').trim(); if (!raw) throw new BadRequestException('This patient has no mobile number'); const n = intlPhone(raw, cfg.country_code); if (!n) throw new BadRequestException('The mobile number of this patient is not valid'); to = n; }
   const ar = isArabic(text), [org] = await q('select name, name_ar from organisations where id = $1', [a.orgId]);
   let template: string | null = null, vars: any = {};
@@ -294,10 +296,13 @@ export async function runOutboxOnce(opts: { orgId?: string; batch?: number } = {
   return out;
 }
 let timer: NodeJS.Timeout | null = null, busy = false;
+/** Other parts of the server that work on the same timer (automatic messages, reading the mailbox). Each runs before the outbox round, and a failure in one never stops the others. */
+export const tickHooks: { name: string; run: () => Promise<unknown> }[] = [];
 /** Started once by the server. Off with DH_MSG_WORKER=off. A round never overlaps the one before it. */
 export function startMessagingWorker(): boolean {
   if (timer || process.env.DH_MSG_WORKER === 'off') return false;
-  timer = setInterval(async () => { if (busy) return; busy = true; try { await runOutboxOnce(); } catch (e: any) { console.error('Messaging worker:', e?.message ?? e); } finally { busy = false; } }, Math.max(1000, Number(process.env.DH_MSG_TICK_MS) || 5000));
+  timer = setInterval(async () => { if (busy) return; busy = true;
+    try { for (const h of tickHooks) { try { await h.run(); } catch (e: any) { console.error(`${h.name}:`, e?.message ?? e); } } await runOutboxOnce(); } catch (e: any) { console.error('Messaging worker:', e?.message ?? e); } finally { busy = false; } }, Math.max(1000, Number(process.env.DH_MSG_TICK_MS) || 5000));
   timer.unref(); return true;
 }
 export function stopMessagingWorker() { if (timer) clearInterval(timer); timer = null; }

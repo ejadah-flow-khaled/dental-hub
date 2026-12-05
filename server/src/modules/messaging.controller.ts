@@ -98,7 +98,7 @@ export class MessagingController {
   // ---------- the patient's own choice per channel
   @Perm('patients.view') @Get('patients/:id/channels')
   patientChannels(@CurrentAuth() a: Auth, @Param('id') id: string) {
-    return tx(a, async (q) => { const [p] = await q('select p.id, p.email, pe.phone, p.no_email, p.no_whatsapp, p.no_marketing from patients p join persons pe on pe.id = p.person_id where p.id = $1 and p.deleted_at is null', [id]); if (!p) throw new NotFoundException(); return p; });
+    return tx(a, async (q) => { const [p] = await q('select p.id, p.email, pe.phone, p.no_email, p.no_whatsapp, p.no_marketing, p.email_bad, p.email_bad_reason, p.lang from patients p join persons pe on pe.id = p.person_id where p.id = $1 and p.deleted_at is null', [id]); if (!p) throw new NotFoundException(); return p; });
   }
   @Perm('patients.edit') @Post('patients/:id/channels')
   setPatientChannels(@CurrentAuth() a: Auth, @Param('id') id: string, @Body() b: any) {

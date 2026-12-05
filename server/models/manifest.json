@@ -1,5 +1,5 @@
 {
- "note": "One entry per engine. The weight files (.onnx, .pt) are never stored in the repository: run `node scripts/fetch-models.mjs`. To add another ONNX detection model, add an entry under engines and put its file in this folder; no code change is needed. Services are optional engines that run as a local Python service on the same server. See docs/AI-LICENSING.md.",
+ "note": "One entry per engine. The weight files (.onnx, .pt) are never stored in the repository: run `node scripts/fetch-models.mjs`. To add another ONNX detection model, add an entry under engines and put its file in this folder; no code change is needed. Services are optional engines that run as a local Python service on the same server. See docs/AI-LICENSING.md. Speech to text models are listed under speech_engines and live in server/models/speech/<key>/ after `node scripts/fetch-models.mjs --only speech`.",
  "engines": [
   {
    "key": "oralxrays9-yolo26m",
@@ -174,6 +174,161 @@
    "source": "https://github.com/gaudot/SlicerDentalSegmentator, weights: Zenodo record 10829675",
    "install": "To install it, run on the server: node scripts/fetch-models.mjs --only dentalsegmentator --install-tools",
    "status": "Export script and engine written; the engine is tested with a stand in network; the real weights have not been run yet."
+  }
+ ],
+ "speech_engines": [
+  {
+   "key": "whisper-small",
+   "name": "Whisper small (multilingual, 8 bit ONNX)",
+   "version": "Xenova export, 8 bit",
+   "folder": "speech/whisper-small",
+   "languages": [
+    "en",
+    "ar"
+   ],
+   "size_mb": 250,
+   "base_url": "https://huggingface.co/Xenova/whisper-small/resolve/main/",
+   "npm_mirror": "sts-whisper-small",
+   "files": [
+    {
+     "name": "onnx/encoder_model_quantized.onnx",
+     "bytes": 92324809,
+     "sha256": "969f5ac12974340386bf7a02ea6626003e5e2dee396ffc6ab0eec282bf55ba06"
+    },
+    {
+     "name": "onnx/decoder_model_merged_quantized.onnx",
+     "bytes": 156780950,
+     "sha256": "fcfc6100dc7339e7507e10f8b274350be7c4f8d8b575f0293f94cc0e156d6d24"
+    },
+    {
+     "name": "config.json"
+    },
+    {
+     "name": "generation_config.json"
+    },
+    {
+     "name": "vocab.json"
+    },
+    {
+     "name": "added_tokens.json"
+    },
+    {
+     "name": "merges.txt"
+    }
+   ],
+   "checksums_from": "the copies run on the build workspace of 5 December 2026, taken from the npm mirror package named here. If the files from Hugging Face give other checksums, the install script says so.",
+   "licence": "MIT (Whisper by OpenAI: code and weights)",
+   "source": "https://huggingface.co/Xenova/whisper-small (ONNX export of https://github.com/openai/whisper)",
+   "research_only": true,
+   "note": "The default. General speech model, not trained on dental speech and not a medical device. English checked on one public recording; Arabic not checked yet.",
+   "hints": {
+    "en": "Dental visit note. Complaint, symptoms, findings, diagnosis, treatment done, next visit. Caries, pulpitis, periapical lesion, composite filling, root canal treatment, crown, extraction, scaling, implant, upper right, lower left, mesial, distal, buccal, lingual, occlusal.",
+    "ar": "ملاحظة زيارة أسنان. الشكوى، الأعراض، الفحص، التشخيص، العلاج، الزيارة الجاية. تسوس، التهاب عصب، حشو كومبوزيت، علاج جذور، تاج، خلع، تنظيف جير، زرعة، ضرس، فوق يمين، تحت شمال."
+   },
+   "install": "node scripts/fetch-models.mjs --only speech --speech small",
+   "licence_note": "Whisper by OpenAI: MIT licence for code and weights (https://github.com/openai/whisper, LICENSE). The ONNX export is the public one on Hugging Face under Xenova/whisper-small; the licence stated on that page: Pending source"
+  },
+  {
+   "key": "whisper-base",
+   "name": "Whisper base (multilingual, 8 bit ONNX)",
+   "version": "Xenova export, 8 bit",
+   "folder": "speech/whisper-base",
+   "languages": [
+    "en",
+    "ar"
+   ],
+   "size_mb": 80,
+   "base_url": "https://huggingface.co/Xenova/whisper-base/resolve/main/",
+   "npm_mirror": "sts-whisper-base",
+   "files": [
+    {
+     "name": "onnx/encoder_model_quantized.onnx",
+     "bytes": 23200850,
+     "sha256": "3e345e977b55620a37c0c2b2af0644e019afdfad562dcf71eb929bb7274285f9"
+    },
+    {
+     "name": "onnx/decoder_model_merged_quantized.onnx",
+     "bytes": 53707539,
+     "sha256": "a6beb6baabb66f00b6a686d828c95ffca6146d51900cbad0266cad38f64cf861"
+    },
+    {
+     "name": "config.json"
+    },
+    {
+     "name": "generation_config.json"
+    },
+    {
+     "name": "vocab.json"
+    },
+    {
+     "name": "added_tokens.json"
+    },
+    {
+     "name": "merges.txt"
+    }
+   ],
+   "checksums_from": "the copies run on the build workspace of 5 December 2026, taken from the npm mirror package named here. If the files from Hugging Face give other checksums, the install script says so.",
+   "licence": "MIT (Whisper by OpenAI: code and weights)",
+   "source": "https://huggingface.co/Xenova/whisper-base (ONNX export of https://github.com/openai/whisper)",
+   "research_only": true,
+   "note": "Smaller and faster than small, for a weak server. Expect more wrong words, most of all in Arabic. Not a medical device.",
+   "hints": {
+    "en": "Dental visit note. Complaint, symptoms, findings, diagnosis, treatment done, next visit. Caries, pulpitis, periapical lesion, composite filling, root canal treatment, crown, extraction, scaling, implant, upper right, lower left, mesial, distal, buccal, lingual, occlusal.",
+    "ar": "ملاحظة زيارة أسنان. الشكوى، الأعراض، الفحص، التشخيص، العلاج، الزيارة الجاية. تسوس، التهاب عصب، حشو كومبوزيت، علاج جذور، تاج، خلع، تنظيف جير، زرعة، ضرس، فوق يمين، تحت شمال."
+   },
+   "install": "node scripts/fetch-models.mjs --only speech --speech base",
+   "licence_note": "Whisper by OpenAI: MIT licence for code and weights (https://github.com/openai/whisper, LICENSE). The ONNX export is the public one on Hugging Face under Xenova/whisper-base; the licence stated on that page: Pending source"
+  },
+  {
+   "key": "whisper-tiny",
+   "name": "Whisper tiny (multilingual, 8 bit ONNX)",
+   "version": "Xenova export, 8 bit",
+   "folder": "speech/whisper-tiny",
+   "languages": [
+    "en",
+    "ar"
+   ],
+   "size_mb": 45,
+   "base_url": "https://huggingface.co/Xenova/whisper-tiny/resolve/main/",
+   "npm_mirror": "sts-whisper-tiny",
+   "files": [
+    {
+     "name": "onnx/encoder_model_quantized.onnx",
+     "bytes": 10124910,
+     "sha256": "fd9d995b9dcb0520f0dbf6cf68651af639fc385f594d9d876e69ca2802dc438e"
+    },
+    {
+     "name": "onnx/decoder_model_merged_quantized.onnx",
+     "bytes": 30727765,
+     "sha256": "6c0c125986b007d2e3734bec84c18bda0152071b90b87fadac6d7764499927a0"
+    },
+    {
+     "name": "config.json"
+    },
+    {
+     "name": "generation_config.json"
+    },
+    {
+     "name": "vocab.json"
+    },
+    {
+     "name": "added_tokens.json"
+    },
+    {
+     "name": "merges.txt"
+    }
+   ],
+   "checksums_from": "the copies run on the build workspace of 5 December 2026, taken from the npm mirror package named here. If the files from Hugging Face give other checksums, the install script says so.",
+   "licence": "MIT (Whisper by OpenAI: code and weights)",
+   "source": "https://huggingface.co/Xenova/whisper-tiny (ONNX export of https://github.com/openai/whisper)",
+   "research_only": true,
+   "note": "The smallest. For a quick trial of the path only: it makes clear mistakes even in English. Not a medical device.",
+   "hints": {
+    "en": "Dental visit note. Complaint, symptoms, findings, diagnosis, treatment done, next visit. Caries, pulpitis, periapical lesion, composite filling, root canal treatment, crown, extraction, scaling, implant, upper right, lower left, mesial, distal, buccal, lingual, occlusal.",
+    "ar": "ملاحظة زيارة أسنان. الشكوى، الأعراض، الفحص، التشخيص، العلاج، الزيارة الجاية. تسوس، التهاب عصب، حشو كومبوزيت، علاج جذور، تاج، خلع، تنظيف جير، زرعة، ضرس، فوق يمين، تحت شمال."
+   },
+   "install": "node scripts/fetch-models.mjs --only speech --speech tiny",
+   "licence_note": "Whisper by OpenAI: MIT licence for code and weights (https://github.com/openai/whisper, LICENSE). The ONNX export is the public one on Hugging Face under Xenova/whisper-tiny; the licence stated on that page: Pending source"
   }
  ]
 }

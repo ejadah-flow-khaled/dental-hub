@@ -1,0 +1,22 @@
+/* Automatic messages, the mailbox settings and the inbox. Uses the brand tokens of styles.css. */
+.autoset h2 { margin: 8px 0 0; font-size: 18px; }
+.autoset h3 { margin: 0; }
+.autogrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 860px) { .autogrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.autotext { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.autotext > div { padding: 8px 10px; border: 1px dashed var(--line); border-radius: var(--radius); background: var(--surface-2); font-size: 13px; line-height: 1.6; white-space: pre-wrap; }
+@media (max-width: 720px) { .autotext { grid-template-columns: minmax(0, 1fr); } }
+.inboxgrid { display: grid; grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 860px) { .inboxgrid { grid-template-columns: minmax(0, 1fr); } }
+.inboxlist { display: flex; flex-direction: column; max-height: 70vh; overflow: auto; }
+.inboxrow { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--line-soft); background: none; text-align: start; cursor: pointer; font: inherit; color: inherit; }
+.inboxrow:hover, .inboxrow.on { background: var(--accent-soft); }
+.inboxrow .row { gap: 6px; }
+.inboxsnip { color: var(--muted); font-size: 13px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.inboxthread { min-height: 240px; }
+.bubbles { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow: auto; padding: 4px 2px; }
+.bubble { display: flex; flex-direction: column; gap: 4px; max-width: 82%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.bubble.in { align-self: flex-start; background: var(--surface-2); }
+.bubble.out { align-self: flex-end; background: var(--accent-soft); border-color: transparent; }
+.bubble.new { border-color: var(--accent); }
+.bubble .bad { color: var(--danger-ink); }

@@ -1,19 +1,23 @@
 import { useState } from 'react';
 import { api, cairoDay, nm, useApp, useLoad } from '../lib';
 import { secT } from '../ar_sec';
+import { sec2T } from '../ar_sec2';
+import { GroupTwoFactor } from './Security2';
 import { Err, Field, Modal } from '../ui/bits';
 import { Crud, opts, useRows } from '../ui/Crud';
 import { MessagingSettings } from './Messaging';
+import { AutoRules, MailboxBox } from './AutoMsg';
+import { SpeechSettings } from './Dictate';
 
 export function SettingsPage() {
   const { t, can } = useApp();
-  const tabs = [['Users', 'settings.users.view'], ['Permission groups', 'settings.groups.view'], ['Branches', 'settings.branches.view'], ['Procedures and prices', 'settings.procedures.manage'], ['Clinic profile', 'settings.clinic.manage'], ['Rooms', 'settings.rooms.manage'], ['Visit types', 'settings.rooms.manage'], ['Expense categories', 'settings.lists.manage'], ['Treasury boxes', 'settings.lists.manage'], ['Messaging', 'settings.messaging.manage']].filter(([, p]) => can(p));
+  const tabs = [['Users', 'settings.users.view'], ['Permission groups', 'settings.groups.view'], ['Branches', 'settings.branches.view'], ['Procedures and prices', 'settings.procedures.manage'], ['Clinic profile', 'settings.clinic.manage'], ['Rooms', 'settings.rooms.manage'], ['Visit types', 'settings.rooms.manage'], ['Expense categories', 'settings.lists.manage'], ['Treasury boxes', 'settings.lists.manage'], ['Messaging', 'settings.messaging.manage|messages.auto.manage']].filter(([, p]) => p.split('|').some(can));
   const [tab, setTab] = useState(tabs[0]?.[0] ?? '');
   return (
     <div className="page">
       <h1>{t('Settings')}</h1>
       <div className="tabs" role="tablist">{tabs.map(([x]) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)}>{t(x)}</button>)}</div>
-      {tab === 'Users' && <Users />}{tab === 'Permission groups' && <Groups />}{tab === 'Branches' && <Branches />}{tab === 'Procedures and prices' && <Procedures />}{tab === 'Clinic profile' && <Clinic />}{tab === 'Messaging' && <MessagingSettings />}{tab === 'Rooms' && <Lists kind="rooms" />}{tab === 'Visit types' && <Lists kind="visit-types" />}{tab === 'Expense categories' && <Lists kind="expense-categories" />}{tab === 'Treasury boxes' && <Lists kind="treasuries" />}
+      {tab === 'Users' && <Users />}{tab === 'Permission groups' && <Groups />}{tab === 'Branches' && <Branches />}{tab === 'Procedures and prices' && <Procedures />}{tab === 'Clinic profile' && <><Clinic /><SpeechSettings /></>}{tab === 'Messaging' && <div className="col">{can('settings.messaging.manage') && <MessagingSettings />}{can('settings.messaging.manage') && <MailboxBox />}{(can('messages.auto.manage') || can('settings.messaging.manage')) && <AutoRules />}</div>}{tab === 'Rooms' && <Lists kind="rooms" />}{tab === 'Visit types' && <Lists kind="visit-types" />}{tab === 'Expense categories' && <Lists kind="expense-categories" />}{tab === 'Treasury boxes' && <Lists kind="treasuries" />}
       {!tabs.length && <div className="banner warn">{t('Arrives in a later phase')}</div>}
     </div>
   );
@@ -71,9 +75,10 @@ function Groups() {
     <div className="panel">
       <div className="row" style={{ padding: 10 }}><span className="grow" />{can('settings.groups.manage') && <button className="btn primary" onClick={() => setEdit({ name: '', permissions: [] })}>+ {t('New group')}</button>}</div>
       <div className="tablewrap"><table className="data"><thead><tr><th>{t('Name')}</th><th className="end">{t('Permissions')}</th><th className="end">{t('Users')}</th><th>{t('Updated')}</th></tr></thead>
-        <tbody>{data?.map((g) => <tr key={g.id} className="click" onClick={() => setEdit({ ...g })}><td><b>{g.name}</b></td><td className="end num">{g.permissions.length} / {me.catalogue.length}</td><td className="end num">{g.users}</td><td className="num">{cairoDay(g.updated_at)}</td></tr>)}</tbody></table></div>
+        <tbody>{data?.map((g) => <tr key={g.id} className="click" onClick={() => setEdit({ ...g })}><td><b>{g.name}</b>{g.require_2fa && <span className="chip teal" style={{ marginInlineStart: 6 }}>{sec2T(lang, t)('Two factor')}: {sec2T(lang, t)('required')}</span>}</td><td className="end num">{g.permissions.length} / {me.catalogue.length}</td><td className="end num">{g.users}</td><td className="num">{cairoDay(g.updated_at)}</td></tr>)}</tbody></table></div>
       {edit && <Modal wide title={edit.id ? `${t('Edit')}: ${edit.name}` : t('New group')} onClose={() => setEdit(null)}>
         <Field label={t('Name')}><input className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
+        {edit.id && <GroupTwoFactor key={edit.id} group={edit} lang={lang} canManage={can('settings.groups.manage')} onChanged={() => reload()} />}
         <fieldset disabled={!can('settings.groups.manage')} style={{ border: 0, padding: 0, margin: 0 }} className="col">
           {modules.map((m) => <div key={m}><h3>{t(m)}</h3><div className="permgrid">{me.catalogue.filter((p) => p.module === m).map((p) => <label key={p.key}><input type="checkbox" checked={edit.permissions.includes(p.key)} onChange={() => flip(p.key)} />{lang === 'ar' ? p.label_ar : p.label}</label>)}</div></div>)}
         </fieldset>

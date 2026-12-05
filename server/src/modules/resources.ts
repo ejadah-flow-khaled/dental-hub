@@ -3,6 +3,7 @@ import { Field, Resource } from '../core/resource';
 import { requireOpenVisit } from './clinical.controller';
 import { labCaseStageChanged, labOrderStatusChanged, remakeOnHub } from './lablink';
 import { cancelOnHub, fillOrderFromLabProduct } from './labbilling';
+import { labPhotosRequired, shipGuard } from './labcancel';
 
 const PAT = 'join patients p on p.id = x.patient_id join persons pe on pe.id = p.person_id', DOC = 'left join users d on d.id = x.doctor_id', BR = 'left join branches b on b.id = x.branch_id', CU = 'left join users cu on cu.id = x.created_by';
 const patCols = { patient_id: 'p.id', patient: 'pe.full_name', file_no: 'p.file_no', phone: 'pe.phone' }, docCols = { doctor_id: 'x.doctor_id', doctor: 'd.name', doctor_ar: 'd.name_ar' }, brCols = { branch_id: 'x.branch_id', branch: 'b.name', branch_ar: 'b.name_ar' };
@@ -92,7 +93,7 @@ export const RESOURCES: Record<string, Resource> = {
       if (b.status === 'remake' && old) await remakeOnHub(q, a, id, b.note ?? old.note);
     },
     spec: { from: `lab_orders x ${PAT} left join associates l on l.id = x.lab_id ${DOC} ${BR} ${CU}`, where: 'x.deleted_at is null', defaultSort: 'number', defaultDir: 'desc', dateColumn: 'x.created_at', search: ['pe.full_name', 'x.item', 'l.name'], searchExact: ['x.number::text', 'p.file_no::text'],
-      columns: { ...base, number: 'x.number', item: 'x.item', teeth: 'x.teeth', shade: 'x.shade', status: 'x.status', sent_on: 'x.sent_on', due_on: 'x.due_on', received_on: 'x.received_on', cost: 'x.cost', note: 'x.note', lab_id: 'x.lab_id', lab: 'l.name', lab_ar: 'l.name_ar', late: LATE, expense_id: 'x.expense_id', lab_on_hub: '(l.hub_org_id is not null)', hub_case_id: 'x.hub_case_id', hub_case_number: 'x.hub_case_number', hub_stage: 'x.hub_stage', hub_stage_at: 'x.hub_stage_at', lab_case_id: 'x.lab_case_id', lab_product_id: 'x.lab_product_id', lab_product: 'x.lab_product', ...patCols, ...docCols, ...brCols },
+      columns: { ...base, number: 'x.number', item: 'x.item', teeth: 'x.teeth', shade: 'x.shade', status: 'x.status', sent_on: 'x.sent_on', due_on: 'x.due_on', received_on: 'x.received_on', cost: 'x.cost', note: 'x.note', lab_id: 'x.lab_id', lab: 'l.name', lab_ar: 'l.name_ar', late: LATE, expense_id: 'x.expense_id', lab_on_hub: '(l.hub_org_id is not null)', hub_case_id: 'x.hub_case_id', hub_case_number: 'x.hub_case_number', hub_stage: 'x.hub_stage', hub_stage_at: 'x.hub_stage_at', hub_cancel_state: 'x.hub_cancel_state', hub_cancel_reason: 'x.hub_cancel_reason', hub_cancel_answer: 'x.hub_cancel_answer', hub_cancel_charge: 'x.hub_cancel_charge', hub_cancel_at: 'x.hub_cancel_at', hub_photos: 'x.hub_photos', lab_case_id: 'x.lab_case_id', lab_product_id: 'x.lab_product_id', lab_product: 'x.lab_product', ...patCols, ...docCols, ...brCols },
       filters: { status: 'x.status = $v', lab: 'x.lab_id = $v', doctor: 'x.doctor_id = $v', patient: 'x.patient_id = $v', late: `${LATE}::text = $v` },
       totals: { cost: 'coalesce(sum(x.cost), 0)', late: `count(*) filter (where ${LATE})`, at_lab: `count(*) filter (where x.status in ('sent','in_lab','remake'))` } },
     csv: ['number', 'patient', 'file_no', 'lab', 'item', 'teeth', 'shade', 'status', 'sent_on', 'due_on', 'received_on', 'cost', 'doctor', 'branch'],
@@ -129,7 +130,7 @@ export const RESOURCES: Record<string, Resource> = {
   },
   'message-templates': {
     table: 'message_templates', entity: 'message_template', view: ['messages.send', 'messages.templates.manage'], manage: ['messages.templates.manage'], label: 'x.name',
-    fields: [{ n: 'name', req: true }, { n: 'kind', req: true, in: ['appointment_reminder', 'appointment_confirmation', 'birthday', 'recall', 'balance', 'lead_follow_up', 'custom'] }, { n: 'channel', in: ['whatsapp', 'sms'] }, { n: 'lang', in: ['ar', 'en'] }, { n: 'body', req: true }],
+    fields: [{ n: 'name', req: true }, { n: 'kind', req: true, in: ['appointment_reminder', 'appointment_confirmation', 'birthday', 'recall', 'balance', 'lead_follow_up', 'custom', 'after_visit'] }, { n: 'channel', in: ['whatsapp', 'sms'] }, { n: 'lang', in: ['ar', 'en'] }, { n: 'body', req: true }],
     check: (_q, _a, b, old) => { if (!old) { b.channel = b.channel || 'whatsapp'; b.lang = b.lang || 'ar'; } },
     spec: { from: `message_templates x ${CU}`, where: 'x.deleted_at is null', defaultSort: 'kind', search: ['x.name', 'x.body'], columns: { ...base, name: 'x.name', kind: 'x.kind', channel: 'x.channel', lang: 'x.lang', body: 'x.body' }, filters: { kind: 'x.kind = $v', lang: 'x.lang = $v' } },
     csv: ['name', 'kind', 'channel', 'lang', 'body'],
@@ -223,16 +224,21 @@ Object.assign(RESOURCES, {
   'lab-cases': mk({ table: 'lab_cases', entity: 'lab_case', perm: 'labprod', number: true, label: `'Lab case ' || x.number`, search: ['x.client', 'x.patient_ref', 'x.number::text'], date: 'x.created_at',
     join: 'left join lab_products lp on lp.id = x.product_id left join users tu on tu.id = x.technician_id', filters: { stage: 'x.stage = $v', client: 'x.client = $v', technician: 'x.technician_id = $v', open: `(x.stage <> 'delivered') = $v::boolean`, cancelled: '(x.cancelled_at is not null) = $v::boolean', invoiced: '(x.invoice_id is not null) = $v::boolean' },
     fields: [{ n: 'client', req: true }, { n: 'patient_ref' }, { n: 'product_id', t: 'uuid' }, { n: 'teeth', t: 'ints' }, { n: 'shade' }, { n: 'stage', in: LAB_STAGES }, { n: 'technician_id', t: 'uuid' }, { n: 'machine' }, { n: 'materials' }, { n: 'due_on', t: 'date' }, { n: 'price', t: 'num' }, { n: 'paid', t: 'num' },
-      { n: 'is_remake', t: 'bool' }, { n: 'remake_reason' }, { n: 'qc', t: 'json' }, { n: 'courier' }, { n: 'tracking' }, { n: 'note' }, { n: 'lab_order_id', t: 'uuid' }],
+      { n: 'is_remake', t: 'bool' }, { n: 'remake_reason' }, { n: 'qc', t: 'json' }, { n: 'courier' }, { n: 'tracking' }, { n: 'note' }, { n: 'lab_order_id', t: 'uuid' }, { n: 'photos_required', t: 'bool' }],
     cols: { product: 'lp.name', product_ar: 'lp.name_ar', technician: 'tu.name', stage_log: 'x.stage_log', from_hub: '(x.source_org_id is not null)', delivered_at: 'x.delivered_at', late: `(x.due_on < current_date and x.stage <> 'delivered' and x.cancelled_at is null)`, balance: '(x.price - x.paid)',
-      cancelled: '(x.cancelled_at is not null)', cancelled_at: 'x.cancelled_at', cancel_reason: 'x.cancel_reason', invoice_id: 'x.invoice_id', invoice_number: '(select i.number from lab_invoices i where i.id = x.invoice_id)' },
+      cancelled: '(x.cancelled_at is not null)', cancelled_at: 'x.cancelled_at', cancel_reason: 'x.cancel_reason', cancel_charge: 'x.cancel_charge', cancel_charge_note: 'x.cancel_charge_note', photos_required: 'x.photos_required',
+      cancel_asked: `exists (select 1 from lab_cancel_requests r where r.case_id = x.id and r.state = 'open')`, photos: '(select count(*)::int from lab_case_photos ph where ph.case_id = x.id and ph.deleted_at is null)', invoice_id: 'x.invoice_id', invoice_number: '(select i.number from lab_invoices i where i.id = x.invoice_id)' },
     check: async (q, _a, b, old) => {
       if ((b.is_remake ?? old?.is_remake) && !(b.remake_reason ?? old?.remake_reason)) throw new BadRequestException('Write the reason of the remake');
       if (old?.cancelled_at && b.stage && b.stage !== old.stage) throw new BadRequestException('The clinic cancelled this case. It cannot move to another stage.');
+      // a clinic asked to cancel this case: the lab answers the request before the work moves on
+      if (old && b.stage && b.stage !== old.stage && (await q(`select 1 from lab_cancel_requests where case_id = $1 and state = 'open'`, [old.id])).length) throw new BadRequestException('The clinic asked to cancel this case. Answer the cancellation request before moving the case to another stage.');
+      if (!old && b.photos_required === undefined) b.photos_required = await labPhotosRequired(q, _a.orgId);   // a new case takes the lab's own rule
       // a case on an invoice keeps the price and paid amount the invoice carries
       if (old?.invoice_id && ((b.price !== undefined && b.price !== null && Number(b.price) !== Number(old.price)) || (b.paid !== undefined && b.paid !== null && Number(b.paid) !== Number(old.paid)))) throw new BadRequestException('This case is on an invoice, so its price and paid amount are locked. Delete the draft invoice, or use a credit note if it was issued.');
       const stage = b.stage ?? old?.stage ?? 'received', qc = b.qc ?? old?.qc ?? {};
       if (['ready', 'shipped', 'delivered'].includes(stage) && !(qc.fit && qc.shade && qc.finish)) throw new BadRequestException('Quality check is not complete: fit, shade and finish must all be ticked before the case is ready');
+      await shipGuard(q, old?.id, !!(b.photos_required ?? old?.photos_required), stage, old?.stage);
       if (!old && b.product_id) { const [p] = await q('select price, days from lab_products where id = $1', [b.product_id]); if (p) { b.price = b.price ?? p.price; b.due_on = b.due_on ?? new Date(Date.now() + p.days * 86400000).toISOString().slice(0, 10); } } },
     // every stage change is stamped, so time per stage and on time delivery can be measured
     after: async (q, a, id, b, old) => { if (!old || (b.stage && b.stage !== old.stage)) { await q(`update lab_cases set stage_log = stage_log || jsonb_build_object('stage', stage, 'at', now(), 'by', $2::text), delivered_at = case when stage = 'delivered' then now() else null end where id = $1`, [id, a.name]); if (old) await labCaseStageChanged(q, a, id); } },

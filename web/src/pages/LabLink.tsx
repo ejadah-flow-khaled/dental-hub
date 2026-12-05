@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api, cairoDay, useApp, useLoad } from '../lib';
 import { Err } from '../ui/bits';
 import { CancelAtLab, ClinicLabInvoices, LabPriceListBox } from './LabBilling';
+import { OrderAtLab, ShippingRuleCard } from './LabCancel';
 
 /** Inside a lab order (clinic side): send it to production in this organisation, or to the linked lab on the hub, and see where the lab is with it. */
 export function LabOrderExtra({ row, reload }: { row: any; reload: () => void }) {
@@ -15,7 +16,7 @@ export function LabOrderExtra({ row, reload }: { row: any; reload: () => void })
       : <small className="muted">{t('This lab is not linked on the hub. To send orders to it directly, type its link code on the lab card in Associates.')}</small>}
     {!row.hub_case_id && !row.lab_case_id && can('lab.manage') && !msg && <button type="button" className="btn" onClick={() => run(`/api/lab-orders/${row.id}/produce`, 'Sent to lab production')}>{t('Send to lab production')}</button>}
     {msg && <div className="banner ok">{msg} <button type="button" className="btn" onClick={reload}>{t('Close')}</button></div>}<Err msg={err} />
-    <CancelAtLab row={row} reload={reload} /></div>;
+    <CancelAtLab row={row} reload={reload} /><OrderAtLab row={row} reload={reload} /></div>;
 }
 /** Inside a lab card (clinic side): type the code the lab gave, or end the link. */
 export function LabLinkExtra({ row, reload }: { row: any; reload: () => void }) {
@@ -38,5 +39,5 @@ export function LinkedClinicsTab() {
         {can('labprod.manage') && <button className="btn" onClick={() => run(() => api('/api/labprod/link/regenerate', { method: 'POST' }))}>{t('Make a new code')}</button>}<small className="muted"> {t('A new code does not cut clinics that are already linked.')}</small></> : <p className="muted">{t('Only a lab manager can see the link code.')}</p>}<Err msg={err} /></div>
     <div className="card"><h3>{t('Linked clinics')}</h3><table className="mini"><thead><tr><th>{t('Clinic (client)')}</th><th>{t('Since')}</th><th>{t('Cases')}</th><th /></tr></thead><tbody>
       {d.data.clinics.map((c: any) => <tr key={c.id}><td>{c.clinic_name}</td><td>{cairoDay(c.created_at)}</td><td className="num">{c.cases}</td><td>{c.unlinked_at ? <small className="muted">{t('Ended on')} {cairoDay(c.unlinked_at)} · {t(c.unlinked_by ?? '')}</small> : can('labprod.manage') ? <button className="btn" onClick={() => run(() => api(`/api/labprod/links/${c.id}/unlink`, { method: 'POST' }))}>{t('End the link')}</button> : null}</td></tr>)}
-      {!d.data.clinics.length && <tr><td colSpan={4} className="muted">{t('No clinic is linked yet')}</td></tr>}</tbody></table></div></div>;
+      {!d.data.clinics.length && <tr><td colSpan={4} className="muted">{t('No clinic is linked yet')}</td></tr>}</tbody></table></div><ShippingRuleCard /></div>;
 }

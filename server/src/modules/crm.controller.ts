@@ -19,7 +19,9 @@ const DEFAULT_BODY: Record<string, string> = {
 async function reminderRows(q: Q, a: Auth, kind: string, branch?: string): Promise<any[]> {
   const params: any[] = [kind];
   // a message the system tried to send and could not (failed or cancelled in the outbox) does not count as sent, so the person stays on the list
-  const sent = (ref: string) => `exists (select 1 from message_log ml where ml.ref_id = ${ref} and ml.kind = $1 and ml.sent_at > now() - interval '20 hours' and not exists (select 1 from msg_outbox o where o.id = ml.outbox_id and o.state in ('failed','cancelled'))) as sent`;
+  // an automatic rule that already sent this reminder (msg_auto_log) also counts as sent, and the list says that the system did it
+  const auto = (ref: string) => `exists (select 1 from msg_auto_log al join msg_outbox o on o.id = al.outbox_id where al.ref_id = ${ref} and al.list_kind = $1 and al.at > now() - interval '5 days' and o.state not in ('failed','cancelled'))`;
+  const sent = (ref: string) => `(exists (select 1 from message_log ml where ml.ref_id = ${ref} and ml.kind = $1 and ml.sent_at > now() - interval '20 hours' and not exists (select 1 from msg_outbox o where o.id = ml.outbox_id and o.state in ('failed','cancelled'))) or ${auto(ref)}) as sent, ${auto(ref)} as sent_auto`;
   const pj = 'join patients p on p.id = ap.patient_id join persons pe on pe.id = p.person_id left join users d on d.id = ap.doctor_id left join branches b on b.id = ap.branch_id';
   if (kind === 'appointment_reminder' || kind === 'appointment_confirmation') {
     const day = kind === 'appointment_reminder' ? 'current_date + 1' : 'current_date';

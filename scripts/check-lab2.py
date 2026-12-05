@@ -94,15 +94,15 @@ with sync_playwright() as p:
         js(lab, f"/api/r/lab-cases/{cases[(15,)]['id']}", "PATCH", {"stage": "milling"})
         rows = {r["id"]: r for r in js(clinic, "/api/r/lab-orders?pageSize=20")["rows"]}
         clinic.goto(BASE + "/lab"); clinic.wait_for_selector("table"); clinic.click(f"tr:has-text('#{rows[late]['hub_case_number']} ·') td >> nth=0"); clinic.wait_for_selector(".modal .lablink")
-        assert clinic.locator(".modal .lablink .btn.danger").count() == 0, "a milled case must not offer the cancel button"
-        assert T("Call the lab", "كلم المعمل") in clinic.inner_text(".modal .lablink"), clinic.inner_text(".modal .lablink")[:200]; snap(clinic, "10-clinic-cancel-refused"); clinic.keyboard.press("Escape")
+        assert clinic.locator(".modal .lablink [data-act=ask-cancel]").count() == 1, "from milling on the clinic can only ASK the lab to cancel (a request the lab answers, see scripts/check-lab3.py)"
+        snap(clinic, "10-clinic-cancel-is-a-request"); clinic.keyboard.press("Escape")
         js(clinic, f"/api/lab-orders/{late}/cancel-at-lab", "POST", {"reason": "x"}, ok=False)
         clinic.click(f"tr:has-text('#{rows[early]['hub_case_number']} ·') td >> nth=0"); clinic.wait_for_selector(".modal .lablink .btn.danger"); clinic.click(".modal .lablink .btn.danger")
         clinic.fill(".modal .lablink .banner.warn input", "Patient changed the plan"); snap(clinic, "11-clinic-cancel-ask"); clinic.click(".modal .lablink .banner.warn .btn.danger"); clinic.wait_for_selector(".modal .lablink .banner.ok >> nth=-1"); snap(clinic, "12-clinic-cancelled")
         lab.goto(BASE + "/labprod"); lab.wait_for_selector(".labboard"); lab.wait_for_timeout(600)
         board = lab.inner_text(".labboard"); assert f"#{cases[(14,)]['number']} ·" not in board, "the cancelled case is still on the board"; assert f"#{cases[(15,)]['number']} ·" in board
         tab(lab, "Cases", "الحالات"); lab.wait_for_selector(".chip.red"); assert T("Cancelled by the clinic", "العيادة لغتها") in lab.inner_text("table"); snap(lab, "13-lab-case-cancelled")
-    step("cancel: refused with 'call the lab' after milling; before milling it is cancelled and leaves the lab board", cancel)
+    step("cancel: from milling on only a request to the lab is offered and the direct cancel is refused; before milling it is cancelled and leaves the lab board", cancel)
 
     def cleanup():
         js(clinic, f"/api/associates/{st['card']}/hub-link", "DELETE"); js(lab, f"/api/r/lab-products/{st['product']}", "DELETE")

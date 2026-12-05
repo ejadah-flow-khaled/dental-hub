@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
 import { Response } from 'express';
 import { tx } from '../db/db';
-import { Auth, COOKIE, CurrentAuth, Perm, Public, audit, checkPassword, cookieOpts, hashPassword, secretKey, signSession } from '../core/auth';
+import { Auth, COOKIE, CurrentAuth, LimitedOk, Perm, Public, audit, checkPassword, cookieOpts, hashPassword, loadAuth, secretKey, signSession } from '../core/auth';
 import { base32, hashCode, matchStep, newRecoveryCodes, newSecret, open, otpauth, seal, unbase32 } from '../core/totp';
 import { PERMISSIONS } from '../core/permissions';
 
@@ -28,6 +28,13 @@ async function secondStep(u: any, code: string) {
   if (out.error) throw new UnauthorizedException(out.error);
 }
 
+/** True when any clinic the user belongs to has a group rule "two factor required" that covers this user. */
+async function requiredAnywhere(userId: string): Promise<boolean> {
+  const orgs = await tx({ userId }, (q) => q('select org_id from memberships where user_id = $1 and deleted_at is null', [userId]));
+  for (const o of orgs) if ((await loadAuth(userId, o.org_id))?.twoFactor?.required) return true;
+  return false;
+}
+
 @Controller('api')
 export class AuthController {
   @Public() @Post('auth/login')
@@ -42,11 +49,13 @@ export class AuthController {
     if (!orgs.length) throw new UnauthorizedException('This user belongs to no organisation');
     const org = orgs.find((o) => o.org_id === b.orgId)?.org_id ?? orgs[0].org_id;
     res.cookie(COOKIE, signSession({ uid: u.id, org }), cookieOpts);
-    await tx({ orgId: org, userId: u.id }, (q) => audit(q, { orgId: org, userId: u.id }, 'login', 'user', u.id));
-    return { ok: true };
+    // A group rule may require two factor: past its deadline the session is limited to the set up steps (the guard enforces it on every request).
+    const state = (await loadAuth(u.id, org))?.twoFactor, limited = !!state?.limited;
+    await tx({ orgId: org, userId: u.id }, (q) => audit(q, { orgId: org, userId: u.id }, 'login', 'user', u.id, limited ? 'limited session: two factor set up required by the group rule' : undefined));
+    return limited ? { ok: true, two_factor_setup: true } : { ok: true };
   }
 
-  @Post('auth/logout')
+  @LimitedOk() @Post('auth/logout')
   async logout(@CurrentAuth() a: Auth, @Res({ passthrough: true }) res: Response) {
     res.clearCookie(COOKIE, { path: '/' });
     await tx(a, (q) => audit(q, a, 'logout', 'user', a.userId));
@@ -61,14 +70,16 @@ export class AuthController {
     return { ok: true };
   }
 
-  @Get('me')
+  @LimitedOk() @Get('me')
   async me(@CurrentAuth() a: Auth, @Req() _req: any) {
     return tx(a, async (q) => {
       const [user] = await q('select id, email, name, name_ar, locale from users where id = $1', [a.userId]);
       const [org] = await q('select id, type, name, name_ar, currency, timezone from organisations where id = $1', [a.orgId]);
       const branches = await q(`select id, name, name_ar, code from branches where deleted_at is null ${a.branchIds.length ? 'and id = any($1)' : ''} order by name`, a.branchIds.length ? [a.branchIds] : []);
       const orgs = await tx({ userId: a.userId }, (q2) => q2('select o.id, o.name, o.name_ar, o.type from memberships m join organisations o on o.id = m.org_id where m.user_id = $1 and m.deleted_at is null', [a.userId]));
-      return { user, org, orgs, branches, isDoctor: a.isDoctor, permissions: [...a.perms], catalogue: PERMISSIONS };
+      const f = a.twoFactor, two_factor = { required: !!f?.required, enabled: !!f?.enabled, limited: !!f?.limited, deadline: f?.deadline ?? null, days_left: f?.daysLeft ?? null };
+      // A limited session learns who it is and nothing else: no permissions, so the web app shows only the set up screen.
+      return { user, org, orgs, branches: f?.limited ? [] : branches, isDoctor: a.isDoctor, permissions: f?.limited ? [] : [...a.perms], catalogue: f?.limited ? [] : PERMISSIONS, two_factor };
     });
   }
   /** Every user can change their own password. The old one must be given, and the new one needs 8 characters with a letter and a digit. */
@@ -80,10 +91,10 @@ export class AuthController {
   }
 
   // ---------- two factor login (authenticator app)
-  @Get('auth/2fa')
+  @LimitedOk() @Get('auth/2fa')
   twoFactor(@CurrentAuth() a: Auth) { return tx(a, async (q) => { const [u] = await q('select totp_enabled, cardinality(totp_recovery) as recovery_left from users where id = $1', [a.userId]); return { enabled: u.totp_enabled, recovery_left: u.totp_enabled ? u.recovery_left : 0 }; }); }
   /** Step 1 of turning it on: a new secret is made and shown once, as text and as an address for the QR code. It does nothing until a code confirms it. */
-  @Post('auth/2fa/setup')
+  @LimitedOk() @Post('auth/2fa/setup')
   setup(@CurrentAuth() a: Auth, @Body() b: any) {
     return tx(a, async (q) => { const [u] = await q('select email, password_hash, totp_enabled from users where id = $1', [a.userId]);
       if (!checkPassword(String(b.password ?? ''), u.password_hash)) throw new BadRequestException('The current password is wrong'); if (u.totp_enabled) throw new BadRequestException('Two factor login is already on');
@@ -91,16 +102,18 @@ export class AuthController {
       return { secret: text, otpauth: otpauth(text, u.email) }; });
   }
   /** Step 2: one code from the app proves the phone has the secret. The recovery codes are shown now and never again. */
-  @Post('auth/2fa/enable')
+  @LimitedOk() @Post('auth/2fa/enable')
   enable(@CurrentAuth() a: Auth, @Body() b: any) {
     return tx(a, async (q) => { const [u] = await q('select totp_secret_enc, totp_enabled from users where id = $1 for update', [a.userId]);
       if (u.totp_enabled) throw new BadRequestException('Two factor login is already on'); if (!u.totp_secret_enc) throw new BadRequestException('Start the set up first');
       const step = matchStep(open(totpKey(), u.totp_secret_enc), String(b.code ?? '')); if (step === null) throw new BadRequestException('Wrong code');
       const codes = newRecoveryCodes(); await q('update users set totp_enabled = true, totp_recovery = $2, totp_last_step = $3, totp_fails = 0, totp_locked_until = null where id = $1', [a.userId, codes.map(hashCode), step]);
-      await audit(q, a, 'update', 'two_factor', a.userId, 'turned on'); return { enabled: true, recovery_codes: codes }; });
+      await audit(q, a, 'update', 'two_factor', a.userId, a.twoFactor?.required ? (a.twoFactor.limited ? 'turned on: forced set up by the group rule, the session is now a normal one' : 'turned on: required by the group rule, set up before the deadline') : 'turned on'); return { enabled: true, recovery_codes: codes }; });
   }
   @Post('auth/2fa/disable')
-  disable(@CurrentAuth() a: Auth, @Body() b: any) {
+  async disable(@CurrentAuth() a: Auth, @Body() b: any) {
+    // A member of a group that requires two factor, in this clinic or in another one the user belongs to, cannot switch it off.
+    if (a.twoFactor?.required || await requiredAnywhere(a.userId)) throw new ForbiddenException('Your group requires two factor login, so it cannot be turned off. If you lost your phone, ask IT to reset it: you will then set it up again.');
     return tx(a, async (q) => { const [u] = await q('select password_hash, totp_secret_enc, totp_enabled, totp_recovery from users where id = $1 for update', [a.userId]);
       if (!u.totp_enabled) throw new BadRequestException('Two factor login is not on'); if (!checkPassword(String(b.password ?? ''), u.password_hash)) throw new BadRequestException('The current password is wrong');
       const c = String(b.code ?? '').trim(); if (matchStep(open(totpKey(), u.totp_secret_enc), c) === null && !(u.totp_recovery as string[]).includes(hashCode(c))) throw new BadRequestException('Wrong code');
@@ -111,6 +124,7 @@ export class AuthController {
   reset(@CurrentAuth() a: Auth, @Param('id') id: string) {
     if (id === a.userId) throw new ForbiddenException('Use your own account window to turn it off');
     return tx(a, async (q) => { const [m] = await q('select u.name from memberships m join users u on u.id = m.user_id where m.user_id = $1 and m.org_id = $2 and m.deleted_at is null', [id, a.orgId]); if (!m) throw new NotFoundException();
-      await q(`update users set totp_enabled = false, totp_secret_enc = null, totp_recovery = '{}', totp_last_step = null, totp_fails = 0, totp_locked_until = null where id = $1`, [id]); await audit(q, a, 'update', 'two_factor', id, `reset for ${m.name} by ${a.name}`); return { ok: true }; });
+      await q(`update users set totp_enabled = false, totp_secret_enc = null, totp_recovery = '{}', totp_last_step = null, totp_fails = 0, totp_locked_until = null where id = $1`, [id]); const [g] = await q('select 1 from memberships mm join permission_groups g on g.id = any(mm.group_ids) where mm.user_id = $1 and mm.org_id = $2 and mm.deleted_at is null and g.deleted_at is null and g.require_2fa limit 1', [id, a.orgId]);
+      await audit(q, a, 'update', 'two_factor', id, `reset for ${m.name} by ${a.name}${g ? '; a group rule requires two factor, so the next login asks for a new set up' : ''}`); return { ok: true, must_set_up_again: !!g }; });
   }
 }

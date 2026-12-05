@@ -7,6 +7,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { hubCaseProduct } from './labbilling';
+import { labPhotosRequired } from './labcancel';
 
 type Q = (sql: string, params?: any[]) => Promise<any[]>;
 type Who = { orgId: string; userId?: string | null; name?: string };
@@ -45,13 +46,13 @@ async function createHubCase(q: Q, who: Who, o: any, remakeReason?: string) {
     await q('select pg_advisory_xact_lock(hashtext($1))', [`lab_cases:${o.hub_org_id}`]);
     // a product the clinic chose from this lab's price list travels with the order; a remake is not charged again
     const prod = await hubCaseProduct(q, who.orgId, o.lab_product_id);
-    const [c] = await q(`insert into lab_cases(org_id, number, client, patient_ref, teeth, shade, due_on, note, is_remake, remake_reason, source_org_id, source_order_id, product_id, price, stage_log)
-      values ($1, (select coalesce(max(number), 0) + 1 from lab_cases), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, jsonb_build_array(jsonb_build_object('stage', 'received', 'at', now(), 'by', $2::text))) returning id, number`,
-      [o.hub_org_id, o.clinic, `File ${o.file_no} · order ${o.number}`, o.teeth, o.shade, o.due_on, o.item, !!remakeReason, remakeReason ?? null, who.orgId, o.id, prod?.id ?? null, prod && !remakeReason ? Number(prod.price) : 0]);
+    const [c] = await q(`insert into lab_cases(org_id, number, client, patient_ref, teeth, shade, due_on, note, is_remake, remake_reason, source_org_id, source_order_id, product_id, price, photos_required, stage_log)
+      values ($1, (select coalesce(max(number), 0) + 1 from lab_cases), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, jsonb_build_array(jsonb_build_object('stage', 'received', 'at', now(), 'by', $2::text))) returning id, number`,
+      [o.hub_org_id, o.clinic, `File ${o.file_no} · order ${o.number}`, o.teeth, o.shade, o.due_on, o.item, !!remakeReason, remakeReason ?? null, who.orgId, o.id, prod?.id ?? null, prod && !remakeReason ? Number(prod.price) : 0, await labPhotosRequired(q, o.hub_org_id)]);
     await log(q, o.hub_org_id, null, 'create', 'lab_case', c.id, `${remakeReason ? 'Remake' : 'Order'} received from ${o.clinic}, their order ${o.number}`);
     return c;
   });
-  await q(`update lab_orders set hub_case_id = $2, hub_case_number = $3, hub_stage = 'received', hub_stage_at = now(), status = case when status = 'draft' then 'sent' else status end, sent_on = coalesce(sent_on, current_date) where id = $1`, [o.id, c.id, c.number]);
+  await q(`update lab_orders set hub_case_id = $2, hub_case_number = $3, hub_stage = 'received', hub_stage_at = now(), hub_photos = 0, hub_cancel_state = null, status = case when status = 'draft' then 'sent' else status end, sent_on = coalesce(sent_on, current_date) where id = $1`, [o.id, c.id, c.number]);
   await log(q, who.orgId, who.userId, 'update', 'lab_order', o.id, `${remakeReason ? 'Remake sent' : 'Sent'} to the lab on the hub (${o.lab_name}), their case ${c.number}`);
   return c;
 }

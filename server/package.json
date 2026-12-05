@@ -20,6 +20,7 @@
     "@vladmandic/face-api": "1.7.15",
     "cookie-parser": "^1.4.7",
     "embedded-postgres": "^19.0.0-beta.20",
+    "imapflow": "^2.12.2",
     "jsonwebtoken": "^9.0.3",
     "nodemailer": "^10.6.3",
     "onnxruntime-node": "^1.31.1",

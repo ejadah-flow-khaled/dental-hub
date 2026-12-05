@@ -46,9 +46,33 @@ export class SettingsController {
 
   @Perm('settings.groups.view') @Get('permission-groups')
   groups(@CurrentAuth() a: Auth) {
-    return tx(a, (q) => q(`select g.id, g.name, g.permissions, g.created_at, g.updated_at,
-      (select count(*)::int from memberships m where g.id = any(m.group_ids) and m.deleted_at is null) as users
+    return tx(a, (q) => q(`select g.id, g.name, g.permissions, g.created_at, g.updated_at, g.require_2fa, g.require_2fa_since, g.require_2fa_grace_days,
+      (select count(*)::int from memberships m where g.id = any(m.group_ids) and m.deleted_at is null) as users,
+      (select count(*)::int from memberships m join users u on u.id = m.user_id where g.id = any(m.group_ids) and m.deleted_at is null and u.disabled_at is null and not u.totp_enabled) as without_2fa
       from permission_groups g where g.deleted_at is null order by g.name`));
+  }
+  /**
+   * The rule "two factor login required" for one group, with optional grace days. After the deadline (switch on time plus grace days) a member without
+   * two factor gets a limited session that opens only the set up steps. Whoever switches it on for a group they are in must already have two factor on,
+   * so an administrator never finds out about the rule by being stopped.
+   */
+  @Perm('settings.groups.manage') @Post('permission-groups/:id/two-factor')
+  groupTwoFactor(@CurrentAuth() a: Auth, @Param('id') id: string, @Body() b: any) {
+    const on = !!b?.required, grace = on ? Math.round(Number(b?.grace_days ?? 0)) : 0;
+    if (!Number.isFinite(grace) || grace < 0 || grace > 30) throw new BadRequestException('Grace days must be between 0 and 30');
+    return tx(a, async (q) => {
+      const [g] = await q('select id, name, require_2fa, require_2fa_grace_days from permission_groups where id = $1 and deleted_at is null for update', [id]); if (!g) throw new NotFoundException();
+      if (on) {
+        const [me] = await q('select u.totp_enabled, $2::uuid = any(m.group_ids) as member from memberships m join users u on u.id = m.user_id where m.user_id = $1 and m.org_id = $3 and m.deleted_at is null', [a.userId, id, a.orgId]);
+        if (me?.member && !me.totp_enabled) throw new BadRequestException('You are in this group. Turn on two factor login for your own account first (My account), then switch the rule on.');
+      }
+      // The clock of the grace period starts when the rule is switched on, and starts again only when it was off before.
+      await q(`update permission_groups set require_2fa = $2, require_2fa_grace_days = $3, require_2fa_since = case when not $2 then null when require_2fa then require_2fa_since else now() end, updated_at = now() where id = $1`, [id, on, grace]);
+      const [n] = await q(`select count(*)::int as users, count(*) filter (where not u.totp_enabled)::int as without from memberships m join users u on u.id = m.user_id where $1 = any(m.group_ids) and m.deleted_at is null and u.disabled_at is null`, [id]);
+      await audit(q, a, 'update', 'two_factor_rule', id, on ? `two factor required for the group ${g.name}: on, ${grace} grace days; ${n.without} of ${n.users} members have not set it up yet` : `two factor required for the group ${g.name}: off`);
+      const [row] = await q('select id, name, require_2fa, require_2fa_since, require_2fa_grace_days from permission_groups where id = $1', [id]);
+      return { ...row, users: n.users, without_2fa: n.without };
+    });
   }
   @Perm('settings.groups.manage') @Post('permission-groups')
   createGroup(@CurrentAuth() a: Auth, @Body() b: any) {

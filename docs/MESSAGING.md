@@ -112,9 +112,9 @@ enqueueMessage(q, a, { patient_id, channel, to?, subject?, text, purpose, templa
 
 Call it inside the caller's transaction. It checks the rules and throws a BadRequestException with a readable sentence when it refuses. `purpose` is one of reminder, campaign, plan_link, portal, invoice, free_text.
 
-Settings by environment variable, all optional: `DH_MSG_WORKER=off` stops the worker, `DH_MSG_TICK_MS` is the pause between rounds (default 5000), `DH_MSG_BACKOFF_SEC` the waits before the second and third try (default `60,300`), `DH_WA_BASE` points the WhatsApp calls at another address (used by the tests).
+Settings by environment variable, all optional: `DH_MSG_WORKER=off` stops the worker (and with it the automatic messages and the mailbox reader), `DH_AUTO_EVERY_SEC` is the pause between two looks at the automatic rules (default 60), `DH_IMAP_EVERY_SEC` the pause between two visits to a clinic's mailbox (default 120), `DH_MSG_TICK_MS` is the pause between rounds (default 5000), `DH_MSG_BACKOFF_SEC` the waits before the second and third try (default `60,300`), `DH_WA_BASE` points the WhatsApp calls at another address (used by the tests).
 
-Code: `server/src/modules/messaging.ts` (rules, transports, worker), `messaging.controller.ts` (endpoints), migration `012_messaging.sql`, `web/src/pages/Messaging.tsx`, Arabic in `web/src/ar_msg.ts`.
+Code: `server/src/modules/messaging.ts` (rules, transports, worker), `messaging.controller.ts` (endpoints), migration `012_messaging.sql`, `web/src/pages/Messaging.tsx`, Arabic in `web/src/ar_msg.ts`. Automatic messages: `automsg.ts` (`planRule` decides, `runAutoOnce` writes, `previewRule` is the dry run). Inbox: `inbox.ts` (`fetchNew`, `readMail`, `readBounce`, `keepIncoming`). Both: `automsg.controller.ts`, migration `015_auto_messages.sql`, `web/src/pages/AutoMsg.tsx`, Arabic in `web/src/ar_auto.ts`.
 
 ## 7. What was tested, and how
 
@@ -148,12 +148,117 @@ The first real test is the button "Save and send a test email to me" on the clin
 
 ## 9. Not in this round
 
-1. Nothing is sent on a timer. Reminders are still started by a person; the new button only changes who presses send.
-2. No inbox screen. Replies on WhatsApp are stored and shown in the patient's message history, read only.
-3. Leads (people who are not patients yet) are not sent to from the system; they keep the WhatsApp button.
-4. Email replies and bounces are not read back. A bounce that arrives later in the mailbox is not seen by the system; only a refusal at sending time is.
-5. No SMS from the system.
-6. A patient has no language field, so the direction and the subject of an email follow the language of the text itself.
+1. Leads (people who are not patients yet) are not sent to from the system; they keep the WhatsApp button, and there is no automatic rule for them.
+2. No SMS from the system.
+3. The direction and the subject of an email written by a person follow the language of the text itself. Automatic texts follow the patient (section 10).
+4. Sending on a timer, the inbox and reading delivery failures were added after the first round: sections 10 to 12. Their own gaps are listed there.
+
+## 10. Automatic messages on a timer
+
+Added on 5 December 2026 (migration `015_auto_messages.sql`). The system can now create some messages by itself. Every rule is OFF until IT or a manager switches it on in Settings, tab "Messaging", section "Automatic messages" (permission "Switch automatic messages on and off").
+
+| Rule | When | Default | Counts as |
+|---|---|---|---|
+| First appointment reminder | N hours before the appointment | 24 hours | Care |
+| Second appointment reminder | N hours before the appointment | 2 hours | Care |
+| Thank you after a visit | N hours after the visit is marked as finished, once per patient and day | 2 hours | Care |
+| Recall | N months after the last finished visit, when no new appointment is booked | 6 months | An invitation: a patient who refused offers does not get it |
+| Birthday greeting | On the day, when the sending hours open | none | A greeting: a patient who refused offers does not get it |
+| Unpaid balance | Once per period of N days while a balance is unpaid | 30 days | Care |
+
+The first five rows are the reminder lists the CRM already had (tomorrow's appointments, today's, birthdays, recall, unpaid balance) made able to send by themselves, plus the thank you. The list "Lead follow up" stays manual, because leads are not patients and have no opt out record.
+
+How each rule is set:
+
+1. Channel: email. WhatsApp can be chosen only after the owner has switched that channel on himself; until then it is not on offer.
+2. Sending hours: 09:00 to 21:00 clinic time by default. A reminder that would fall outside them leaves at the closing time before it, never after the appointment. Other messages wait for the next opening time.
+3. Text: the clinic's message template of that kind (CRM, Message templates), in Arabic or English, or one chosen for the rule, or the built in text. The built in texts name no diagnosis and no treatment.
+4. Language: by the patient. The patient file has a new choice "Language of automatic messages"; when it is empty, Arabic is used for a name written in Arabic letters and English otherwise. A rule can also be fixed to one language.
+5. "What would be sent in the next 48 hours": a dry run with the numbers on the screen, before the rule is switched on. It lists who would get the message and when, and who would be skipped and why. It writes nothing.
+
+How it works, in plain words:
+
+1. Once a minute the worker inside the server looks at who is due (reminders and the thank you every minute; recall, birthday and balance every tenth round). `DH_AUTO_EVERY_SEC` changes the minute.
+2. Nothing is prepared ahead. A message is created at the moment it is due, from the appointment as it is at that moment. So a cancelled, finished or deleted appointment gets nothing, and a moved appointment is reminded at its new time (if the first reminder had already left, the patient gets one more with the new time).
+3. Exactly once: before creating the message the scheduler writes one line per rule and appointment in the table `msg_auto_log`, under a unique key. A second round, a restart, or a second server finds the line and does nothing.
+4. After the server was off: an appointment that already started gets nothing. A reminder whose time passed but whose appointment is still ahead goes once, inside the sending hours. One that cannot go before the appointment is skipped with the reason. A thank you is not sent for a visit that ended more than 48 hours ago, a recall only in the week after it became due, a birthday only on the day. So switching a rule on, or starting the server after a pause, does not send a burst of old messages.
+5. Every skip is written with its reason: no email address, the patient stopped emails, the address came back, already sent by a person from the reminder list, the second reminder covers it, too close to the appointment.
+6. The message then goes through the outbox like any other, with the same limits per minute and per day.
+7. In the CRM reminder list the appointment is marked "Sent by the system", so staff do not send it again by hand. If a person already sent it, the scheduler skips it.
+8. One line per day in the log of user actions sums up the day before: how many were put in the outbox, how many were skipped and why.
+
+Reminder times: 24 hours and about 2 hours before are the common defaults in appointment systems; published work on reminders reports fewer missed visits with reminders, and with more than one reminder (for example the NIHR review at https://www.ncbi.nlm.nih.gov/books/n/ukhsdr0234/s7 and the University of Texas at Arlington note of March 2026 at https://uta.edu/news/news-releases/2026/03/18/good-call-earlier-reminders-cut-missed-doctor-visits). The best timing for these clinics is Pending source: watch the no show numbers after switching on and adjust the hours.
+
+Not in this round: no automatic rule for leads; no rule that sends an invoice or a plan link by itself; the unpaid balance rule looks only at the balance, not at agreed instalments; a patient whose address was missing when the reminder was due is not reminded later for that same appointment time.
+
+## 11. The inbox: replies by email
+
+Added on 5 December 2026. IT can let the system read the clinic's mailbox over IMAP (Settings, Messaging, "Inbox: read the replies in the mailbox"). OFF by default.
+
+1. Settings: mail server, port, protection (TLS from the start on port 993 is usual), user name, password, folder. The password is stored encrypted the same way as the sending password and is never shown again. "Save and test the connection" opens the mailbox and answers in plain words.
+2. Only mail that arrives after the switch is read. Older mail is never imported.
+3. Every two minutes (`DH_IMAP_EVERY_SEC`) the server asks for the new messages, at most 20 per visit (IT can change the number). Per message it fetches the headers, the structure and the plain text part. Attachments are listed by name and size and stay in the mailbox; they are not downloaded.
+4. The mailbox is opened read only. Nothing is deleted or moved. A message is marked as read in the mailbox only if IT ticks that choice.
+5. Whose message is it: first the message of ours that it answers (the reply headers), then the sender's address in the patient files. When several files share one address, the one written to last gets it. Mail from an address in no file waits in "Not linked to a patient" until a person links it.
+6. An automatic reply (out of office) is kept in the conversation but does not count as unread.
+7. The quoted copy of our own message under a reply is cut off; only the patient's own words are kept.
+8. The screen: CRM, tab "Inbox". Conversations per patient with what came in and what the system sent, an unread count that also shows on the CRM menu item, mark as read or unread, give a conversation to a user, reply by email (the reply goes through the outbox like every message), search, and the list of mail not linked yet. The patient's communication history shows the replies too.
+9. No automatic reply is ever sent by the system.
+10. WhatsApp replies that the webhook stores appear in the same inbox when the owner has switched that channel on. Nothing in the inbox needs WhatsApp.
+
+Reading is done with the open source package imapflow (MIT), and message headers are read with mailparser (MIT).
+
+## 12. Mail that comes back (delivery failures)
+
+When a mail server cannot deliver, it sends a report to the sender's mailbox. With the inbox on, the system reads these reports.
+
+1. The standard report (RFC 3464, the kind Postfix, Exchange and Gmail send) is read from its machine part: who, what happened, the status code. Older free text reports (Exim, qmail) are recognised by their sender, subject and the header that names the failed address.
+2. A permanent failure (status 5.x.x, for example "no such user") marks our message as Failed in the outbox with the reason, and flags the address in the patient file. From then on a send to that address is refused with the sentence "The last email to this address came back as not deliverable. Correct the address in the patient file first", for a person and for the automatic rules alike.
+3. The flag goes away by itself when staff change the email address, or when they press "The address is right, send again" in the patient file.
+4. A delay report (status 4.x.x, the mail server is still trying) is noted on the message; nothing fails and nothing is flagged.
+5. A "delivered" report is not a failure and changes nothing.
+6. Reports are not shown as unread mail.
+
+## 13. What was tested for sections 10 to 12, and how
+
+Automated tests, no outside network. Both files use a clinic of their own, because they switch messaging on and move the clock.
+
+`server/src/test/automsg.test.ts`, 12 tests. The scheduler is called with a clock the test moves.
+
+| Tested | Result |
+|---|---|
+| The clinic clock: summer and winter time in Cairo, the sending hours | Pass |
+| Rules off by default; only IT and managers; cannot be switched on before email works; WhatsApp cannot be chosen while off; audit line; another clinic sees nothing | Pass |
+| Exactly once: nothing one minute early, one message when due, none on later rounds, one when three rounds run at the same moment | Pass |
+| Moved appointment reminded at the new time; cancelled, finished, deleted, checked in, no show: nothing | Pass |
+| Night hours: leaves at closing time the evening before, never after the appointment | Pass |
+| Late start: nothing for an appointment that already began; a still useful reminder goes once; one whose hours never open again is skipped with the reason | Pass |
+| Skips with their reasons: no address, invalid address, opted out, address that came back, already sent by a person | Pass |
+| Two reminders at their own times; only the nearer one when both are due together | Pass |
+| The dry run equals what is then sent and skipped over the same 48 hours (17 appointments, the clock moved in steps of 15 minutes) | Pass |
+| Thank you, recall, birthday, unpaid balance: once each, at their time, no burst at switch on | Pass |
+| One summary line per day | Pass |
+| For real time: the CRM list shows "sent by the system"; the email arrives at the stand in mail server in Arabic or English by the patient, with the chosen template; a reminder sent by a person is not sent again | Pass |
+
+`server/src/test/inbox.test.ts`, 4 tests.
+
+| Tested | Result |
+|---|---|
+| Mailbox settings: IT only, off at the start, password encrypted and never returned, not in the audit log; wrong password and wrong port answered in plain words | Pass |
+| First visit takes nothing old; then replies matched by the message they answer and by address, a shared address, an unknown sender, an automatic reply, an attachment listed and never fetched, Arabic in base64 and in an older encoding, an HTML only message, a duplicate, our own copy; at most N per visit; the mailbox opened read only and no flag changed; marked as read only when IT chose it; a rebuilt mailbox; a later wrong password kept as a sentence | Pass |
+| Delivery failures in four shapes (standard with the returned message, standard with returned headers, Exim, qmail): message Failed with the reason, address flagged; a delay: neither; a "delivered" report: nothing; a report for an unknown message; the refusal sentence; the flag cleared by staff | Pass |
+| The inbox screen through its addresses: conversations, unread count and menu badge, read and unread, give to a user, reply through the outbox to the stand in mail server, link unknown mail, WhatsApp replies shown in the same place; permissions; another clinic sees nothing | Pass |
+
+How the mailbox side was tested, exactly: the product's real IMAP client (imapflow) talks over a real network socket to a small stand in IMAP server written for these tests (`server/src/test/fakeimap.ts`). It logs in, opens the folder, and fetches headers, structure and single parts by UID; the test also checks which commands the client sent. The stand in was written by us from the IMAP rules, so it shares our reading of them. It has no TLS, one folder, and no search.
+
+Browser check: `scripts/check-auto.py` in English and Arabic with `scripts/fake-mail-server.mjs` and `scripts/fake-imap-server.mjs`. Eleven steps pass in both languages, with no browser error and no screen text without Arabic: the six rules shown off, the dry run, the first reminder switched on and its email arriving, the CRM list saying the system sent it, the mailbox set up (a wrong password gives a clear sentence), a reply arriving in the conversation, an answer through the outbox, a conversation given to a user, unknown mail linked to the patient, a mail that came back shown in the patient file and in the outbox, everything switched off again.
+
+Not tried, and said plainly:
+
+1. Reading a real mailbox at a real provider. No mailbox or credentials exist in the workspace where this was written, and it cannot reach outside mail servers. So TLS and STARTTLS on the IMAP side, the login methods real providers ask for (for example an app password, or OAuth, which is NOT supported here), and the behaviour of a real IMAP server have not been exercised. The first real test is the button "Save and test the connection" on the clinic's own server.
+2. Delivery reports from real mail servers. The reports in the tests were written by us in the shapes those servers use; they are not copies of real mail. A provider with an unusual report may not be recognised: such a report then appears as ordinary mail in "Not linked to a patient".
+3. Large mailboxes and slow mail servers.
+4. WhatsApp was not switched on anywhere, and no rule or default uses it.
 
 ## Assumptions
 

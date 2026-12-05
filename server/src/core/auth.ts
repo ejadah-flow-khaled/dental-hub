@@ -6,7 +6,11 @@ import * as path from 'path';
 import * as jwt from 'jsonwebtoken';
 import { tx, Q } from '../db/db';
 
-export type Auth = { userId: string; orgId: string; membershipId: string; branchIds: string[]; perms: Set<string>; isDoctor: boolean; name: string };
+/** Where the user stands with the rule "two factor required" of their groups. `limited` means: past the deadline and not set up, so only the set up steps are open. */
+export type TwoFactorState = { required: boolean; enabled: boolean; limited: boolean; deadline: string | null; daysLeft: number | null };
+export type Auth = { userId: string; orgId: string; membershipId: string; branchIds: string[]; perms: Set<string>; isDoctor: boolean; name: string; twoFactor?: TwoFactorState };
+/** The code the web app understands in a 403 answer: show the two factor set up screen and nothing else. */
+export const TWO_FACTOR_SETUP_REQUIRED = 'two_factor_setup_required';
 
 function secret(): string {
   if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
@@ -45,17 +49,24 @@ export function signSession(p: { uid: string; org: string }, start = Date.now())
 export const Public = () => SetMetadata('public', true);
 /** The user needs at least one of these permissions. */
 export const Perm = (...keys: string[]) => SetMetadata('perms', keys);
+/** Marks the few addresses a limited session may reach: who am I, the two factor set up steps, log out. */
+export const LimitedOk = () => SetMetadata('limited_ok', true);
 export const CurrentAuth = createParamDecorator((_d, ctx: ExecutionContext) => ctx.switchToHttp().getRequest().auth as Auth);
 
 export async function loadAuth(uid: string, org: string): Promise<Auth | null> {
   return tx({ orgId: org, userId: uid }, async (q) => {
     const [m] = await q(
-      `select m.id, m.branch_ids, m.is_doctor, u.name,
+      `select m.id, m.branch_ids, m.is_doctor, u.name, u.totp_enabled,
+              (select min(g.require_2fa_since + make_interval(days => g.require_2fa_grace_days)) from permission_groups g where g.id = any(m.group_ids) and g.deleted_at is null and g.require_2fa) as tf_deadline,
               coalesce((select array_agg(distinct p) from permission_groups g, unnest(g.permissions) p where g.id = any(m.group_ids) and g.deleted_at is null), '{}') as perms
          from memberships m join users u on u.id = m.user_id
         where m.user_id = $1 and m.org_id = $2 and m.deleted_at is null and u.disabled_at is null`, [uid, org]);
     if (!m) return null;
-    return { userId: uid, orgId: org, membershipId: m.id, branchIds: m.branch_ids, perms: new Set<string>(m.perms), isDoctor: m.is_doctor, name: m.name };
+    // The rule of the user's groups: before the deadline a reminder, after it a limited session until two factor is set up.
+    const deadline: Date | null = m.tf_deadline ? new Date(m.tf_deadline) : null, required = !!deadline, enabled = !!m.totp_enabled, open = required && !enabled;
+    const twoFactor: TwoFactorState = { required, enabled, limited: open && deadline! <= new Date(), deadline: deadline ? deadline.toISOString() : null,
+      daysLeft: open && deadline! > new Date() ? Math.ceil((deadline!.getTime() - Date.now()) / 86400000) : null };
+    return { userId: uid, orgId: org, membershipId: m.id, branchIds: m.branch_ids, perms: new Set<string>(m.perms), isDoctor: m.is_doctor, name: m.name, twoFactor };
   });
 }
 
@@ -75,6 +86,9 @@ export class AuthGuard implements CanActivate {
     const idle = idleMinutes();
     if (idle && req.cookies?.[COOKIE] && p.exp * 1000 - Date.now() < idle * 30000 && Date.now() < (p.start ?? p.iat * 1000) + SESSION_HOURS * 3600 * 1000) ctx.switchToHttp().getResponse().cookie(COOKIE, signSession({ uid: p.uid, org: p.org }, p.start ?? p.iat * 1000), cookieOpts);
     req.auth = auth;
+    // A member of a group that requires two factor, past the deadline and without it: nothing opens except the set up steps.
+    if (auth.twoFactor?.limited && !this.reflector.getAllAndOverride<boolean>('limited_ok', [ctx.getHandler(), ctx.getClass()]))
+      throw new ForbiddenException({ statusCode: 403, code: TWO_FACTOR_SETUP_REQUIRED, message: 'Your group requires two factor login. Set it up to continue.' });
     const need = this.reflector.getAllAndOverride<string[]>('perms', [ctx.getHandler(), ctx.getClass()]);
     if (need?.length && !need.some((k) => auth.perms.has(k))) throw new ForbiddenException(`Missing permission: ${need.join(' or ')}`);
     return true;

@@ -7,6 +7,9 @@
  *   --only eurico|subglitch   one model only
  *   --only dentalsegmentator  the CBCT segmentation model (DentalSegmentator). Never installed unless asked for by name: it is a large download
  *                             and needs Python with PyTorch and nnU-Net once, to turn the weights into the ONNX file the server runs
+ *   --only speech             the speech to text model for "Dictate a note" (Whisper, runs on the processor). Never installed unless asked for by name.
+ *                             --speech small|base|tiny chooses the size (default small, about 250 MB). No Python is needed: the files are ready ONNX files.
+ *                             --speech-source npm takes the same files from a copy on the npm registry when Hugging Face cannot be reached
  *   --skip-convert            download and check only, do not make the ONNX file
  *   --install-tools           allow this script to run "python -m pip install ultralytics onnx" when they are missing
  *   --from <file>             use a best.pt (or, for dentalsegmentator, the zip from Zenodo) you already have, instead of downloading (needs --only)
@@ -41,7 +44,7 @@ const MODELS = {
 const args = process.argv.slice(2), flag = (n) => args.includes(n), value = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
 if (flag('--help') || flag('-h')) { console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('*/')[0].replace(/^#!.*\n\/\*\*\n?/, '').replace(/^ \* ?/gm, '')); process.exit(0); }
 const only = value('--only'), from = value('--from');
-if (only && !MODELS[only] && only !== 'dentalsegmentator') { console.error(`Unknown model "${only}". Use eurico, subglitch or dentalsegmentator.`); process.exit(2); }
+if (only && !MODELS[only] && only !== 'dentalsegmentator' && only !== 'speech') { console.error(`Unknown model "${only}". Use eurico, subglitch, dentalsegmentator or speech.`); process.exit(2); }
 if (from && !only) { console.error('--from needs --only, so the script knows which model the file is.'); process.exit(2); }
 if (!existsSync(MANIFEST)) { console.error(`The manifest is missing: ${MANIFEST}. Run this script from a full copy of the project.`); process.exit(2); }
 
@@ -218,10 +221,61 @@ async function installDentalSegmentator() {
   return { id: DSEG.key, ok: true, why: `installed: server/models/${e.file} (${mb(statSync(onnx).size)}) and server/models/${e.config}. Restart the server; the CBCT viewer then offers it under Segmentation. On a processor one scan can take many minutes` };
 }
 
+/**
+ * The speech to text model (Whisper, already in ONNX form, 8 bit). Files go to server/models/speech/<key>/. No conversion and no Python.
+ * Whisper is a general speech model by OpenAI (MIT licence). It is not trained on dental speech and is not a medical device.
+ */
+async function installSpeech() {
+  const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8')), size = value('--speech') ?? 'small', e = (manifest.speech_engines ?? []).find((x) => x.key === `whisper-${size}`);
+  if (!e) return { id: 'speech', ok: false, why: `unknown size "${size}". Use small, base or tiny` };
+  const source = value('--speech-source') ?? 'huggingface', dir = join(DIR, e.folder), notes = [];
+  console.log(`\n== ${e.name}, about ${e.size_mb} MB\n   ${e.licence_note ?? e.licence}`);
+  mkdirSync(join(dir, 'onnx'), { recursive: true });
+  if (source === 'npm') {
+    // the same files as published on the npm registry by a third party (package named in the manifest). Checked below against the recorded checksums.
+    const work = join(DIR, '.speech-npm'); rmSync(work, { recursive: true, force: true }); mkdirSync(work, { recursive: true });
+    console.log(`   taking the files from the npm package ${e.npm_mirror} (a copy published by a third party)`);
+    const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm', pack = spawnSync(npm, ['pack', e.npm_mirror, '--silent'], { cwd: work, encoding: 'utf8', shell: process.platform === 'win32' });
+    const tgz = String(pack.stdout || '').trim().split('\n').pop();
+    if (pack.status !== 0 || !tgz || !existsSync(join(work, tgz))) { rmSync(work, { recursive: true, force: true }); return { id: 'speech', ok: false, why: `npm could not fetch ${e.npm_mirror}: ${String(pack.stderr || '').trim().slice(0, 200)}` }; }
+    const un = spawnSync('tar', ['-xzf', tgz], { cwd: work, encoding: 'utf8' });
+    const inside = join(work, 'package', 'models', 'Xenova', e.key);
+    if (un.status !== 0 || !existsSync(inside)) { rmSync(work, { recursive: true, force: true }); return { id: 'speech', ok: false, why: 'the npm package could not be unpacked, or does not have the expected folders' }; }
+    for (const f of e.files) { const src = join(inside, f.name); if (!existsSync(src)) { rmSync(work, { recursive: true, force: true }); return { id: 'speech', ok: false, why: `the npm package has no file ${f.name}` }; } writeFileSync(join(dir, f.name), readFileSync(src)); }
+    rmSync(work, { recursive: true, force: true });
+  } else if (source === 'huggingface') {
+    for (const f of e.files) {
+      const file = join(dir, f.name);
+      if (existsSync(file) && f.bytes && statSync(file).size === f.bytes) { console.log(`   ${f.name}: already here`); continue; }
+      console.log(`   downloading ${e.base_url}${f.name}`);
+      const err = await download(`${e.base_url}${f.name}`, file, 60);
+      if (err) return { id: 'speech', ok: false, why: `the download of ${f.name} failed (${err}). If Hugging Face cannot be reached from this computer, run again with --speech-source npm` };
+    }
+  } else return { id: 'speech', ok: false, why: `unknown --speech-source "${source}". Use huggingface or npm` };
+  // checks: every file is there, the small ones are readable settings, the two network files are compared with the copies that were run when this was built
+  const sums = {};
+  for (const f of e.files) {
+    const file = join(dir, f.name); if (!existsSync(file) || statSync(file).size === 0) return { id: 'speech', ok: false, why: `the file ${f.name} is missing or empty after the download` };
+    if (f.name.endsWith('.json')) { try { JSON.parse(readFileSync(file, 'utf8')); } catch { rmSync(file, { force: true }); return { id: 'speech', ok: false, why: `the file ${f.name} is not what was expected (a web page instead of the file?). It was deleted` }; } }
+    if (f.name.endsWith('.onnx')) {
+      sums[f.name] = await sha256(file); const size = statSync(file).size;
+      if (size < 1e6) { rmSync(file, { force: true }); return { id: 'speech', ok: false, why: `the file ${f.name} is far too small to be the network. It was deleted` }; }
+      if (f.sha256 && sums[f.name] !== f.sha256) notes.push(`${f.name} is not byte for byte the copy that was run when this was built (${mb(size)}, sha256 ${sums[f.name].slice(0, 12)}...). It may be a newer export of the same model; check the first dictations with care`);
+      else console.log(`   ${f.name}: ${mb(size)}, the same file that was run when this was built`);
+    }
+  }
+  const lic = await download('https://raw.githubusercontent.com/openai/whisper/main/LICENSE', join(dir, 'LICENSE-whisper.txt'), 2); if (lic) notes.push('the Whisper licence text could not be downloaded: read it at https://github.com/openai/whisper');
+  const record = join(DIR, 'installed.json'), all = existsSync(record) ? JSON.parse(readFileSync(record, 'utf8')) : {};
+  all[e.key] = { installed_at: new Date().toISOString(), source: source === 'npm' ? `npm package ${e.npm_mirror}` : e.base_url, sha256: sums };
+  writeFileSync(record, `${JSON.stringify(all, null, 1)}\n`);
+  for (const n of notes) console.log(`   NOTE: ${n}`);
+  return { id: 'speech', ok: true, why: `installed: server/models/${e.folder}. Restart the server; "Dictate a note" then writes the text on this server. Try it with: node scripts/speech-proof.mjs` };
+}
+
 mkdirSync(DIR, { recursive: true });
 console.log('Dental Hub: AI models for internal use only. Licences and limits: docs/AI-LICENSING.md');
 console.log('Safety: a .pt file can run code when opened. This script takes it only from the named source and checks its size and checksum first.');
-const results = []; for (const id of only ? [only] : Object.keys(MODELS)) results.push(id === 'dentalsegmentator' ? await installDentalSegmentator() : await install(id));
+const results = []; for (const id of only ? [only] : Object.keys(MODELS)) results.push(id === 'dentalsegmentator' ? await installDentalSegmentator() : id === 'speech' ? await installSpeech() : await install(id));
 console.log('\nSummary');
 for (const r of results) console.log(` ${r.ok ? 'INSTALLED    ' : 'NOT INSTALLED'}  ${r.id}: ${r.why}`);
 console.log(results.some((r) => r.ok) ? '\nRestart the server. The X-ray screen will offer the installed model. Until then the rule engine and the dentist\'s own measurements keep working.' : '\nNothing was installed. The app keeps working with the rule engine and the dentist\'s own measurements.');
