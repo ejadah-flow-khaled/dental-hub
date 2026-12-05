@@ -1,0 +1,110 @@
+{
+ "engine": "oralxrays9-yolo26m",
+ "engine_name": "Panoramic disease detector (YOLO26m, OralXrays-9, research model)",
+ "source": "https://huggingface.co/EuricoGVP/YOLO26_Dental_Detection",
+ "licence": "AGPL 3.0 or later (code and weights, inherited from Ultralytics). Training pictures: OralXrays-9, access granted by its authors. Internal use only, see docs/AI-LICENSING.md",
+ "picture": "server/sample-media/panoramic/pano-05.jpg",
+ "threshold": 0.35,
+ "input": 1280,
+ "milliseconds": 2305,
+ "count": 9,
+ "classes": {
+  "Missing tooth": 2,
+  "Porcelain crown": 2,
+  "Filling": 5
+ },
+ "low_confidence": 0,
+ "findings": [
+  {
+   "label": "Missing tooth",
+   "kind": "missing_tooth",
+   "confidence": 0.824,
+   "band": "high",
+   "x": 0.6068,
+   "y": 0.4726,
+   "w": 0.1265,
+   "h": 0.1271
+  },
+  {
+   "label": "Missing tooth",
+   "kind": "missing_tooth",
+   "confidence": 0.787,
+   "band": "high",
+   "x": 0.259,
+   "y": 0.4792,
+   "w": 0.1496,
+   "h": 0.1143
+  },
+  {
+   "label": "Porcelain crown",
+   "kind": "porcelain_crown",
+   "confidence": 0.91,
+   "band": "high",
+   "x": 0.494,
+   "y": 0.5133,
+   "w": 0.0396,
+   "h": 0.074
+  },
+  {
+   "label": "Porcelain crown",
+   "kind": "porcelain_crown",
+   "confidence": 0.905,
+   "band": "high",
+   "x": 0.4518,
+   "y": 0.5193,
+   "w": 0.034,
+   "h": 0.0719
+  },
+  {
+   "label": "Filling",
+   "kind": "restoration",
+   "confidence": 0.692,
+   "band": "medium",
+   "x": 0.4296,
+   "y": 0.5491,
+   "w": 0.0123,
+   "h": 0.0208
+  },
+  {
+   "label": "Filling",
+   "kind": "restoration",
+   "confidence": 0.864,
+   "band": "high",
+   "x": 0.2441,
+   "y": 0.5905,
+   "w": 0.0276,
+   "h": 0.0369
+  },
+  {
+   "label": "Filling",
+   "kind": "restoration",
+   "confidence": 0.705,
+   "band": "medium",
+   "x": 0.3844,
+   "y": 0.6264,
+   "w": 0.0144,
+   "h": 0.0278
+  },
+  {
+   "label": "Filling",
+   "kind": "restoration",
+   "confidence": 0.773,
+   "band": "high",
+   "x": 0.3635,
+   "y": 0.6291,
+   "w": 0.0186,
+   "h": 0.036
+  },
+  {
+   "label": "Filling",
+   "kind": "restoration",
+   "confidence": 0.757,
+   "band": "high",
+   "x": 0.6131,
+   "y": 0.6385,
+   "w": 0.0132,
+   "h": 0.0224
+  }
+ ],
+ "note": "Suggestions from a research model, not a diagnosis."
+}
