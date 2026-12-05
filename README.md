@@ -89,7 +89,7 @@ Run by the owner on his own machine on 5 December 2026 (file `docs/screenshots/a
 The item by item report against the specification is `docs/VERIFICATION.md`.
 
 
-`npm test` runs 49 automated tests against the sample data (it needs `npm run seed` first). They pass with or without a trained model installed.
+`npm test` runs 66 automated tests against the sample data (it needs `npm run seed` first). They pass with or without a trained model installed.
 The built in database is created with UTF8 text. If you have a `data/pg` folder from a version before 5 December 2026, delete it and run `npm run seed` again: the app refuses the old folder with a message that says the same.
 
 ## Put it on GitHub

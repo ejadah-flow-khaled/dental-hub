@@ -8,7 +8,10 @@
     "start": "node dist/main.js",
     "migrate": "node dist/db/migrate.js",
     "seed": "node dist/db/seed.js",
-    "test": "node dist/test/run.js"
+    "test": "node dist/test/run.js",
+    "backup": "node dist/db/backup.js",
+    "backup:check": "node dist/db/backup.js check",
+    "restore": "node dist/db/backup.js restore"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.12",

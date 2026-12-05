@@ -248,3 +248,8 @@ table.mini{width:100%;border-collapse:collapse;font-size:13px}table.mini td,tabl
 .topbar .brand{margin-inline-end:8px}.topbar .brand img{display:none}@media (max-width:720px){.topbar .brand img{display:block}}
 a:focus-visible,button:focus-visible,select:focus-visible,textarea:focus-visible,[role=tab]:focus-visible,[role=button]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 ::selection{background:var(--teal-200);color:var(--ink)}
+/* Lab link */
+.lablink{display:flex;flex-direction:column;gap:6px;margin:8px 0;font-size:13px}.linkcode{font:700 28px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;padding:10px 14px;border:1px dashed var(--line-strong,#B8C2CC);border-radius:10px;display:inline-block;background:var(--surface-2,#F8FAFB);margin:6px 0}
+
+/* My account and two factor login */
+h3.acct{margin:14px 0 6px;font-size:15px;border-top:1px solid var(--line-soft);padding-top:12px}h3.acct:first-of-type{border-top:0;padding-top:0;margin-top:0}pre.codes{columns:2;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;font-size:15px;line-height:1.7;margin:6px 0}

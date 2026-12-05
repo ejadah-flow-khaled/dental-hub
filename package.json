@@ -8,6 +8,9 @@
     "start": "npm run start -w server",
     "migrate": "npm run migrate -w server",
     "seed": "npm run seed -w server",
-    "test": "npm run test -w server"
+    "test": "npm run test -w server",
+    "backup": "npm run backup -w server",
+    "backup:check": "npm run backup:check -w server",
+    "restore": "npm run restore -w server --"
   }
 }

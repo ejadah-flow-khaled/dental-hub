@@ -1,4 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpException, NotFoundException, Param, Patch, Post, Query, Req, ServiceUnavailableException } from '@nestjs/common';
+import { boneCrest } from '../core/bonelevel';
 import { guessTooth, validMap } from '../core/toothmap';
 import { Request } from 'express';
 import { existsSync, readFileSync, statSync } from 'fs';
@@ -167,6 +168,12 @@ export class AiController {
       await audit(q, a, status === 'rejected' ? 'reject' : 'accept', 'ai_finding', id, `${f.model_key} ${f.model_version}: ${f.label} (${Math.round(Number(f.confidence) * 100)}%) ${status}${cond && cond !== f.tooth_condition_id ? ', sent to tooth chart' : ''}`);
       return { status, tooth_condition_id: cond };
     });
+  }
+  /** Bone level on a line drawn by the dentist between two teeth: the bone edge is found by brightness rules on the server. A suggestion for the dentist to check, never saved by itself. */
+  @Perm('ai.run') @Post('ai/bone-level')
+  boneLevel(@Body() b: any) {
+    const p = Array.isArray(b.profile) ? b.profile.slice(0, 2000).map(Number) : []; if (p.length < 20) throw new BadRequestException('The line is too short to measure. Draw it from the enamel edge level to the root tip level.');
+    try { return boneCrest(p); } catch (e: any) { throw new BadRequestException(e.message); }
   }
   /** The dentist marks three points on the tooth row of a panoramic picture; suggestions on that picture then carry an estimated tooth number. */
   @Perm('ai.review') @Post('files/:id/tooth-map')

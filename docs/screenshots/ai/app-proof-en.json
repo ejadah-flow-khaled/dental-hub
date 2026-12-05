@@ -2,15 +2,15 @@
  "engine": "pano-findings",
  "picture": "pano-05.jpg",
  "seconds_including_upload": 1.7,
- "suggestions": 10,
+ "suggestions": 14,
  "classes": {
-  "Filling": 10
+  "Filling": 14
  },
  "confidence_percent_min_max": [
   26,
   70
  ],
- "low_confidence": 4,
+ "low_confidence": 6,
  "model_identity_on_screen": {
   "version": true,
   "licence": true,
@@ -23,5 +23,6 @@
   "45",
   "46",
   "35"
- ]
+ ],
+ "bone_level_auto": "Result: 0% of the root length. Stage I range (under 15%). Bone edge found by brightness rules, 39% confidence"
 }

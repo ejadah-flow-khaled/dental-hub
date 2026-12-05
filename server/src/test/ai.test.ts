@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 process.env.DATABASE_URL ||= 'postgres://dh_app:dh_app@localhost:5432/dental_hub';
 import { createApp } from '../main';
 import { guessTooth, validMap } from '../core/toothmap';
+import { boneCrest } from '../core/bonelevel';
 import { pool, tx } from '../db/db';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -148,4 +149,17 @@ test('tooth numbering guide: three marks give an estimated tooth number by geome
   assert.equal(f.data.tooth_guess, 11); assert.equal(f.tooth, null, 'the estimate is not written as the confirmed tooth'); assert.equal(rows.filter((x: any) => x.kind === 'tooth_map').length, 1);
   assert.ok(!(await api(DOCTOR, 'GET', `/api/patients/${locked.patient_id}/timeline`)).data.some((x: any) => x.title === 'Tooth numbering guide'), 'the guide is not shown as a clinical finding');
   await tx({ orgId } as any, (run) => run(`delete from findings where file_id = $1 and kind = 'tooth_map'`, [fileLocked]));
+});
+
+test('bone level on a line: the bone edge is found where the profile climbs from dark to bright, with a capped confidence, and a flat line is refused honestly', async () => {
+  const line = (darkShare: number, noise = 0) => Array.from({ length: 200 }, (_, i) => (i < 200 * darkShare ? 40 : 150) + (noise ? ((i * 37) % 11) - 5 : 0));
+  const healthy = boneCrest(line(0.08)); assert.ok(healthy.percent! >= 6 && healthy.percent! <= 10, `healthy gave ${healthy.percent}`); assert.ok(healthy.stage!.startsWith('Stage I range'));
+  const moderate = boneCrest(line(0.25, 1)); assert.ok(Math.abs(moderate.percent! - 25) <= 3); assert.ok(moderate.stage!.startsWith('Stage II'));
+  const severe = boneCrest(line(0.5, 1)); assert.ok(Math.abs(severe.percent! - 50) <= 3); assert.ok(severe.stage!.startsWith('Stage III')); assert.ok(severe.confidence <= 0.75 && severe.confidence >= 0.25, 'a rule never claims more than 75%');
+  const flat = boneCrest(Array.from({ length: 200 }, () => 120)); assert.equal(flat.crest, null); assert.ok(flat.reason!.includes('by hand'));
+  // a short bright speck inside the dark part (calculus, a root edge) must not be taken for the bone edge
+  const speck = line(0.4); for (let i = 20; i < 26; i++) speck[i] = 200; assert.ok(Math.abs(boneCrest(speck).percent! - 40) <= 3);
+  assert.throws(() => boneCrest([1, 2, 3]), /too short/);
+  const r = await api(DOCTOR, 'POST', '/api/ai/bone-level', { profile: line(0.3) }); assert.equal(r.status, 201); assert.ok(Math.abs(r.data.percent - 30) <= 3);
+  assert.equal((await api(RECEPTION, 'POST', '/api/ai/bone-level', { profile: line(0.3) })).status, 403); assert.equal((await api(DOCTOR, 'POST', '/api/ai/bone-level', { profile: [1, 2] })).status, 400);
 });

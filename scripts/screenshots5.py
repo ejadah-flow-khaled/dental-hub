@@ -99,6 +99,7 @@ with sync_playwright() as p:
     step("21 lab production: board move, case with quality check and delivery note, numbers", lab)
     # ---------- 22 faculty
     def fac():
+        st = js(it, "/api/r/fac-students?pageSize=1")["rows"][0]; rq = js(it, "/api/r/fac-requirements?pageSize=1")["rows"][0]; js(it, "/api/r/fac-cases", "POST", {"student_id": st["id"], "requirement_id": rq["id"]})   # a fresh case, so the step does not depend on earlier runs
         doc.goto(BASE + "/faculty"); doc.wait_for_selector("table tbody tr"); doc.click("table tbody tr:has(.chip:not(.green)) >> nth=0"); doc.wait_for_selector(".stepsbox"); before = doc.locator(".stepsbox li.done").count(); doc.fill(".stepsbox input[type=number]", "85"); doc.click(".stepsbox button.primary"); doc.wait_for_timeout(900); facts["faculty step signed in the browser"] = doc.locator(".stepsbox li.done").count() == before + 1; snap(doc, "22-faculty-sign"); close(doc)
         for i, n in [(4, "22-faculty-progress"), (5, "22-faculty-dean")]: tab(doc, i); doc.wait_for_timeout(600); snap(doc, n)
     step("22 faculty: supervisor signs a step, progress, dean report", fac)

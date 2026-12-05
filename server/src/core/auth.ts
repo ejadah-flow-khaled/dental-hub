@@ -29,7 +29,18 @@ export function checkPassword(pw: string, stored: string): boolean {
   const got = crypto.scryptSync(pw, Buffer.from(salt, 'hex'), 64);
   return crypto.timingSafeEqual(got, Buffer.from(hash, 'hex'));
 }
-export const signSession = (p: { uid: string; org: string }) => jwt.sign(p, SECRET, { expiresIn: `${SESSION_HOURS}h` });
+/** A key for one purpose, derived from the session secret, so secrets kept in the database cannot be read from a copy of the database alone. */
+export const secretKey = (purpose: string) => crypto.createHmac('sha256', SECRET).update(purpose).digest();
+/**
+ * Idle timeout, off unless DH_IDLE_MINUTES is set: a session then ends after that many minutes without any request,
+ * and is renewed while the user works. The hard limit of 12 hours since login always applies.
+ */
+export const idleMinutes = () => Math.max(0, Number(process.env.DH_IDLE_MINUTES || 0)) || 0;
+export const cookieOpts = { httpOnly: true, sameSite: 'lax' as const, maxAge: SESSION_HOURS * 3600 * 1000, path: '/' };
+export function signSession(p: { uid: string; org: string }, start = Date.now()): string {
+  const hard = start + SESSION_HOURS * 3600 * 1000, idle = idleMinutes(), end = idle ? Math.min(hard, Date.now() + idle * 60000) : hard;
+  return jwt.sign({ ...p, start }, SECRET, { expiresIn: Math.max(1, Math.round((end - Date.now()) / 1000)) });
+}
 
 export const Public = () => SetMetadata('public', true);
 /** The user needs at least one of these permissions. */
@@ -60,6 +71,9 @@ export class AuthGuard implements CanActivate {
     try { p = jwt.verify(token, SECRET); } catch { throw new UnauthorizedException('Session expired'); }
     const auth = await loadAuth(p.uid, p.org);
     if (!auth) throw new UnauthorizedException('No access to this organisation');
+    // With an idle timeout the session is renewed while the user works, once more than half of the idle time has passed.
+    const idle = idleMinutes();
+    if (idle && req.cookies?.[COOKIE] && p.exp * 1000 - Date.now() < idle * 30000 && Date.now() < (p.start ?? p.iat * 1000) + SESSION_HOURS * 3600 * 1000) ctx.switchToHttp().getResponse().cookie(COOKIE, signSession({ uid: p.uid, org: p.org }, p.start ?? p.iat * 1000), cookieOpts);
     req.auth = auth;
     const need = this.reflector.getAllAndOverride<string[]>('perms', [ctx.getHandler(), ctx.getClass()]);
     if (need?.length && !need.some((k) => auth.perms.has(k))) throw new ForbiddenException(`Missing permission: ${need.join(' or ')}`);

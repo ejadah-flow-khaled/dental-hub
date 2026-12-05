@@ -7,7 +7,7 @@ import { LOW } from '../ai';
 import { Finding, FindingsPanel } from './Findings';
 
 /** Viewer tools. angle: three clicks. mark: drag a box around a finding. bone: three clicks (enamel edge, bone crest, root tip) to measure bone level. */
-export type Tool = 'pan' | 'ruler' | 'window' | 'angle' | 'mark' | 'bone' | 'number';
+export type Tool = 'pan' | 'ruler' | 'window' | 'angle' | 'mark' | 'bone' | 'boneauto' | 'number';
 export type Draft = { kind: string; label: string; x: number; y: number; w: number; h: number; note?: string; data?: any };
 export const KINDS = ['periapical', 'bitewing', 'panoramic', 'cephalometric', 'cbct', 'photo', 'scan', 'document'];
 const Viewer3D = lazy(() => import('./Viewer3D'));
@@ -20,7 +20,8 @@ const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${M
 /** One picture with its own zoom, pan, rotation, grey window and ruler. */
 function Pane({ file, url, tool, t, onCal, marks, sel, onPick, onSource, onMark }: { file: FileRow; url: string; tool: Tool; t: TFn; onCal?: (mm: number | undefined) => void; marks?: Finding[]; sel?: string | null; onPick?: (id: string) => void; onSource?: (c: HTMLCanvasElement | null) => void; onMark?: (d: Draft) => void }) {
   const [pts, setPts] = useState<number[][]>([]), [rect, setRect] = useState<number[] | null>(null);
-  useEffect(() => { setPts([]); setRect(null); }, [tool]);
+  const [hint, setHint] = useState('');
+  useEffect(() => { setPts([]); setRect(null); setHint(''); }, [tool]);
   const box = useRef<HTMLDivElement>(null), view = useRef<HTMLCanvasElement>(null), src = useRef<HTMLCanvasElement>(document.createElement('canvas')), dicom = useRef<Dicom | null>(null), drag = useRef<any>(null);
   const three = is3d(file.mime);
   const [s, setS] = useState({ zoom: 1, x: 0, y: 0, rot: 0, flip: false, invert: false, bright: 100, contrast: 100, wc: 0, ww: 1 }), [ready, setReady] = useState(0), [err, setErr] = useState(''), [line, setLine] = useState<number[] | null>(null), [mm, setMm] = useState<number | undefined>();
@@ -63,6 +64,16 @@ function Pane({ file, url, tool, t, onCal, marks, sel, onPick, onSource, onMark 
   const frac = (p: number[]) => [Math.min(1, Math.max(0, p[0] / src.current.width)), Math.min(1, Math.max(0, p[1] / src.current.height))];
   const down = (e: React.PointerEvent) => { (e.target as Element).setPointerCapture(e.pointerId);
     if (tool === 'mark') { const q = toImage(e.clientX, e.clientY); setRect([q[0], q[1], q[0], q[1]]); drag.current = { mark: true }; return; }
+    if (tool === 'boneauto') { const q = toImage(e.clientX, e.clientY); if (pts.length !== 1) { setPts([q]); setHint(''); return; }
+      // grey values along the line, each averaged over 7 pixels across it, are sent to the server, which finds where bone starts
+      const [a0, b0] = [pts[0], q], len = Math.hypot(b0[0] - a0[0], b0[1] - a0[1]), n = Math.max(40, Math.min(400, Math.round(len))), ux = (b0[0] - a0[0]) / (len || 1), uy = (b0[1] - a0[1]) / (len || 1), c2 = src.current.getContext('2d')!, W = src.current.width, H = src.current.height, img = c2.getImageData(0, 0, W, H).data, profile: number[] = [];
+      for (let i = 0; i < n; i++) { let sum = 0, cnt = 0; for (let k = -3; k <= 3; k++) { const x = Math.round(a0[0] + (ux * len * i) / (n - 1) - uy * k), y = Math.round(a0[1] + (uy * len * i) / (n - 1) + ux * k); if (x >= 0 && y >= 0 && x < W && y < H) { const o = (y * W + x) * 4; sum += (img[o] * 3 + img[o + 1] * 6 + img[o + 2]) / 10; cnt++; } } profile.push(cnt ? sum / cnt : 0); }
+      setPts([a0, b0]);
+      api('/api/ai/bone-level', { method: 'POST', body: { profile } }).then((r: any) => {
+        if (r.crest == null) { setHint(r.reason); return; }
+        const t2 = r.crest / (n - 1), crest = [a0[0] + (b0[0] - a0[0]) * t2, a0[1] + (b0[1] - a0[1]) * t2], f = [a0, crest, b0].map(frac), xs = f.map((v) => v[0]), ys = f.map((v) => v[1]); setPts([a0, crest, b0]);
+        onMark?.({ kind: 'bone_loss', label: 'Bone loss', x: Math.min(...xs), y: Math.min(...ys), w: Math.max(0.01, Math.max(...xs) - Math.min(...xs)), h: Math.max(0.01, Math.max(...ys) - Math.min(...ys)), note: `${r.percent}% of the root length. ${r.stage}. Bone edge found by brightness rules, ${Math.round(r.confidence * 100)}% confidence`, data: { points: f, percent: r.percent, auto: true, confidence: r.confidence } });
+      }).catch((er: any) => setHint(er.message)); return; }
     if (tool === 'angle' || tool === 'bone' || tool === 'number') { const q = toImage(e.clientX, e.clientY), next = pts.length >= 3 ? [q] : [...pts, q]; setPts(next);
       if (tool === 'number' && next.length === 3) { const f = next.map(frac); onMark?.({ kind: 'tooth_map', label: 'Tooth numbering guide', x: 0, y: 0, w: 1, h: 1, data: { right: f[0], mid: f[1], left: f[2] } }); }
       if (tool === 'bone' && next.length === 3) { const [cej, crest, apex] = next, pct = Math.round((Math.hypot(crest[0] - cej[0], crest[1] - cej[1]) / (Math.hypot(apex[0] - cej[0], apex[1] - cej[1]) || 1)) * 100), f = next.map(frac), xs = f.map((v) => v[0]), ys = f.map((v) => v[1]);
@@ -88,10 +99,11 @@ function Pane({ file, url, tool, t, onCal, marks, sel, onPick, onSource, onMark 
         {tool === 'angle' && <span className="vmeasure">{pts.length === 3 ? `${(() => { const [a, v, b] = pts, d = (Math.acos(((a[0] - v[0]) * (b[0] - v[0]) + (a[1] - v[1]) * (b[1] - v[1])) / ((Math.hypot(a[0] - v[0], a[1] - v[1]) * Math.hypot(b[0] - v[0], b[1] - v[1])) || 1)) * 180) / Math.PI; return d.toFixed(1); })()}°` : t('Click three points. The angle is measured at the second one.')}</span>}
         {tool === 'bone' && pts.length < 3 && <span className="vmeasure">{t(['Click the enamel edge of the tooth (CEJ)', 'Now click the top of the bone', 'Now click the tip of the root'][pts.length])}</span>}
         {tool === 'number' && pts.length < 3 && <span className="vmeasure">{t(["Click the end of the tooth row on the patient's right (left of the picture)", 'Now click between the two central incisors', "Now click the end of the tooth row on the patient's left"][pts.length])}</span>}
+        {tool === 'boneauto' && <span className="vmeasure">{hint ? t(hint) : t(pts.length === 1 ? 'Now click at the level of the root tip, staying in the gap between the two teeth' : pts.length >= 2 ? 'The middle point is where bone starts on your line. Check it, then save or redo.' : 'Click in the gap between two teeth at the level of the enamel edge (CEJ)')}</span>}
         {tool === 'mark' && !rect && <span className="vmeasure">{t('Drag a box around the finding')}</span>}
         {line && px > 2 && <span className="vmeasure">{mm ? `${(px * mm).toFixed(1)} mm` : `${Math.round(px)} px`} {!dicom.current?.mmPerPixel && <input className="vinput" type="number" min={0} step="0.1" placeholder={t('Real mm')} title={t('Type the real length of this line in mm to calibrate the ruler')} aria-label={t('Real mm')} onKeyDown={(e) => { const v = Number((e.target as HTMLInputElement).value); if (e.key === 'Enter' && v > 0) setMm(v / px); }} />}</span>}
       </div>
-      <div className="vstage" ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={() => { if (drag.current?.mark && rect) { const a = frac([Math.min(rect[0], rect[2]), Math.min(rect[1], rect[3])]), b = frac([Math.max(rect[0], rect[2]), Math.max(rect[1], rect[3])]); if (b[0] - a[0] > 0.01 && b[1] - a[1] > 0.01) onMark?.({ kind: 'manual', label: 'Caries', x: a[0], y: a[1], w: b[0] - a[0], h: b[1] - a[1] }); else setRect(null); } drag.current = null; }} onWheel={wheel} style={{ cursor: tool === 'ruler' || tool === 'angle' || tool === 'mark' || tool === 'bone' || tool === 'number' ? 'crosshair' : tool === 'window' ? 'ns-resize' : 'grab' }}>
+      <div className="vstage" ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={() => { if (drag.current?.mark && rect) { const a = frac([Math.min(rect[0], rect[2]), Math.min(rect[1], rect[3])]), b = frac([Math.max(rect[0], rect[2]), Math.max(rect[1], rect[3])]); if (b[0] - a[0] > 0.01 && b[1] - a[1] > 0.01) onMark?.({ kind: 'manual', label: 'Caries', x: a[0], y: a[1], w: b[0] - a[0], h: b[1] - a[1] }); else setRect(null); } drag.current = null; }} onWheel={wheel} style={{ cursor: tool === 'ruler' || tool === 'angle' || tool === 'mark' || tool === 'bone' || tool === 'boneauto' || tool === 'number' ? 'crosshair' : tool === 'window' ? 'ns-resize' : 'grab' }}>
         {err ? <div className="vmsg">{t(err)}</div> : !ready ? <div className="vmsg">{t('Loading')}</div> : <canvas ref={view} style={{ width: '100%', height: '100%' }} />}
       </div>
       <div className="vcaption"><span>{file.name}</span><span>{file.mime === 'application/dicom' ? `DICOM · ${src.current.width}×${src.current.height}${mm ? ` · ${mm.toFixed(3)} mm/px` : ''}` : `${src.current.width}×${src.current.height}`} · {Math.round(fit() * s.zoom * 100) || 100}%</span></div>
@@ -109,7 +121,7 @@ export function Viewer({ title, sub, files, start = 0, urlFor, t, onClose, side,
   return (
     <div className="viewer" role="dialog" aria-label={title}>
       <div className="vbar"><b>{title}</b><span className="vsub">{sub}</span><span className="grow" />
-        {(['pan', 'window', 'ruler', 'angle', ...(ai ? ['mark', 'bone', ...(ai.kind === 'panoramic' ? ['number'] : [])] as const : [])] as Tool[]).map((k) => <button key={k} className="vbtn wide" aria-pressed={tool === k} onClick={() => { setTool(k); setDraft(null); }}>{t({ pan: 'Move', window: 'Grey levels', ruler: 'Ruler', angle: 'Angle', mark: 'Mark a finding', bone: 'Bone level', number: 'Number the teeth' }[k])}</button>)}
+        {(['pan', 'window', 'ruler', 'angle', ...(ai ? ['mark', 'bone', 'boneauto', ...(ai.kind === 'panoramic' ? ['number'] : [])] as const : [])] as Tool[]).map((k) => <button key={k} className="vbtn wide" aria-pressed={tool === k} onClick={() => { setTool(k); setDraft(null); }}>{t({ pan: 'Move', window: 'Grey levels', ruler: 'Ruler', angle: 'Angle', mark: 'Mark a finding', bone: 'Bone level', boneauto: 'Bone level (auto)', number: 'Number the teeth' }[k])}</button>)}
         <button className="vbtn wide" aria-pressed={b !== null} disabled={files.length < 2} onClick={() => { setB(b === null ? Math.min(files.length - 1, a + 1) : null); setTarget('b'); }}>{t('Compare')}</button>
         {ai && <button className="vbtn wide" aria-pressed={showAi} onClick={() => setShowAi(!showAi)}>{t('AI analysis')}</button>}
         {onClose && <button className="vbtn wide" onClick={onClose}>{t('Close')} ✕</button>}</div>

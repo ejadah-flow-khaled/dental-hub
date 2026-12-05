@@ -7,6 +7,7 @@ import { pool, tx } from '../db/db';
 import { Auth, CurrentAuth, Perm, Public, audit } from '../core/auth';
 import { FILES_DIR, storeFile } from './records.controller';
 import { planTotals } from './resources';
+import { downs, mcnamara, superimpose } from '../core/ceph';
 
 type Q = (sql: string, params?: any[]) => Promise<any[]>;
 const hash = (t: string) => crypto.createHash('sha256').update(t).digest('hex');
@@ -128,6 +129,65 @@ export class HubController {
       await q(`update designs set status = $2, review_note = $3, reviewed_at = now() where id = $1`, [id, b.approve ? 'approved' : 'changes_requested', b.note || null]); await audit(q, a, 'review', 'design', id, b.approve ? 'approved' : 'changes requested'); return { status: b.approve ? 'approved' : 'changes_requested' }; });
   }
   @Perm('designs.view') @Post('ceph/steiner') ceph(@Body() b: any) { return steiner(b.points ?? {}); }
+  /** One address for the three analyses. Steiner and Downs need only the landmarks; McNamara also needs the size of a pixel. */
+  @Perm('designs.view') @Post('ceph/analyse')
+  cephAnalyse(@Body() b: any) {
+    const pts = b.points ?? {}; if (b.analysis === 'downs') return downs(pts); if (b.analysis === 'mcnamara') return mcnamara(pts, Number(b.mmPerPx));
+    if (b.analysis && b.analysis !== 'steiner') throw new BadRequestException('Unknown analysis'); const r = steiner(pts); return { ...r, rows: r.rows.map((x: any) => ({ ...x, unit: '°' })) };
+  }
+  /** Two saved tracings of the same patient laid on each other, with the change of every measure between the two dates. */
+  @Perm('designs.view') @Post('ceph/superimpose')
+  cephSuper(@CurrentAuth() a: Auth, @Body() b: any) {
+    return tx(a, async (q) => {
+      const rows = await q(`select id, patient_id, title, data, created_at from designs where id = any($1::uuid[]) and kind = 'ceph' and deleted_at is null`, [[b.older_id, b.newer_id].filter(Boolean)]);
+      const older = rows.find((r) => r.id === b.older_id), newer = rows.find((r) => r.id === b.newer_id); if (!older || !newer) throw new NotFoundException('Choose two saved tracings');
+      if (older.patient_id !== newer.patient_id) throw new BadRequestException('The two tracings belong to different patients');
+      const po = older.data?.points ?? {}, pn = b.points ?? newer.data?.points ?? {}, sup = superimpose(po, pn, older.data?.cal?.mmPerPx, b.mmPerPx ?? newer.data?.cal?.mmPerPx);
+      const changes: any[] = [], add = (name: string, f: (p: any) => any) => { try { const x = f(po).rows, y = f(pn).rows; for (const r of y) { const o = x.find((k: any) => k.measure === r.measure); if (o) changes.push({ analysis: name, measure: r.measure, unit: r.unit ?? '°', older: o.value, newer: r.value, change: Math.round((r.value - o.value) * 10) / 10 }); } } catch { /* landmarks for this analysis are not all placed on both tracings */ } };
+      add('Steiner', (p) => steiner(p)); add('Downs', (p) => downs(p));
+      return { older: { id: older.id, title: older.title, date: older.created_at }, newer: { id: newer.id, title: newer.title, date: newer.created_at }, ...sup, changes };
+    });
+  }
+
+  // ---------- 19, stage 2. Files exchanged with the lab's own design software, kept as versions of the design
+  @Perm('designs.view') @Get('designs/:id')
+  designOne(@CurrentAuth() a: Auth, @Param('id') id: string) {
+    return tx(a, async (q) => { const [d] = await q(`select x.*, pe.full_name as patient, p.file_no, sf.name as file_name, sf.mime as file_mime from designs x join patients p on p.id = x.patient_id join persons pe on pe.id = p.person_id left join study_files sf on sf.id = x.file_id where x.id = $1 and x.deleted_at is null`, [id]); if (!d) throw new NotFoundException(); return d; });
+  }
+  /** Records that the scan and the prescription were handed to the lab, and returns the prescription to download beside the scan file. */
+  @Perm('designs.manage') @Post('designs/:id/export')
+  designExport(@CurrentAuth() a: Auth, @Param('id') id: string) {
+    return tx(a, async (q) => { const [d] = await q(`select x.*, p.file_no, sf.name as file_name from designs x join patients p on p.id = x.patient_id left join study_files sf on sf.id = x.file_id where x.id = $1 and x.kind = 'cad' and x.deleted_at is null for update of x`, [id]); if (!d) throw new NotFoundException();
+      const line = { at: new Date().toISOString(), by: a.name }, data = { ...(d.data ?? {}), exports: [...(d.data?.exports ?? []), line] };
+      await q('update designs set data = $2 where id = $1', [id, JSON.stringify(data)]); await audit(q, a, 'export', 'design', id, 'scan and prescription exported for the lab');
+      return { exports: data.exports, prescription: { format: 'dental-hub-prescription-1', design: d.title, patient_file_no: d.file_no, scan_file: d.file_name, scan_file_id: d.file_id, margin_points: d.data?.margin ?? [], insertion_direction: d.data?.direction ?? null, notes: d.data?.notes ?? '', exported_at: line.at, exported_by: line.by } }; });
+  }
+  /** The place where the lab's design files of this design are kept: one scan study, created on first use. Files are uploaded to it with the normal upload address. */
+  @Perm('designs.manage') @Post('designs/:id/files-study')
+  designStudy(@CurrentAuth() a: Auth, @Param('id') id: string) {
+    return tx(a, async (q) => { const [d] = await q(`select x.id, x.title, x.patient_id, x.data, p.branch_id from designs x join patients p on p.id = x.patient_id where x.id = $1 and x.kind = 'cad' and x.deleted_at is null for update of x`, [id]); if (!d) throw new NotFoundException();
+      if (d.data?.files_study_id) return { study_id: d.data.files_study_id };
+      const [s] = await q(`insert into studies(org_id, branch_id, patient_id, kind, title, note, created_by) values ($1,$2,$3,'scan',$4,'Design files received from the lab',$5) returning id`, [a.orgId, d.branch_id, d.patient_id, `Design files: ${d.title}`.slice(0, 200), a.userId]);
+      await q('update designs set data = $2 where id = $1', [id, JSON.stringify({ ...(d.data ?? {}), files_study_id: s.id })]); return { study_id: s.id }; });
+  }
+  /** A design file received from the lab becomes the next version. Every version is kept. */
+  @Perm('designs.manage') @Post('designs/:id/versions')
+  designVersion(@CurrentAuth() a: Auth, @Param('id') id: string, @Body() b: any) {
+    return tx(a, async (q) => { const [d] = await q(`select data from designs where id = $1 and kind = 'cad' and deleted_at is null for update`, [id]); if (!d) throw new NotFoundException();
+      const [f] = await q(`select id, name, mime, size from study_files where id = $1 and study_id = $2 and deleted_at is null`, [b.file_id, d.data?.files_study_id ?? null]); if (!f) throw new BadRequestException('Upload the design file first');
+      if (!f.mime.startsWith('model/')) throw new BadRequestException('A design file must be an STL, PLY, OBJ or GLB file');
+      const versions = [...(d.data?.versions ?? [])]; if (versions.some((v: any) => v.file_id === f.id)) throw new BadRequestException('This file is already a version');
+      versions.push({ version: versions.length + 1, file_id: f.id, name: f.name, mime: f.mime, size: Number(f.size), note: b.note ? String(b.note).slice(0, 300) : null, by: a.name, at: new Date().toISOString(), approved: false });
+      await q('update designs set data = $2, version = version + 1 where id = $1', [id, JSON.stringify({ ...(d.data ?? {}), versions })]); await audit(q, a, 'create', 'design_version', id, `version ${versions.length}: ${f.name}`); return { versions }; });
+  }
+  @Perm('designs.manage') @Post('designs/:id/versions/:n/approve')
+  designApprove(@CurrentAuth() a: Auth, @Param('id') id: string, @Param('n') n: string) {
+    if (!a.isDoctor) throw new ForbiddenException('Only a dentist can approve a design from the lab');
+    return tx(a, async (q) => { const [d] = await q(`select data from designs where id = $1 and kind = 'cad' and deleted_at is null for update`, [id]); if (!d) throw new NotFoundException();
+      const versions = (d.data?.versions ?? []) as any[]; if (!versions.some((v) => v.version === Number(n))) throw new NotFoundException('Unknown version');
+      const next = versions.map((v) => ({ ...v, approved: v.version === Number(n), approved_by: v.version === Number(n) ? a.name : undefined, approved_at: v.version === Number(n) ? new Date().toISOString() : undefined }));
+      await q('update designs set data = $2 where id = $1', [id, JSON.stringify({ ...(d.data ?? {}), versions: next })]); await audit(q, a, 'approve', 'design_version', id, `version ${n} approved`); return { versions: next }; });
+  }
   @Perm('designs.view') @Post('implant/check') implant(@Body() b: any) { return implantCheck(b); }
 
   /** Pictures of a patient that a design can be drawn on, and 3D scans for the restoration tool. */
@@ -313,6 +373,10 @@ export class HubController {
       plans: await q(`select coalesce(d.name, 'No doctor') as doctor, count(*) filter (where x.status in ('presented','accepted','declined'))::int as presented, count(*) filter (where x.status = 'accepted')::int as accepted from treatment_plans x left join users d on d.id = x.doctor_id where x.deleted_at is null group by 1 order by 2 desc`),
       ai: await q(`select f.model_key as engine, coalesce(u.name, 'Not reviewed') as doctor, count(*)::int as total, count(*) filter (where f.status in ('accepted','edited'))::int as accepted, count(*) filter (where f.status = 'rejected')::int as rejected from findings f left join users u on u.id = f.reviewed_by where f.deleted_at is null group by 1, 2 order by 1, 3 desc`),
       imaging: await q(`select kind, count(*)::int as studies from studies where deleted_at is null and created_at > now() - interval '30 days' group by 1 order by 2 desc`),
-      portal: (await q(`select (select count(*)::int from hub_links where kind = 'portal') as links, (select coalesce(sum(views), 0)::int from hub_links where kind = 'portal') as opens, (select count(*)::int from portal_requests where deleted_at is null) as requests`))[0] }));
+      portal: (await q(`select (select count(*)::int from hub_links where kind = 'portal') as links, (select coalesce(sum(views), 0)::int from hub_links where kind = 'portal') as opens, (select count(*)::int from portal_requests where deleted_at is null) as requests`))[0],
+      lab: (await q(`select count(*)::int as cases, count(*) filter (where stage = 'delivered')::int as delivered, count(*) filter (where stage = 'delivered' and delivered_at::date <= due_on)::int as on_time, count(*) filter (where is_remake)::int as remakes from lab_cases where deleted_at is null`))[0],
+      radiology: (await q(`select count(*)::int as referrals, round(avg(extract(epoch from (reported_at - created_at)) / 3600) filter (where reported_at is not null)::numeric, 1) as avg_hours_to_report, count(*) filter (where status in ('booked','checked_in','acquired'))::int as waiting_report from rad_referrals where deleted_at is null and status <> 'cancelled'`))[0],
+      faculty: (await q(`select coalesce(sum(r.quota), 0)::int as required, coalesce(sum(d.done), 0)::int as done from fac_students s join fac_requirements r on r.deleted_at is null and (r.level is null or r.level = s.level)
+        left join lateral (select least(count(*), r.quota)::int as done from fac_cases c where c.student_id = s.id and c.requirement_id = r.id and c.status = 'completed' and c.deleted_at is null) d on true where s.deleted_at is null`))[0] }));
   }
 }

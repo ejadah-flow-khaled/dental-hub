@@ -76,7 +76,7 @@ export class SettingsController {
   // ---- users
   @Perm('settings.users.view') @Get('users')
   users(@CurrentAuth() a: Auth) {
-    return tx(a, (q) => q(`select u.id, u.email, u.name, u.name_ar, u.disabled_at, m.id as membership_id, m.branch_ids, m.group_ids, m.is_doctor, m.job_title, m.created_at, m.updated_at
+    return tx(a, (q) => q(`select u.id, u.email, u.name, u.name_ar, u.disabled_at, u.totp_enabled as two_factor, m.id as membership_id, m.branch_ids, m.group_ids, m.is_doctor, m.job_title, m.created_at, m.updated_at
       from memberships m join users u on u.id = m.user_id where m.deleted_at is null order by u.name`));
   }
   @Perm('settings.users.manage') @Post('users')

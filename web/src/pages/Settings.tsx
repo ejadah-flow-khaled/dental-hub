@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, cairoDay, nm, useApp, useLoad } from '../lib';
+import { secT } from '../ar_sec';
 import { Err, Field, Modal } from '../ui/bits';
 import { Crud, opts, useRows } from '../ui/Crud';
 
@@ -49,6 +50,7 @@ function Users() {
         <div><div className="muted" style={{ fontSize: 13 }}>{t('Branches')} ({t('All branches')} = 0)</div><div className="filterchips">{me.branches.map((b) => <button key={b.id} aria-pressed={edit.branch_ids.includes(b.id)} onClick={() => toggle('branch_ids', b.id)}>{nm(b, lang)}</button>)}</div></div>
         <label className="row"><input type="checkbox" checked={edit.is_doctor} onChange={(e) => setEdit({ ...edit, is_doctor: e.target.checked })} />{t('Is a doctor')}</label>
         {edit.id && <label className="row"><input type="checkbox" checked={edit.disabled} onChange={(e) => setEdit({ ...edit, disabled: e.target.checked })} />{t('disabled')}</label>}
+        {edit.id && edit.two_factor && <div className="row"><span className="grow muted">{secT(lang, t)('Two factor login is on.')}</span>{edit.id !== me.user.id && <button className="btn" data-act="2fa-reset" onClick={async () => { try { await api(`/api/users/${edit.id}/2fa-reset`, { method: 'POST' }); setEdit(null); setErr(''); reload(); } catch (e: any) { setErr(e.message); } }}>{secT(lang, t)('Reset two factor login (lost phone)')}</button>}</div>}
         <Err msg={err} />
         <div className="row"><span className="grow" /><button className="btn" onClick={() => setEdit(null)}>{t('Cancel')}</button><button className="btn primary" onClick={save}>{t('Save')}</button></div>
       </Modal>}

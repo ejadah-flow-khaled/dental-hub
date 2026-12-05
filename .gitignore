@@ -22,3 +22,6 @@ server/models/*.onnx.data
 server/models/LICENSE-*
 server/models/NOTICE-*
 server/models/installed.json
+
+# backups made by npm run backup
+backups/

@@ -20,7 +20,7 @@ const Card = ({ title, children, wide, legend }: { title: string; children: Reac
 export const Kpi = ({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: string }) => <div className="card"><div className="muted">{label}</div><div className="big num" style={{ color: tone }}>{value}</div>{sub && <div className="muted" style={{ fontSize: 12 }}>{sub}</div>}</div>;
 
 export function AnalyticsPage() {
-  const { t, lang, branch } = useApp();
+  const { t, lang, branch } = useApp(), [tab, setTab] = useState<'clinic' | 'hub'>('clinic'), hub = useLoad<any>(tab === 'hub' ? '/api/analytics/hub' : null);
   const today = cairoDay(), [from, setFrom] = useState(`${Number(today.slice(0, 4)) - 1}-${today.slice(5, 7)}-01`), [to, setTo] = useState(today);
   const { data: d, error } = useLoad<any>(`/api/analytics?from=${from}&to=${to}&branch=${branch}`);
   const L = (r: any) => (lang === 'ar' && r.label_ar) || t(r.label), sum = (rows: any[] = []) => rows.reduce((s, r) => s + n(r.value), 0), by = (rows: any[] = [], months: string[]) => months.map((m) => n(rows.find((r) => r.label === m)?.value));
@@ -32,7 +32,16 @@ export function AnalyticsPage() {
     <div className="page">
       <div className="row"><h1 className="grow">{t('Analytics')}</h1><div className="filterchips">{[[30, '30 days'], [90, '90 days'], [365, '12 months']].map(([k, l]) => <button key={k} onClick={() => preset(k as number)}>{t(l as string)}</button>)}</div>
         <label className="row muted" style={{ gap: 4 }}>{t('From')}<input className="input num" type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label><label className="row muted" style={{ gap: 4 }}>{t('To')}<input className="input num" type="date" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} /></label><button className="btn noprint" onClick={() => window.print()}>{t('Print')}</button></div>
-      {!d ? <div className="muted">{t('Loading')}</div> : <>
+      <div className="tabs" role="tablist"><button role="tab" aria-selected={tab === 'clinic'} onClick={() => setTab('clinic')}>{t('Clinic')}</button><button role="tab" data-act="analytics-hub" aria-selected={tab === 'hub'} onClick={() => setTab('hub')}>{t('Hub')}</button></div>
+      {tab === 'hub' && (!hub.data ? <div className="muted">{hub.error ? t(hub.error) : t('Loading')}</div> : (() => { const h = hub.data, pct = (a: number, b: number) => (b ? Math.round((100 * a) / b) : 0), presented = h.plans.reduce((s: number, r: any) => s + r.presented, 0), accepted = h.plans.reduce((s: number, r: any) => s + r.accepted, 0), aiTotal = h.ai.reduce((s: number, r: any) => s + r.accepted + r.rejected, 0), aiAcc = h.ai.reduce((s: number, r: any) => s + r.accepted, 0); return <>
+        <div className="cards"><Kpi label={t('Treatment plans accepted')} value={`${pct(accepted, presented)}%`} sub={`${accepted} / ${presented}`} /><Kpi label={t('AI suggestions accepted')} value={`${pct(aiAcc, aiTotal)}%`} sub={`${aiAcc} / ${aiTotal} ${t('reviewed')}`} />
+          <Kpi label={t('Lab cases delivered on time')} value={`${pct(h.lab.on_time, h.lab.delivered)}%`} sub={`${h.lab.on_time} / ${h.lab.delivered}`} /><Kpi label={t('Lab remake rate')} value={`${pct(h.lab.remakes, h.lab.cases)}%`} sub={`${h.lab.remakes} / ${h.lab.cases}`} />
+          <Kpi label={t('Radiology: hours to a signed report')} value={h.radiology.avg_hours_to_report ?? '·'} sub={`${h.radiology.waiting_report} ${t('waiting for a report')}`} /><Kpi label={t('Faculty requirements completed')} value={`${pct(h.faculty.done, h.faculty.required)}%`} sub={`${h.faculty.done} / ${h.faculty.required}`} />
+          <Kpi label={t('Patient portal')} value={h.portal.opens} sub={`${h.portal.links} ${t('links')} · ${h.portal.requests} ${t('requests')}`} /></div>
+        <div className="grid2"><Card title={t('Plans accepted per doctor')}><Bars rows={h.plans.map((r: any) => ({ label: `${r.doctor} (${r.accepted} / ${r.presented})`, value: r.accepted }))} /></Card>
+          <Card title={t('Imaging in the last 30 days, by picture type')}><Bars rows={h.imaging.map((r: any) => ({ label: t(r.kind), value: r.studies }))} color="#2563EB" /></Card>
+          <Card title={t('AI suggestions per engine and dentist')} wide><table className="mini"><thead><tr><th>{t('Engine')}</th><th>{t('Dentist')}</th><th>{t('Suggestions')}</th><th>{t('Accepted')}</th><th>{t('Rejected')}</th></tr></thead><tbody>{h.ai.map((r: any, i: number) => <tr key={i}><td dir="ltr">{r.engine}</td><td>{r.doctor === 'Not reviewed' ? t('Not reviewed') : r.doctor}</td><td className="num">{r.total}</td><td className="num">{r.accepted}</td><td className="num">{r.rejected}</td></tr>)}{!h.ai.length && <tr><td colSpan={5}>{t('No suggestions yet')}</td></tr>}</tbody></table></Card></div></>; })())}
+      {tab === 'clinic' && (!d ? <div className="muted">{t('Loading')}</div> : <>
         <div className="cards">
           {d.canSeeMoney && <><Kpi label={t('Invoiced')} value={money(sum(d.revenue_by_month))} sub="EGP" /><Kpi label={t('Collected')} value={money(sum(d.collected_by_month))} sub="EGP" tone="var(--ok)" /><Kpi label={t('Expenses')} value={money(sum(d.expenses_by_month))} sub="EGP" tone="var(--danger)" /><Kpi label={t('Collected minus expenses')} value={money(sum(d.collected_by_month) - sum(d.expenses_by_month))} sub="EGP" /><Kpi label={t('Owed by patients')} value={money(sum(d.receivables_age))} sub="EGP" tone="var(--danger)" /></>}
           <Kpi label={t('Appointments')} value={appts.toLocaleString('en-US')} sub={`${t('No show rate')} ${appts ? ((noShow * 100) / appts).toFixed(1) : 0}%`} /><Kpi label={t('New patients')} value={sum(d.new_patients_by_month).toLocaleString('en-US')} />
@@ -49,7 +58,7 @@ export function AnalyticsPage() {
             <Card title={t('Leads by source, and how many became patients')}><div className="hbars">{d.leads_by_source.map((r: any) => <div key={r.label} className="hbar"><span className="hl">{t(r.label)}</span><span className="ht"><i style={{ width: `${(n(r.value) * 100) / Math.max(1, ...d.leads_by_source.map((x: any) => n(x.value)))}%`, background: '#C9B8F0' }} /><i style={{ width: `${(n(r.won) * 100) / Math.max(1, ...d.leads_by_source.map((x: any) => n(x.value)))}%`, background: '#14532D', position: 'absolute', insetInlineStart: 0, top: 0 }} /></span><b className="num">{r.won}/{r.value}</b></div>)}</div></Card></>}
           {d.lab_by_status && <Card title={t('Lab orders by status')}><Bars rows={d.lab_by_status} label={L} color="#B26A00" /></Card>}
         </div>
-      </>}
+      </>)}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { Field, Resource } from '../core/resource';
 import { requireOpenVisit } from './clinical.controller';
+import { labCaseStageChanged, labOrderStatusChanged, remakeOnHub } from './lablink';
 
 const PAT = 'join patients p on p.id = x.patient_id join persons pe on pe.id = p.person_id', DOC = 'left join users d on d.id = x.doctor_id', BR = 'left join branches b on b.id = x.branch_id', CU = 'left join users cu on cu.id = x.created_by';
 const patCols = { patient_id: 'p.id', patient: 'pe.full_name', file_no: 'p.file_no', phone: 'pe.phone' }, docCols = { doctor_id: 'x.doctor_id', doctor: 'd.name', doctor_ar: 'd.name_ar' }, brCols = { branch_id: 'x.branch_id', branch: 'b.name', branch_ar: 'b.name_ar' };
@@ -52,7 +53,7 @@ export const RESOURCES: Record<string, Resource> = {
     table: 'associates', entity: 'associate', view: ['associates.view', 'lab.view', 'expenses.view', 'insurance.view'], manage: ['associates.manage'], label: `x.kind || ' ' || x.name`,
     fields: [{ n: 'kind', req: true, in: ['lab', 'supplier', 'insurance', 'doctor', 'other'] }, { n: 'name', req: true }, { n: 'name_ar' }, { n: 'phone' }, { n: 'contact' }, { n: 'address' }, { n: 'note' }],
     spec: { from: `associates x ${CU}`, where: 'x.deleted_at is null', defaultSort: 'name', search: ['x.name', 'x.name_ar', 'x.phone', 'x.contact'],
-      columns: { ...base, kind: 'x.kind', name: 'x.name', name_ar: 'x.name_ar', phone: 'x.phone', contact: 'x.contact', address: 'x.address', note: 'x.note',
+      columns: { ...base, kind: 'x.kind', name: 'x.name', name_ar: 'x.name_ar', phone: 'x.phone', contact: 'x.contact', address: 'x.address', note: 'x.note', hub_linked: '(x.hub_org_id is not null)', hub_lab: '(select o.name from organisations o where o.id = x.hub_org_id)',
         owed: `(select coalesce(sum(e.amount - e.paid), 0) from expenses e where e.associate_id = x.id and e.deleted_at is null)`, spent: `(select coalesce(sum(e.amount), 0) from expenses e where e.associate_id = x.id and e.deleted_at is null)`,
         open_orders: `(select count(*)::int from lab_orders l where l.lab_id = x.id and l.deleted_at is null and l.status in ('sent','in_lab','remake'))`, approvals: `(select count(*)::int from insurance_approvals ia where ia.company_id = x.id and ia.deleted_at is null)` },
       filters: { kind: 'x.kind = $v' }, totals: { owed: `coalesce(sum((select coalesce(sum(e.amount - e.paid), 0) from expenses e where e.associate_id = x.id and e.deleted_at is null)), 0)` } },
@@ -78,18 +79,12 @@ export const RESOURCES: Record<string, Resource> = {
     check: (_q, _a, b, old) => { if (!old) { b.status = b.status || 'draft'; b.cost = b.cost ?? 0; b.teeth = b.teeth ?? []; } if (b.status && b.status !== 'draft' && !(b.lab_id ?? old?.lab_id)) throw new BadRequestException('Choose the lab before sending the order'); },
     after: async (q, a, id, b, old) => {
       if (!b.status || b.status === old?.status) return;
-      await q(`update lab_orders set sent_on = case when $2 = 'sent' then coalesce(sent_on, current_date) else sent_on end, received_on = case when $2 in ('received','delivered') then coalesce(received_on, current_date) else received_on end where id = $1`, [id, b.status]);
-      const [o] = await q('select * from lab_orders where id = $1', [id]);
-      // The lab bill becomes an unpaid expense the first time the work comes back.
-      if (['received', 'delivered'].includes(b.status) && !o.expense_id && Number(o.cost) > 0) {
-        const [cat] = await q(`select id from expense_categories where name = 'Lab fees' and deleted_at is null limit 1`);
-        const [e] = await q(`insert into expenses(org_id, branch_id, number, category_id, associate_id, title, amount, spent_on, source, created_by) values ($1,$2,(select coalesce(max(number),0)+1 from expenses),$3,$4,$5,$6,current_date,'lab_order',$7) returning id`,
-          [a.orgId, o.branch_id, cat?.id ?? null, o.lab_id, `Lab order ${o.number}: ${o.item}`, o.cost, a.userId]);
-        await q('update lab_orders set expense_id = $2 where id = $1', [id, e.id]);
-      }
+      await labOrderStatusChanged(q, a, id, b.status);
+      // an order that went to a lab on the hub: asking for a remake opens a linked remake case there
+      if (b.status === 'remake' && old) await remakeOnHub(q, a, id, b.note ?? old.note);
     },
     spec: { from: `lab_orders x ${PAT} left join associates l on l.id = x.lab_id ${DOC} ${BR} ${CU}`, where: 'x.deleted_at is null', defaultSort: 'number', defaultDir: 'desc', dateColumn: 'x.created_at', search: ['pe.full_name', 'x.item', 'l.name'], searchExact: ['x.number::text', 'p.file_no::text'],
-      columns: { ...base, number: 'x.number', item: 'x.item', teeth: 'x.teeth', shade: 'x.shade', status: 'x.status', sent_on: 'x.sent_on', due_on: 'x.due_on', received_on: 'x.received_on', cost: 'x.cost', note: 'x.note', lab_id: 'x.lab_id', lab: 'l.name', lab_ar: 'l.name_ar', late: LATE, expense_id: 'x.expense_id', ...patCols, ...docCols, ...brCols },
+      columns: { ...base, number: 'x.number', item: 'x.item', teeth: 'x.teeth', shade: 'x.shade', status: 'x.status', sent_on: 'x.sent_on', due_on: 'x.due_on', received_on: 'x.received_on', cost: 'x.cost', note: 'x.note', lab_id: 'x.lab_id', lab: 'l.name', lab_ar: 'l.name_ar', late: LATE, expense_id: 'x.expense_id', lab_on_hub: '(l.hub_org_id is not null)', hub_case_id: 'x.hub_case_id', hub_case_number: 'x.hub_case_number', hub_stage: 'x.hub_stage', hub_stage_at: 'x.hub_stage_at', lab_case_id: 'x.lab_case_id', ...patCols, ...docCols, ...brCols },
       filters: { status: 'x.status = $v', lab: 'x.lab_id = $v', doctor: 'x.doctor_id = $v', patient: 'x.patient_id = $v', late: `${LATE}::text = $v` },
       totals: { cost: 'coalesce(sum(x.cost), 0)', late: `count(*) filter (where ${LATE})`, at_lab: `count(*) filter (where x.status in ('sent','in_lab','remake'))` } },
     csv: ['number', 'patient', 'file_no', 'lab', 'item', 'teeth', 'shade', 'status', 'sent_on', 'due_on', 'received_on', 'cost', 'doctor', 'branch'],
@@ -208,6 +203,8 @@ Object.assign(RESOURCES, {
   designs: mk({ table: 'designs', entity: 'design', perm: 'designs', patient: true, label: 'x.title', search: ['x.title', 'x.summary'], filters: { kind: 'x.kind = $v', status: 'x.status = $v' },
     fields: [{ n: 'patient_id', t: 'uuid', req: true }, { n: 'kind', req: true, in: ['smile', 'ceph', 'implant', 'cad'] }, { n: 'title', req: true }, { n: 'file_id', t: 'uuid' }, { n: 'data', t: 'json' }, { n: 'summary' }],
     cols: { status: 'x.status', version: 'x.version', reviewer: '(select name from users where id = x.reviewer_id)', review_note: 'x.review_note', file_name: '(select name from study_files where id = x.file_id)', file_mime: '(select mime from study_files where id = x.file_id)' },
+    // the versions, the export lines and the files study of a restoration design are written only by their own addresses, never by a plain save of the drawing
+    check: (_q, _a, b, old) => { if (old && b.data !== undefined && old.kind === 'cad') b.data = { ...(b.data ?? {}), versions: old.data?.versions, exports: old.data?.exports, files_study_id: old.data?.files_study_id }; },
     after: async (q, _a, id, b, old) => { if (old && b.data !== undefined) await q(`update designs set version = version + 1, status = case when status = 'approved' then 'draft' else status end where id = $1`, [id]); } }),
   implants: mk({ table: 'implants', entity: 'implant', perm: 'designs', label: `x.brand || ' ' || x.diameter || 'x' || x.length`, search: ['x.brand', 'x.line'], fields: [{ n: 'brand', req: true }, { n: 'line' }, { n: 'diameter', t: 'num', req: true }, { n: 'length', t: 'num', req: true }, { n: 'platform' }],
     check: (_q, _a, b) => { if (b.diameter != null && !(b.diameter >= 2 && b.diameter <= 8)) throw new BadRequestException('Implant diameter is between 2 and 8 mm'); if (b.length != null && !(b.length >= 4 && b.length <= 20)) throw new BadRequestException('Implant length is between 4 and 20 mm'); } }),
@@ -219,14 +216,14 @@ Object.assign(RESOURCES, {
     join: 'left join lab_products lp on lp.id = x.product_id left join users tu on tu.id = x.technician_id', filters: { stage: 'x.stage = $v', client: 'x.client = $v', technician: 'x.technician_id = $v', open: `(x.stage <> 'delivered') = $v::boolean` },
     fields: [{ n: 'client', req: true }, { n: 'patient_ref' }, { n: 'product_id', t: 'uuid' }, { n: 'teeth', t: 'ints' }, { n: 'shade' }, { n: 'stage', in: LAB_STAGES }, { n: 'technician_id', t: 'uuid' }, { n: 'machine' }, { n: 'materials' }, { n: 'due_on', t: 'date' }, { n: 'price', t: 'num' }, { n: 'paid', t: 'num' },
       { n: 'is_remake', t: 'bool' }, { n: 'remake_reason' }, { n: 'qc', t: 'json' }, { n: 'courier' }, { n: 'tracking' }, { n: 'note' }, { n: 'lab_order_id', t: 'uuid' }],
-    cols: { product: 'lp.name', product_ar: 'lp.name_ar', technician: 'tu.name', stage_log: 'x.stage_log', delivered_at: 'x.delivered_at', late: `(x.due_on < current_date and x.stage <> 'delivered')`, balance: '(x.price - x.paid)' },
+    cols: { product: 'lp.name', product_ar: 'lp.name_ar', technician: 'tu.name', stage_log: 'x.stage_log', from_hub: '(x.source_org_id is not null)', delivered_at: 'x.delivered_at', late: `(x.due_on < current_date and x.stage <> 'delivered')`, balance: '(x.price - x.paid)' },
     check: async (q, _a, b, old) => {
       if ((b.is_remake ?? old?.is_remake) && !(b.remake_reason ?? old?.remake_reason)) throw new BadRequestException('Write the reason of the remake');
       const stage = b.stage ?? old?.stage ?? 'received', qc = b.qc ?? old?.qc ?? {};
       if (['ready', 'shipped', 'delivered'].includes(stage) && !(qc.fit && qc.shade && qc.finish)) throw new BadRequestException('Quality check is not complete: fit, shade and finish must all be ticked before the case is ready');
       if (!old && b.product_id) { const [p] = await q('select price, days from lab_products where id = $1', [b.product_id]); if (p) { b.price = b.price ?? p.price; b.due_on = b.due_on ?? new Date(Date.now() + p.days * 86400000).toISOString().slice(0, 10); } } },
     // every stage change is stamped, so time per stage and on time delivery can be measured
-    after: async (q, a, id, b, old) => { if (!old || (b.stage && b.stage !== old.stage)) await q(`update lab_cases set stage_log = stage_log || jsonb_build_object('stage', stage, 'at', now(), 'by', $2::text), delivered_at = case when stage = 'delivered' then now() else null end where id = $1`, [id, a.name]); } }),
+    after: async (q, a, id, b, old) => { if (!old || (b.stage && b.stage !== old.stage)) { await q(`update lab_cases set stage_log = stage_log || jsonb_build_object('stage', stage, 'at', now(), 'by', $2::text), delivered_at = case when stage = 'delivered' then now() else null end where id = $1`, [id, a.name]); if (old) await labCaseStageChanged(q, a, id); } } }),
   'fac-students': mk({ table: 'fac_students', entity: 'student', perm: 'faculty', search: ['x.name', 'x.student_no'], filters: { department: 'x.department = $v', level: 'x.level = $v' }, fields: [{ n: 'name', req: true }, { n: 'name_ar' }, { n: 'student_no' }, { n: 'level' }, { n: 'grp' }, { n: 'department' }] }),
   'fac-requirements': mk({ table: 'fac_requirements', entity: 'requirement', perm: 'faculty', label: 'x.title', search: ['x.title', 'x.department'], fields: [{ n: 'department', req: true }, { n: 'title', req: true }, { n: 'quota', t: 'int', req: true }, { n: 'level' }, { n: 'steps', t: 'texts' }] }),
   'fac-cases': mk({ table: 'fac_cases', entity: 'student_case', perm: 'faculty', label: `'Student case'`, search: ['st.name', 'rq.title'], date: 'x.created_at',

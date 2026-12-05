@@ -1,7 +1,9 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AppCtx, Lang, Me, api, makeT, nm, useApp } from './lib';
-import { Err, Field, Modal, PatientPicker } from './ui/bits';
+import { Err, PatientPicker } from './ui/bits';
+import { AccountModal } from './pages/Account';
+import { secT } from './ar_sec';
 import { Dashboard } from './pages/Dashboard';
 import { CalendarPage } from './pages/Calendar';
 import { PatientFile, PatientForm, PatientsList } from './pages/Patients';
@@ -43,10 +45,10 @@ function Brand({ lang, big }: { lang: Lang; big?: boolean }) {
   return <span className={`brand${big ? ' big' : ''}`}><img src="/brand/mark.svg" alt="" /><span className="brandname">{lang === 'ar' ? <>دنتال <b>هب</b></> : <>Dental <b>Hub</b></>}</span></span>;
 }
 function Login({ onDone }: { onDone: () => void }) {
-  const [email, setEmail] = useState('it@smilepoint.test'), [password, setPassword] = useState(''), [err, setErr] = useState(''), [lang, setLang] = useState<Lang>((localStorage.getItem('lang') as Lang) || 'en');
-  const t = makeT(lang);
+  const [email, setEmail] = useState('it@smilepoint.test'), [password, setPassword] = useState(''), [code, setCode] = useState(''), [second, setSecond] = useState(false), [err, setErr] = useState(''), [lang, setLang] = useState<Lang>((localStorage.getItem('lang') as Lang) || 'en');
+  const t = makeT(lang), ts = secT(lang, t);
   useEffect(() => { document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'; }, [lang]);
-  const submit = async (e: FormEvent) => { e.preventDefault(); try { await api('/api/auth/login', { method: 'POST', body: { email, password } }); onDone(); } catch (x: any) { setErr(t(x.message)); } };
+  const submit = async (e: FormEvent) => { e.preventDefault(); setErr(''); try { const r = await api('/api/auth/login', { method: 'POST', body: { email, password, code: second ? code.trim() : undefined } }); if (r?.two_factor) { setSecond(true); setCode(''); return; } onDone(); } catch (x: any) { setErr(ts(x.message)); } };
   return (
     <div className="login">
       <form className="panel" onSubmit={submit}>
@@ -54,8 +56,9 @@ function Login({ onDone }: { onDone: () => void }) {
           <button type="button" className="btn small" onClick={() => { const l = lang === 'ar' ? 'en' : 'ar'; setLang(l); localStorage.setItem('lang', l); }}>{lang === 'ar' ? 'English' : 'العربية'}</button></div>
         <label className="field">{t('Email')}<input className="input" type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" /></label>
         <label className="field">{t('Password')}<input className="input" type="password" dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" /></label>
+        {second && <label className="field">{ts('Code from your authenticator app')}<input className="input" name="code" dir="ltr" inputMode="numeric" autoComplete="one-time-code" autoFocus value={code} onChange={(e) => setCode(e.target.value)} required /><small className="muted">{ts('6 digits. If you lost your phone, type one of your recovery codes instead.')}</small></label>}
         {err && <div className="banner err" role="alert">{err}</div>}
-        <button className="btn primary" style={{ justifyContent: 'center' }}>{t('Log in')}</button>
+        <button className="btn primary" style={{ justifyContent: 'center' }}>{ts(second ? 'Confirm the code' : 'Log in')}</button>
         <div className="muted" style={{ fontSize: 12 }}>{t('Fake sample data. No real patient appears here.')}</div>
       </form>
     </div>
@@ -68,8 +71,7 @@ function Shell() {
   const [quick, setQuick] = useState(false), [newPatient, setNewPatient] = useState(false), [panel, setPanel] = useState<'' | 'tasks' | 'alerts'>('');
   const loc = useLocation(), badges = useLoad<any>(`/api/badges?branch=${branch}`, [loc.pathname, panel]).data ?? {};
   const alertCount = (badges.lab ?? 0) + (badges.inventory ?? 0) + (badges.finances ?? 0) + (badges.insurance ?? 0);
-  const [pw, setPw] = useState<{ current: string; next: string; msg: string; ok?: boolean } | null>(null);
-  const savePw = async () => { try { await api('/api/auth/password', { method: 'POST', body: { current: pw!.current, next: pw!.next } }); setPw({ current: '', next: '', msg: 'Password changed', ok: true }); } catch (e: any) { setPw({ ...pw!, msg: e.message, ok: false }); } };
+  const [account, setAccount] = useState(false);
   const logout = async () => { await api('/api/auth/logout', { method: 'POST' }); location.href = '/'; };
   return (
     <div className="shell">
@@ -100,15 +102,10 @@ function Shell() {
           <ClockButton />
           <button className="btn" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} aria-label={t('Language')}>{lang === 'ar' ? 'English' : 'العربية'}</button>
           <div style={{ lineHeight: 1.2 }}><b>{nm(me.user, lang)}</b><div className="muted" style={{ fontSize: 12 }}>{nm(me.org, lang)}</div></div>
-          <button className="btn" onClick={() => setPw({ current: '', next: '', msg: '' })}>{t('My password')}</button>
+          <button className="btn" data-act="account" onClick={() => setAccount(true)}>{secT(lang, t)('My account')}</button>
           <button className="btn" onClick={logout}>{t('Log out')}</button>
         </header>
-        {pw && <Modal title={t('My password')} onClose={() => setPw(null)}>
-          <Field label={t('Current password')}><input className="input" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
-          <Field label={t('New password (8 characters or more, with a letter and a digit)')}><input className="input" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
-          {pw.msg && <div className={`banner ${pw.ok ? 'ok' : 'err'}`}>{t(pw.msg)}</div>}
-          <div className="row"><span className="grow" /><button className="btn" onClick={() => setPw(null)}>{t('Close')}</button><button className="btn primary" disabled={!pw.current || pw.next.length < 8} onClick={savePw}>{t('Save')}</button></div>
-        </Modal>}
+        {account && <AccountModal onClose={() => setAccount(false)} />}
         <Routes>
           <Route path="/" element={can('dashboard.view') ? <Dashboard /> : <Navigate to="/patients" />} />
           <Route path="/calendar" element={<CalendarPage />} />

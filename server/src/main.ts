@@ -9,6 +9,7 @@ import { AppModule } from './app.module';
 import { migrate } from './db/migrate';
 import { ensureDatabase } from './db/embedded';
 import { pool } from './db/db';
+import { scheduleDaily } from './db/backup';
 
 export async function createApp() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn'] });
@@ -37,5 +38,6 @@ if (require.main === module) {
     const port = Number(process.env.PORT || 4300);
     await app.listen(port, process.env.HOST || '0.0.0.0');
     console.log(`Dental Hub is running on http://localhost:${port}`);
+    if (scheduleDaily()) console.log(`A backup is made every day in hour ${process.env.DH_BACKUP_HOUR} (clinic time), in the folder backups. The last 14 are kept.`);
   })().catch((e) => { console.error(e); process.exit(1); });
 }
