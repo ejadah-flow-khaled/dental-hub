@@ -1,0 +1,134 @@
+name: windows-smoke
+
+# Proves the portable Windows package really runs on Windows:
+# downloads the published release asset, checks it byte for byte, extracts it,
+# starts the bundled runtime exactly the way START.bat does (minus opening a
+# browser), waits for the server, logs in with the demo account, and keeps the
+# console logs as an artifact.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Download the v0.1.0 release asset and check it
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force -Path C:\dl | Out-Null
+          gh release download v0.1.0 --repo "${{ github.repository }}" --pattern dental-hub-windows.zip --dir C:\dl --clobber
+          $f = Get-Item C:\dl\dental-hub-windows.zip
+          "asset bytes: $($f.Length)"
+          $h = (Get-FileHash $f.FullName -Algorithm MD5).Hash.ToLower()
+          "asset md5: $h"
+          if ($f.Length -ne 320270933) { throw "wrong size: $($f.Length)" }
+          if ($h -ne "c85998f3d36d8a5e80d210a449ac6e4e") { throw "wrong md5: $h" }
+
+      - name: Extract it the way JOIN.bat does
+        shell: pwsh
+        run: |
+          Expand-Archive -LiteralPath C:\dl\dental-hub-windows.zip -DestinationPath C:\dh -Force
+          "top level:"; Get-ChildItem C:\dh | Select-Object -ExpandProperty Name
+          "app folder (first 40):"; Get-ChildItem C:\dh\app | Select-Object -First 40 -ExpandProperty Name
+
+      - name: Check the bundled runtime, database and model are there
+        shell: pwsh
+        run: |
+          $must = @(
+            "C:\dh\app\node.exe",
+            "C:\dh\app\launcher.js",
+            "C:\dh\app\START.bat",
+            "C:\dh\app\STOP.bat",
+            "C:\dh\app\README-AR.txt",
+            "C:\dh\app\vc_redist.x64.exe",
+            "C:\dh\app\server\dist\main.js",
+            "C:\dh\app\web\dist\index.html",
+            "C:\dh\app\server\models\oralxrays9-yolo26m.onnx"
+          )
+          foreach ($p in $must) { if (-not (Test-Path $p)) { throw "missing: $p" } else { "ok: $p" } }
+          "--- node.exe"
+          & C:\dh\app\node.exe -v
+          "--- postgres binaries"
+          Get-ChildItem -Recurse C:\dh\app\node_modules\@embedded-postgres -Filter *.exe | Select-Object -First 10 -ExpandProperty FullName
+          "--- vcruntime"
+          if (Test-Path "$env:SystemRoot\System32\VCRUNTIME140.dll") { "VCRUNTIME140.dll present on this machine" } else { "VCRUNTIME140.dll MISSING" }
+
+      - name: Start the server the way START.bat does
+        shell: pwsh
+        run: |
+          $env:DH_DATA_DIR = "C:\dh\app\data"
+          $env:PORT = "8080"
+          $env:HOST = "127.0.0.1"
+          $env:DH_SEED_ON_EMPTY = "1"
+          $p = Start-Process -FilePath "C:\dh\app\node.exe" -ArgumentList "launcher.js" `
+               -WorkingDirectory "C:\dh\app" -PassThru `
+               -RedirectStandardOutput C:\dh\stdout.log -RedirectStandardError C:\dh\stderr.log
+          "launcher pid: $($p.Id)"
+          $deadline = (Get-Date).AddMinutes(25)
+          $answered = $false
+          while ((Get-Date) -lt $deadline) {
+            if ($p.HasExited) { "server process exited early, code $($p.ExitCode)"; break }
+            try {
+              $r = Invoke-WebRequest -Uri "http://127.0.0.1:8080/" -UseBasicParsing -TimeoutSec 5
+              if ($r.StatusCode -eq 200) { "the server answered on 8080 with $($r.StatusCode)"; $answered = $true; break }
+            } catch { }
+            Start-Sleep -Seconds 5
+          }
+          if (-not $answered) {
+            "--- stdout tail"; if (Test-Path C:\dh\stdout.log) { Get-Content C:\dh\stdout.log -Tail 80 }
+            "--- stderr tail"; if (Test-Path C:\dh\stderr.log) { Get-Content C:\dh\stderr.log -Tail 80 }
+            throw "the server never answered on http://127.0.0.1:8080"
+          }
+
+      - name: Check the login page and log in with the demo account
+        shell: pwsh
+        run: |
+          $page = Invoke-WebRequest -Uri "http://127.0.0.1:8080/" -UseBasicParsing
+          "page status: $($page.StatusCode), bytes: $($page.Content.Length)"
+          if ($page.Content -notmatch "<div id=\"root\"|<div id=root") { throw "the page does not look like the app shell" }
+          $body = @{ email = "it@smilepoint.test"; password = "Demo@2026" } | ConvertTo-Json -Compress
+          try {
+            $r = Invoke-WebRequest -Uri "http://127.0.0.1:8080/api/auth/login" -Method POST -Body $body `
+                 -ContentType "application/json" -UseBasicParsing -SessionVariable sess
+          } catch {
+            "login threw: $($_.Exception.Message)"
+            if ($_.Exception.Response) { "status: $([int]$_.Exception.Response.StatusCode)" }
+            throw "login failed"
+          }
+          "login status: $($r.StatusCode)"
+          "login body: $($r.Content)"
+          if ($r.StatusCode -ne 201) { throw "login did not return 201" }
+          $me = Invoke-WebRequest -Uri "http://127.0.0.1:8080/api/me" -UseBasicParsing -WebSession $sess
+          "me status: $($me.StatusCode)"
+          "me body: $($me.Content.Substring(0, [Math]::Min(400, $me.Content.Length)))"
+
+      - name: Stop the server and keep the logs
+        if: always()
+        shell: pwsh
+        run: |
+          $pidFile = "C:\dh\app\data\server.pid"
+          if (Test-Path $pidFile) {
+            $serverPid = (Get-Content $pidFile -Raw).Trim()
+            "server.pid says $serverPid"
+            try { Stop-Process -Id ([int]$serverPid) -Force; "stopped" } catch { "could not stop: $($_.Exception.Message)" }
+          }
+          Get-Process node -ErrorAction SilentlyContinue | ForEach-Object { "leftover node pid $($_.Id)"; try { Stop-Process -Id $_.Id -Force } catch { } }
+          if (Test-Path C:\dh\app\data) { Get-ChildItem C:\dh\app\data -Recurse -Depth 1 | Select-Object -First 40 FullName, Length | Format-Table -AutoSize | Out-String | Write-Output }
+
+      - name: Upload the console logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-smoke-logs
+          path: |
+            C:\dh\stdout.log
+            C:\dh\stderr.log
+            C:\dh\app\data\**\*.log
+          if-no-files-found: warn
