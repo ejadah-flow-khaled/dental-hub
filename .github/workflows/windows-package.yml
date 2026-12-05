@@ -73,6 +73,8 @@ jobs:
           if (-not (Test-Path pkg\app\server\models\oralxrays9-yolo26m.onnx)) { throw 'the model file is missing from the package' }
           if (-not (Test-Path 'pkg\app\node_modules\@embedded-postgres\windows-x64\native\bin\pg_ctl.exe')) { throw 'the Windows database binaries are missing from the package' }
           if (-not (Select-String -Path pkg\app\scripts\install.mjs -Pattern 'database asked to close first' -Quiet)) { throw 'the package does not carry this commit installer' }
+          # robocopy answers 1 for "files were copied", which the runner would read as a failed step: say plainly that the step is done
+          exit 0
 
       - name: A real unattended install from the package, then the sample login
         run: |
