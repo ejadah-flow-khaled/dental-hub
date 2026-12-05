@@ -1,0 +1,39 @@
+import 'reflect-metadata';
+import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import cookieParser from 'cookie-parser';
+import * as express from 'express';
+import * as fs from 'fs';
+import * as path from 'path';
+import { AppModule } from './app.module';
+import { migrate } from './db/migrate';
+import { ensureDatabase } from './db/embedded';
+import { pool } from './db/db';
+
+export async function createApp() {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn'] });
+  app.use(cookieParser());
+  // File uploads arrive as the raw request body. This reader runs before the normal JSON reader, only on the upload address.
+  app.use('/api/studies/:id/files', express.raw({ type: () => true, limit: '300mb' }));
+  // The same server hands out the web app, so the browser and the desktop shell load one address.
+  const web = path.join(__dirname, '../../web/dist');
+  if (fs.existsSync(web)) {
+    app.useStaticAssets(web);
+    app.use((req: any, res: any, next: any) => (req.method === 'GET' && !req.path.startsWith('/api') ? res.sendFile(path.join(web, 'index.html')) : next()));
+  }
+  return app;
+}
+
+if (require.main === module) {
+  (async () => {
+    const stopDb = await ensureDatabase();
+    if (stopDb) for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => stopDb().finally(() => process.exit(0)));
+    await migrate();
+    // The desktop app loads the fake sample data by itself on its first start, so a new user never meets an empty screen.
+    if (process.env.DH_SEED_ON_EMPTY === '1' && !(await pool.query('select 1 from organisations limit 1')).rows.length) { console.log('First start: loading sample data. This takes a few minutes.'); await (await import('./db/seed.js')).seed(); }
+    const app = await createApp();
+    const port = Number(process.env.PORT || 4300);
+    await app.listen(port, process.env.HOST || '0.0.0.0');
+    console.log(`Dental Hub is running on http://localhost:${port}`);
+  })().catch((e) => { console.error(e); process.exit(1); });
+}

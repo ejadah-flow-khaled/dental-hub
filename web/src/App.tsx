@@ -1,0 +1,138 @@
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { AppCtx, Lang, Me, api, makeT, nm, useApp } from './lib';
+import { Err, Field, Modal, PatientPicker } from './ui/bits';
+import { Dashboard } from './pages/Dashboard';
+import { CalendarPage } from './pages/Calendar';
+import { PatientFile, PatientForm, PatientsList } from './pages/Patients';
+import { SettingsPage } from './pages/Settings';
+import { LogsPage } from './pages/Logs';
+import { FinancePage, InvoicePage } from './pages/Money';
+import { AssociatesPage, InventoryPage, LabPage } from './pages/Ops';
+import { CrmPage } from './pages/Crm';
+import { AlertsPanel, AnalyticsPage, ClockButton, TasksPanel } from './pages/Analytics';
+import { SharePage } from './pages/Imaging';
+import { useLoad } from './lib';
+
+const Icon = ({ d }: { d: string }) => <svg aria-hidden="true" width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
+const MENU: { to?: string; label: string; icon: string; perm?: string; phase?: number; badge?: string }[] = [
+  { to: '/', label: 'Dashboard', icon: 'M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z', perm: 'dashboard.view' },
+  { to: '/calendar', label: 'Calendar', icon: 'M3 5h14v12H3zM3 9h14M7 3v3M13 3v3', perm: 'calendar.view' },
+  { to: '/patients', label: 'Patients', icon: 'M10 10a3.2 3.2 0 100-6.400 3.200 3.200 0 000 6.400zM3.500 17c.8-3.200 3.400-5 6.500-5s5.700 1.800 6.500 5', perm: 'patients.view' },
+  { to: '/lab', label: 'Lab Orders', icon: 'M8 3h4M8.500 3v5L4 16.500h12L11.500 8V3', perm: 'lab.view', badge: 'lab' },
+  { to: '/crm', label: 'CRM', icon: 'M4 5h12v8H9l-3.500 3v-3H4z', perm: 'crm.view|messages.send', badge: 'crm' },
+  { to: '/finances', label: 'Finances', icon: 'M3 5h14v10H3zM10 12.200a2.200 2.200 0 100-4.400 2.200 2.200 0 000 4.400z', perm: 'invoices.view|expenses.view|treasury.view|insurance.view', badge: 'finances' },
+  { to: '/inventory', label: 'Inventory', icon: 'M3 7l7-4 7 4v7l-7 4-7-4zM3 7l7 4 7-4M10 11v7', perm: 'inventory.view', badge: 'inventory' },
+  { to: '/associates', label: 'Associates', icon: 'M4 16V8l6-4 6 4v8M8 16v-4h4v4', perm: 'associates.view|attendance.view|salaries.view' },
+  { to: '/settings', label: 'Settings', icon: 'M10 12.500a2.500 2.500 0 100-5 2.500 2.500 0 000 5zM10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.400 1.400M13.600 13.600L15 15M5 15l1.400-1.400M13.600 6.400L15 5' },
+  { to: '/logs', label: 'Logs', icon: 'M5 3h8l3 3v11H5zM8 9h5M8 12h5M8 15h3' },
+  { to: '/analytics', label: 'Analytics', icon: 'M4 16V9M10 16V4M16 16v-5', perm: 'analytics.view' },
+];
+
+function Login({ onDone }: { onDone: () => void }) {
+  const [email, setEmail] = useState('it@smilepoint.test'), [password, setPassword] = useState(''), [err, setErr] = useState(''), [lang, setLang] = useState<Lang>((localStorage.getItem('lang') as Lang) || 'en');
+  const t = makeT(lang);
+  useEffect(() => { document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'; }, [lang]);
+  const submit = async (e: FormEvent) => { e.preventDefault(); try { await api('/api/auth/login', { method: 'POST', body: { email, password } }); onDone(); } catch (x: any) { setErr(t(x.message)); } };
+  return (
+    <div className="login">
+      <form className="panel" onSubmit={submit}>
+        <div className="row"><div className="nav" style={{ all: 'unset' }}><div className="logo" style={{ height: 40, width: 40, borderRadius: 12, background: 'var(--accent)', color: '#fff', fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>DH</div></div><h1 className="grow">Dental Hub</h1>
+          <button type="button" className="btn small" onClick={() => { const l = lang === 'ar' ? 'en' : 'ar'; setLang(l); localStorage.setItem('lang', l); }}>{lang === 'ar' ? 'English' : 'العربية'}</button></div>
+        <label className="field">{t('Email')}<input className="input" type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" /></label>
+        <label className="field">{t('Password')}<input className="input" type="password" dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" /></label>
+        {err && <div className="banner err" role="alert">{err}</div>}
+        <button className="btn primary" style={{ justifyContent: 'center' }}>{t('Log in')}</button>
+        <div className="muted" style={{ fontSize: 12 }}>{t('Fake sample data. No real patient appears here.')}</div>
+      </form>
+    </div>
+  );
+}
+
+function Shell() {
+  const { me, t, lang, setLang, branch, setBranch, can } = useApp();
+  const nav = useNavigate();
+  const [quick, setQuick] = useState(false), [newPatient, setNewPatient] = useState(false), [panel, setPanel] = useState<'' | 'tasks' | 'alerts'>('');
+  const loc = useLocation(), badges = useLoad<any>(`/api/badges?branch=${branch}`, [loc.pathname, panel]).data ?? {};
+  const alertCount = (badges.lab ?? 0) + (badges.inventory ?? 0) + (badges.finances ?? 0) + (badges.insurance ?? 0);
+  const [pw, setPw] = useState<{ current: string; next: string; msg: string; ok?: boolean } | null>(null);
+  const savePw = async () => { try { await api('/api/auth/password', { method: 'POST', body: { current: pw!.current, next: pw!.next } }); setPw({ current: '', next: '', msg: 'Password changed', ok: true }); } catch (e: any) { setPw({ ...pw!, msg: e.message, ok: false }); } };
+  const logout = async () => { await api('/api/auth/logout', { method: 'POST' }); location.href = '/'; };
+  return (
+    <div className="shell">
+      <nav className="nav" aria-label="Main menu">
+        <div className="logo">DH</div>
+        {MENU.filter((m) => !m.perm || m.perm.split('|').some(can)).map((m) => m.to
+          ? <NavLink key={m.label} to={m.to} end={m.to === '/'} title={t(m.label)}><Icon d={m.icon} />{m.badge && badges[m.badge] > 0 && <b className="badge num">{badges[m.badge] > 99 ? '99+' : badges[m.badge]}</b>}<span>{t(m.label)}</span></NavLink>
+          : <div key={m.label} className="soon" title={`${t(m.label)}: ${t('Phase')} ${m.phase}`}><Icon d={m.icon} /><span>{t(m.label)} · {t('Phase')} {m.phase}</span></div>)}
+      </nav>
+      <div className="main">
+        <header className="topbar">
+          <select className="input" aria-label={t('Branch')} value={branch} onChange={(e) => setBranch(e.target.value)} style={{ fontWeight: 600 }}>
+            {me.branches.length > 1 && <option value="">{t('All branches')}</option>}
+            {me.branches.map((b) => <option key={b.id} value={b.id}>{nm(b, lang)}</option>)}
+          </select>
+          {can('patients.view') && <PatientPicker onPick={(p) => nav(`/patients/${p.id}`)} />}
+          <span className="grow" />
+          <div style={{ position: 'relative' }}>
+            <button className="btn primary" aria-expanded={quick} onClick={() => setQuick(!quick)}>+ {t('Quick add')}</button>
+            {quick && <div className="results" style={{ minWidth: 200, insetInlineStart: 'auto', insetInlineEnd: 0 }}>
+              {can('patients.create') && <button onClick={() => { setQuick(false); setNewPatient(true); }}>{t('New patient')}</button>}
+              {can('appointments.create') && <button onClick={() => { setQuick(false); nav('/calendar?new=1'); }}>{t('New appointment')}</button>}
+            </div>}
+          </div>
+          {can('tasks.view') && <button className="btn" aria-expanded={panel === 'tasks'} onClick={() => setPanel(panel === 'tasks' ? '' : 'tasks')}>{t('Tasks')}{badges.tasks > 0 && <b className="badge num" style={{ marginInlineStart: 6 }}>{badges.tasks}</b>}</button>}
+          <button className="btn" aria-expanded={panel === 'alerts'} onClick={() => setPanel(panel === 'alerts' ? '' : 'alerts')}>{t('Alerts')}{alertCount > 0 && <b className="badge num" style={{ marginInlineStart: 6 }}>{alertCount > 99 ? '99+' : alertCount}</b>}</button>
+          <ClockButton />
+          <button className="btn" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} aria-label={t('Language')}>{lang === 'ar' ? 'English' : 'العربية'}</button>
+          <div style={{ lineHeight: 1.2 }}><b>{nm(me.user, lang)}</b><div className="muted" style={{ fontSize: 12 }}>{nm(me.org, lang)}</div></div>
+          <button className="btn" onClick={() => setPw({ current: '', next: '', msg: '' })}>{t('My password')}</button>
+          <button className="btn" onClick={logout}>{t('Log out')}</button>
+        </header>
+        {pw && <Modal title={t('My password')} onClose={() => setPw(null)}>
+          <Field label={t('Current password')}><input className="input" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
+          <Field label={t('New password (8 characters or more, with a letter and a digit)')}><input className="input" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
+          {pw.msg && <div className={`banner ${pw.ok ? 'ok' : 'err'}`}>{t(pw.msg)}</div>}
+          <div className="row"><span className="grow" /><button className="btn" onClick={() => setPw(null)}>{t('Close')}</button><button className="btn primary" disabled={!pw.current || pw.next.length < 8} onClick={savePw}>{t('Save')}</button></div>
+        </Modal>}
+        <Routes>
+          <Route path="/" element={can('dashboard.view') ? <Dashboard /> : <Navigate to="/patients" />} />
+          <Route path="/calendar" element={<CalendarPage />} />
+          <Route path="/patients" element={<PatientsList />} />
+          <Route path="/patients/:id" element={<PatientFile />} />
+          <Route path="/finances" element={<FinancePage />} />
+          <Route path="/invoices/:id" element={<InvoicePage />} />
+          <Route path="/lab" element={<LabPage />} />
+          <Route path="/crm" element={<CrmPage />} />
+          <Route path="/inventory" element={<InventoryPage />} />
+          <Route path="/associates" element={<AssociatesPage />} />
+          <Route path="/analytics" element={<AnalyticsPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/logs" element={<LogsPage />} />
+          <Route path="*" element={<Navigate to="/" />} />
+        </Routes>
+      </div>
+      {panel === 'tasks' && <TasksPanel onClose={() => setPanel('')} />}{panel === 'alerts' && <AlertsPanel onClose={() => setPanel('')} go={(path) => nav(path)} />}
+      {newPatient && <PatientForm onClose={() => setNewPatient(false)} onSaved={(id) => { setNewPatient(false); nav(`/patients/${id}`); }} />}
+    </div>
+  );
+}
+
+export function App() {
+  const [me, setMe] = useState<Me | null | undefined>(undefined), [lookups, setLookups] = useState<any>({ rooms: [], visitTypes: [], doctors: [], staff: [] });
+  const [lang, setLangState] = useState<Lang>((localStorage.getItem('lang') as Lang) || 'en'), [branch, setBranchState] = useState(localStorage.getItem('branch') || ''), [err, setErr] = useState('');
+  const load = () => api<Me>('/api/me').then(async (m) => { setLookups(await api('/api/lookups')); setMe(m); }).catch((e) => { if (e.status === 401) setMe(null); else setErr(e.message); });
+  useEffect(() => { load(); }, []);
+  useEffect(() => { document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'; }, [lang]);
+  const state = useMemo(() => me && ({
+    me, lang, branch: me.branches.some((b) => b.id === branch) ? branch : me.branches.length === 1 ? me.branches[0].id : '', lookups, reloadMe: load,
+    setLang: (l: Lang) => { setLangState(l); localStorage.setItem('lang', l); }, setBranch: (b: string) => { setBranchState(b); localStorage.setItem('branch', b); },
+    t: makeT(lang), can: (p: string) => me.permissions.includes(p),
+  }), [me, lang, branch, lookups]);
+  // A share link is a public page: it opens without login and without the app menu.
+  if (location.pathname.startsWith('/share/')) return <SharePage token={location.pathname.split('/')[2]} t={makeT(lang)} />;
+  if (err) return <div className="page"><Err msg={err} /></div>;
+  if (me === undefined) return null;
+  if (!me || !state) return <Login onDone={load} />;
+  return <AppCtx.Provider value={state}><Shell /></AppCtx.Provider>;
+}

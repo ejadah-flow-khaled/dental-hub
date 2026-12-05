@@ -1,0 +1,33 @@
+import { Pool, PoolClient } from 'pg';
+
+// Every connection works in Cairo time, so "today" means the clinic's day, not the server's.
+// The pool is created on first use, after single computer mode has had the chance to start its own database.
+let _pool: Pool | undefined;
+export const pool = new Proxy({} as Pool, {
+  get(_t, prop) {
+    if (!_pool) _pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 12, options: '-c TimeZone=Africa/Cairo' });
+    const v = (_pool as any)[prop];
+    return typeof v === 'function' ? v.bind(_pool) : v;
+  },
+});
+
+export type Ctx = { orgId?: string; userId?: string };
+export type Q = <T = any>(sql: string, params?: any[]) => Promise<T[]>;
+
+/** Runs fn inside one transaction with the organisation wall switched on for that organisation only. */
+export async function tx<T>(ctx: Ctx, fn: (q: Q, c: PoolClient) => Promise<T>): Promise<T> {
+  const c = await pool.connect();
+  try {
+    await c.query('begin');
+    await c.query("select set_config('app.org_id', $1, true), set_config('app.user_id', $2, true)", [ctx.orgId ?? '', ctx.userId ?? '']);
+    const q: Q = async (sql, params) => (await c.query(sql, params)).rows;
+    const out = await fn(q, c);
+    await c.query('commit');
+    return out;
+  } catch (e) {
+    await c.query('rollback').catch(() => undefined);
+    throw e;
+  } finally {
+    c.release();
+  }
+}

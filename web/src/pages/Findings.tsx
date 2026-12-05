@@ -1,0 +1,65 @@
+import { useEffect, useState } from 'react';
+import { api, cairoDay, nm, useApp, useLoad } from '../lib';
+import { Engine, Found, HIGH, LOW, RULES, band, runModel, runRules } from '../ai';
+
+export type Finding = Found & { id: string; status: 'suggested' | 'accepted' | 'edited' | 'rejected'; tooth: number | null; model_key: string; model_version: string; reviewed_by?: string; reviewed_at?: string; tooth_condition_id?: string };
+/** Labels a dentist can choose when correcting a suggestion. They include findings no installed engine can detect. */
+const LABELS = ['Caries', 'Filling', 'Crown or bridge', 'Root canal filling', 'Impacted tooth', 'Root remnant', 'Implant', 'Lesion around the root', 'Bone loss', 'Missing tooth', 'Dense material (filling, crown, implant or root filling)', 'Other finding'];
+const CHART: Record<string, string> = { caries: 'Caries', impaction: 'Impacted', root_stump: 'Root remnant' };
+
+/**
+ * The AI panel beside a radiograph. What it promises on screen:
+ * every box is a suggestion, low confidence is said in words, and nothing enters the patient file until a dentist accepts it.
+ */
+export function FindingsPanel({ fileId, patientId, studyKind, source, items, reload, sel, setSel }: { fileId: string; patientId: string; studyKind: string; source: () => HTMLCanvasElement | null; items: Finding[]; reload: () => void; sel: string | null; setSel: (id: string | null) => void }) {
+  const { t, lang, can, me } = useApp() as any, eng = useLoad<Engine[]>('/api/ai/engines'), cat = useLoad<any>(can('ai.review') ? '/api/catalog' : null);
+  const all = [...(eng.data ?? []), RULES], [key, setKey] = useState(''), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [ran, setRan] = useState<number | null>(null), [form, setForm] = useState<Record<string, any>>({}), [edit, setEdit] = useState<string | null>(null);
+  const engine = all.find((e) => e.key === key) ?? all.find((e) => e.modalities.includes(studyKind)) ?? RULES, inScope = engine.modalities.includes(studyKind), isDoctor = !!me?.isDoctor;
+  useEffect(() => { setRan(null); setErr(''); setEdit(null); }, [fileId]);
+  const analyse = async () => {
+    const c = source(); if (!c) return; setErr(''); setBusy('Analysing the picture');
+    try {
+      const found = engine.file ? await runModel(engine, c, setBusy) : runRules(c);
+      await api(`/api/files/${fileId}/findings`, { method: 'POST', body: { model: { key: engine.key, name: engine.name, version: engine.version, kind: engine.kind, licence: engine.licence, source: engine.source, runs_on: engine.runs_on, accuracy_note: engine.accuracy_note }, items: found.map((f) => ({ ...f, note: inScope ? f.note : 'Picture type outside what this engine was built for' })) } });
+      setRan(found.length); reload();
+    } catch (e: any) { setErr(e.message || 'The analysis failed'); } finally { setBusy(''); }
+  };
+  const decide = async (f: Finding, action: 'accept' | 'edit' | 'reject') => {
+    const v = form[f.id] ?? {}; setErr('');
+    try { await api(`/api/findings/${f.id}`, { method: 'PATCH', body: { action, label: action === 'edit' ? v.label || f.label : undefined, tooth: v.tooth || undefined, note: v.note || undefined, condition_id: action !== 'reject' && v.cond ? v.cond : undefined } }); setEdit(null); reload(); }
+    catch (e: any) { setErr(e.message); }
+  };
+  const set = (id: string, k: string, v: any) => setForm({ ...form, [id]: { ...(form[id] ?? {}), [k]: v } });
+  const conds: any[] = cat.data?.conditions ?? [], low = items.filter((f) => f.status === 'suggested' && f.confidence < LOW).length, waiting = items.filter((f) => f.status === 'suggested').length;
+  return (
+    <aside className="vfind" aria-label={t('AI analysis')}>
+      <div className="vwarn"><b>{t('AI suggestion. Not a diagnosis.')}</b> {t('A dentist must review every finding. Nothing is saved to the patient file until a dentist accepts it.')}</div>
+      <label className="vfield">{t('Analysis engine')}<select value={engine.key} onChange={(e) => setKey(e.target.value)}>{all.map((e) => <option key={e.key} value={e.key}>{t(e.name)}</option>)}</select></label>
+      <dl className="vfacts"><dt>{t('Looks for')}</dt><dd>{t(engine.covers)}</dd><dt>{t('Cannot find')}</dt><dd>{t(engine.not_covered)}</dd><dt>{t('Known accuracy')}</dt><dd>{t(engine.accuracy_note)}</dd><dt>{t('Runs')}</dt><dd>{t('On this computer, inside the browser. The picture is not sent anywhere.')}</dd></dl>
+      {!inScope && <div className="vwarn red">{t('This engine was not built for this type of picture. Its results here are not reliable.')}</div>}
+      {can('ai.run') && <button className="vbtn wide run" disabled={!!busy} onClick={analyse}>{busy ? t(busy) : items.length ? t('Analyse again') : t('Analyse this picture')}</button>}
+      {err && <div className="vwarn red">{t(err)}</div>}
+      {ran === 0 && <div className="vwarn">{t('No suggestions. This does not mean the picture is normal.')}</div>}
+      {items.length > 0 && <div className="vcount">{items.length} {t('findings')} · {waiting} {t('waiting for review')}{low ? ` · ${low} ${t('low confidence')}` : ''}</div>}
+      {!isDoctor && can('ai.review') && <small className="vnote">{t('Only a dentist can accept, edit or reject a suggestion.')}</small>}
+      <ol className="vitems">{items.map((f, i) => { const b = band(Number(f.confidence)), v = form[f.id] ?? {}, done = f.status !== 'suggested'; return (
+        <li key={f.id} className={`${f.id === sel ? 'on ' : ''}${f.status}`} onClick={() => setSel(f.id)}>
+          <div className="vrow"><span className="vnum">{i + 1}</span><b>{t(f.label)}</b><span className={`vconf ${b}`}>{Math.round(f.confidence * 100)}% · {t(b === 'low' ? 'Low confidence' : b === 'medium' ? 'Medium confidence' : 'High confidence')}</span></div>
+          {b === 'low' && !done && <small className="vlow">{t('Low confidence: this suggestion is more likely wrong than right. Check the picture yourself.')}</small>}
+          {f.note && <small>{t(f.note)}</small>}
+          {done ? <small className="vdone">{t(f.status === 'rejected' ? 'Rejected by' : f.status === 'edited' ? 'Corrected and confirmed by' : 'Confirmed by')} {f.reviewed_by} · {cairoDay(f.reviewed_at!)}{f.tooth ? ` · ${t('Tooth')} ${f.tooth}` : ''}{f.tooth_condition_id ? ` · ${t('On the tooth chart')}` : ''}</small>
+            : <small className="vsugg">{t('Suggestion, not confirmed')}</small>}
+          {can('ai.review') && isDoctor && (!done || edit === f.id) && <div className="vact" onClick={(e) => e.stopPropagation()}>
+            {edit === f.id && <select aria-label={t('Finding')} value={v.label ?? f.label} onChange={(e) => set(f.id, 'label', e.target.value)}>{[...new Set([f.label, ...LABELS])].map((l) => <option key={l} value={l}>{t(l)}</option>)}</select>}
+            <input aria-label={t('Tooth')} placeholder={t('Tooth')} inputMode="numeric" maxLength={2} value={v.tooth ?? f.tooth ?? ''} onChange={(e) => set(f.id, 'tooth', e.target.value.replace(/\D/g, ''))} />
+            <select aria-label={t('Send to tooth chart')} value={v.cond ?? ''} onChange={(e) => set(f.id, 'cond', e.target.value)}><option value="">{t('Do not add to tooth chart')}</option>{conds.map((c) => <option key={c.id} value={c.id}>{t('Tooth chart')}: {nm(c, lang)}{CHART[f.kind] === c.name ? ' ★' : ''}</option>)}</select>
+            {edit === f.id && <input aria-label={t('Note')} placeholder={t('Note')} value={v.note ?? ''} onChange={(e) => set(f.id, 'note', e.target.value)} />}
+            <div className="vbtns">{edit === f.id ? <><button className="vbtn ok" onClick={() => decide(f, 'edit')}>{t('Save correction')}</button><button className="vbtn" onClick={() => setEdit(null)}>{t('Cancel')}</button></>
+              : <><button className="vbtn ok" onClick={() => decide(f, 'accept')}>{t('Accept')}</button><button className="vbtn" onClick={() => setEdit(f.id)}>{t('Edit')}</button><button className="vbtn danger" onClick={() => decide(f, 'reject')}>{t('Reject')}</button></>}</div>
+          </div>}
+          {can('ai.review') && isDoctor && done && edit !== f.id && <button className="vlinkbtn" onClick={(e) => { e.stopPropagation(); setEdit(f.id); }}>{t('Change decision')}</button>}
+        </li>); })}</ol>
+      <small className="vnote">{t('Confidence bands')}: {t('Low confidence')} &lt; {LOW * 100}% · {t('Medium confidence')} {LOW * 100} {t('to')} {HIGH * 100}% · {t('High confidence')} ≥ {HIGH * 100}%. {t('A high number is still not a diagnosis.')}</small>
+    </aside>
+  );
+}

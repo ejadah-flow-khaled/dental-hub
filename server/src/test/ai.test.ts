@@ -1,0 +1,111 @@
+/** Tests for AI findings: suggestions stay suggestions, only a dentist decides, every decision is logged, and other clinics see nothing. */
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+process.env.DATABASE_URL ||= 'postgres://dh_app:dh_app@localhost:5432/dental_hub';
+import { createApp } from '../main';
+import { pool, tx } from '../db/db';
+
+const IT = 'it@smilepoint.test', DOCTOR = 'dr.hany@smilepoint.test', RECEPTION = 'reception@smilepoint.test', VIEWER = 'viewer@smilepoint.test', OTHER = 'it@deltadental.test';
+let app: any, base = '', orgId = '', live: any, locked: any, fileLive = '', fileLocked = '', caries = '';
+const jar: Record<string, string> = {};
+async function api(who: string, method: string, path: string, body?: any) {
+  if (!jar[who]) { const r = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: who, password: 'Demo@2026' }) }); jar[who] = r.headers.get('set-cookie')!.split(';')[0]; }
+  const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', cookie: jar[who] }, body: body ? JSON.stringify(body) : undefined });
+  const buf = Buffer.from(await r.arrayBuffer()); let data: any = buf.toString(); try { data = JSON.parse(data); } catch { /* not JSON */ }
+  return { status: r.status, data, size: buf.length };
+}
+const MODEL = { key: 'test-engine', name: 'Test engine', version: '1', kind: 'rule based', licence: 'Own code', runs_on: 'browser', accuracy_note: 'Test only' };
+const item = (confidence: number, label = 'Caries') => ({ kind: 'caries', label, x: 0.2, y: 0.3, w: 0.1, h: 0.1, confidence });
+/** A picture file for a patient: an existing sample study, or a new empty study with one small file. */
+async function fileOf(patientId: string) {
+  for (const s of (await api(IT, 'GET', `/api/r/studies?f_patient=${patientId}&f_group=xray&pageSize=50`)).data.rows) { const f = (await api(IT, 'GET', `/api/studies/${s.id}`)).data.files.find((x: any) => /^image\//.test(x.mime)); if (f) return f.id as string; }
+  throw new Error('no picture file for this patient');
+}
+before(async () => {
+  app = await createApp(); await app.listen(0); base = `http://127.0.0.1:${app.getHttpServer().address().port}`;
+  orgId = (await pool.query("select id from organisations where name like 'Smile%'")).rows[0].id;
+  // patients of today with a radiograph: one with an open visit, one without
+  const q = (open: boolean) => tx({ orgId } as any, (run) => run(`select p.id as patient_id from patients p where p.org_id = $1 and exists (select 1 from studies s join study_files f on f.study_id = s.id where s.patient_id = p.id and s.deleted_at is null and f.mime like 'image/%')
+    and ${open ? '' : 'not'} exists (select 1 from appointments a where a.patient_id = p.id and a.status in ('checked_in','in_progress') and (a.starts_at at time zone 'Africa/Cairo')::date = (now() at time zone 'Africa/Cairo')::date and a.deleted_at is null) limit 1`, [orgId]));
+  live = (await q(true))[0]; locked = (await q(false))[0]; assert.ok(live && locked, 'sample data has a patient with a radiograph and an open visit, and one without');
+  fileLive = await fileOf(live.patient_id); fileLocked = await fileOf(locked.patient_id);
+  caries = (await api(IT, 'GET', '/api/catalog')).data.conditions.find((c: any) => c.name === 'Caries').id;
+});
+// the test leaves no trace: its findings, its engine entry and the chart condition it created are removed
+after(async () => { await tx({ orgId } as any, async (run) => { await run("update tooth_conditions set deleted_at = now() where id in (select tooth_condition_id from findings where model_key = 'test-engine')"); await run("delete from findings where model_key = 'test-engine'"); await run("delete from ai_models where key = 'test-engine'"); }); await app.close(); await pool.end(); });
+
+test('the trained model is installed, is listed with its limits, and only staff who may run analysis can download it', async () => {
+  const e = (await api(DOCTOR, 'GET', '/api/ai/engines')).data; assert.equal(e.length, 1); assert.equal(e[0].key, 'pano-findings'); assert.ok(e[0].not_covered.includes('Bone loss')); assert.ok(e[0].accuracy_note.includes('32% of caries'));
+  const f = await api(DOCTOR, 'GET', `/api/ai/models/${e[0].file}`); assert.equal(f.status, 200); assert.ok(f.size > 50_000_000, `model file is ${f.size} bytes`);
+  assert.equal((await api(VIEWER, 'GET', `/api/ai/models/${e[0].file}`)).status, 403);
+  assert.equal((await api(DOCTOR, 'GET', '/api/ai/models/..%2Fmanifest.json')).status, 404);
+});
+
+test('a run stores suggestions only: nothing reaches the patient file or the tooth chart', async () => {
+  const before = (await api(IT, 'GET', `/api/patients/${live.patient_id}/timeline`)).data.filter((x: any) => x.kind === 'ai_finding').length;
+  assert.equal((await api(RECEPTION, 'POST', `/api/files/${fileLive}/findings`, { model: MODEL, items: [item(0.9)] })).status, 403, 'reception cannot run analysis');
+  assert.equal((await api(DOCTOR, 'POST', `/api/files/${fileLive}/findings`, { model: MODEL, items: [item(1.4)] })).status, 400, 'confidence above 100% is refused');
+  assert.equal((await api(DOCTOR, 'POST', `/api/files/${fileLive}/findings`, { model: { key: 'x' }, items: [] })).status, 400, 'an engine must say its name and version');
+  const r = await api(DOCTOR, 'POST', `/api/files/${fileLive}/findings`, { model: MODEL, items: [item(0.91), item(0.31), item(0.6, 'Filling')] }); assert.equal(r.data.stored, 3);
+  const list = (await api(DOCTOR, 'GET', `/api/files/${fileLive}/findings`)).data.filter((f: any) => f.model_key === 'test-engine'); assert.equal(list.length, 3); assert.ok(list.every((f: any) => f.status === 'suggested' && !f.reviewed_by));
+  assert.equal((await api(IT, 'GET', `/api/patients/${live.patient_id}/timeline`)).data.filter((x: any) => x.kind === 'ai_finding').length, before);
+});
+
+test('only a dentist decides; accept, edit and reject are recorded with who and when, and logged', async () => {
+  const list = (await api(DOCTOR, 'GET', `/api/files/${fileLive}/findings`)).data.filter((f: any) => f.model_key === 'test-engine'), [a, b, c] = list;
+  assert.equal((await api(IT, 'PATCH', `/api/findings/${a.id}`, { action: 'accept' })).status, 403, 'IT staff are not dentists');
+  assert.equal((await api(RECEPTION, 'PATCH', `/api/findings/${a.id}`, { action: 'accept' })).status, 403);
+  assert.equal((await api(DOCTOR, 'PATCH', `/api/findings/${a.id}`, { action: 'approve' })).status, 400);
+  assert.equal((await api(DOCTOR, 'PATCH', `/api/findings/${a.id}`, { action: 'accept', tooth: 99 })).status, 400, 'tooth 99 does not exist');
+  const chartBefore = (await api(DOCTOR, 'GET', `/api/patients/${live.patient_id}/chart`)).data.conditions.length;
+  const acc = await api(DOCTOR, 'PATCH', `/api/findings/${a.id}`, { action: 'accept', tooth: 36, condition_id: caries }); assert.equal(acc.data.status, 'accepted'); assert.ok(acc.data.tooth_condition_id);
+  const chart = (await api(DOCTOR, 'GET', `/api/patients/${live.patient_id}/chart`)).data.conditions; assert.equal(chart.length, chartBefore + 1); assert.ok(chart.some((x: any) => x.id === acc.data.tooth_condition_id && x.tooth === 36 && x.name === 'Caries'));
+  assert.equal((await api(DOCTOR, 'PATCH', `/api/findings/${b.id}`, { action: 'edit', label: 'Filling', tooth: 37, note: 'Old amalgam' })).data.status, 'edited');
+  assert.equal((await api(DOCTOR, 'PATCH', `/api/findings/${c.id}`, { action: 'reject' })).data.status, 'rejected');
+  const after = (await api(DOCTOR, 'GET', `/api/files/${fileLive}/findings`)).data.filter((f: any) => f.model_key === 'test-engine');
+  assert.deepEqual(after.map((f: any) => f.status).sort(), ['accepted', 'edited', 'rejected']); assert.ok(after.every((f: any) => f.reviewed_by && f.reviewed_at)); assert.equal(after.find((f: any) => f.id === b.id).label, 'Filling');
+  const tl = (await api(IT, 'GET', `/api/patients/${live.patient_id}/timeline`)).data.filter((x: any) => x.kind === 'ai_finding'); assert.ok(tl.some((x: any) => x.id === a.id) && tl.some((x: any) => x.id === b.id) && !tl.some((x: any) => x.id === c.id), 'the patient file shows confirmed findings only');
+  const log = (await api(IT, 'GET', '/api/logs/audit?search=ai_finding&pageSize=15')).data.rows.filter((r: any) => [a.id, b.id, c.id].includes(r.entity_id)); assert.equal(log.length, 3, 'three decisions in the audit log');
+});
+
+test('running again replaces only the suggestions nobody reviewed', async () => {
+  await api(DOCTOR, 'POST', `/api/files/${fileLive}/findings`, { model: MODEL, items: [item(0.4), item(0.45)] }); await api(DOCTOR, 'POST', `/api/files/${fileLive}/findings`, { model: MODEL, items: [item(0.5)] });
+  const s = (await api(DOCTOR, 'GET', `/api/files/${fileLive}/findings`)).data.filter((f: any) => f.model_key === 'test-engine').map((f: any) => f.status).sort(); assert.deepEqual(s, ['accepted', 'edited', 'rejected', 'suggested']);
+});
+
+test('sending a finding to the tooth chart follows the visit rule, and a failed accept changes nothing', async () => {
+  await api(DOCTOR, 'POST', `/api/files/${fileLocked}/findings`, { model: MODEL, items: [item(0.8)] });
+  const [f] = (await api(DOCTOR, 'GET', `/api/files/${fileLocked}/findings`)).data.filter((x: any) => x.model_key === 'test-engine');
+  assert.equal((await api(DOCTOR, 'PATCH', `/api/findings/${f.id}`, { action: 'accept', tooth: 11, condition_id: caries })).status, 403, 'no open visit today');
+  assert.equal((await api(DOCTOR, 'PATCH', `/api/findings/${f.id}`, { action: 'accept', condition_id: caries })).status, 400, 'a tooth number is needed for the chart');
+  assert.equal((await api(DOCTOR, 'GET', `/api/files/${fileLocked}/findings`)).data.find((x: any) => x.id === f.id).status, 'suggested');
+  assert.equal((await api(DOCTOR, 'PATCH', `/api/findings/${f.id}`, { action: 'accept', tooth: 11 })).data.status, 'accepted', 'confirming without touching the chart is allowed');
+});
+
+test('another clinic sees no findings, and the quality page counts decisions per engine', async () => {
+  const other = await api(OTHER, 'GET', `/api/files/${fileLive}/findings`); assert.ok(other.status === 200 && other.data.length === 0);
+  const [f] = (await api(DOCTOR, 'GET', `/api/files/${fileLive}/findings`)).data; assert.equal((await api(OTHER, 'PATCH', `/api/findings/${f.id}`, { action: 'reject' })).status, 403);
+  const q = (await api(DOCTOR, 'GET', '/api/ai/quality')).data, d = q.decisions.find((x: any) => x.model_key === 'test-engine'); assert.ok(d.accepted >= 2 && d.edited === 1 && d.rejected === 1 && d.waiting === 1); assert.ok(q.models.some((m: any) => m.key === 'test-engine'));
+});
+
+test('a user can change their own password, with the old one and a strong new one', async () => {
+  const who = 'dr.salma@smilepoint.test';
+  assert.equal((await api(who, 'POST', '/api/auth/password', { current: 'wrong', next: 'Better@2027' })).status, 400);
+  assert.equal((await api(who, 'POST', '/api/auth/password', { current: 'Demo@2026', next: 'short' })).status, 400);
+  assert.equal((await api(who, 'POST', '/api/auth/password', { current: 'Demo@2026', next: 'Better@2027' })).status, 201);
+  const r = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: who, password: 'Better@2027' }) }); assert.equal(r.status, 201);
+  assert.equal((await api(who, 'POST', '/api/auth/password', { current: 'Better@2027', next: 'Demo@2026' })).status, 201);
+});
+
+test('fields added from the spec are saved: lead deal size, score, tags and stage history; visit note symptoms, tests and measurements', async () => {
+  const l = await api(IT, 'POST', '/api/r/leads', { name: 'عميل اختبار الحقول', phone: '+201000000777', source: 'Facebook', interest: 'Veneers', deal_size: 45000, score: 4, tags: ['vip', 'veneers'] }); assert.equal(l.status, 201);
+  assert.equal((await api(IT, 'PATCH', `/api/r/leads/${l.data.id}`, { score: 9 })).status, 400, 'score is 1 to 5');
+  assert.equal((await api(IT, 'PATCH', `/api/r/leads/${l.data.id}`, { phone: '01000000777' })).status, 400, 'phone needs the country code');
+  assert.equal((await api(IT, 'PATCH', `/api/r/leads/${l.data.id}`, { stage: 'contacted' })).status, 200);
+  const d = (await api(IT, 'GET', `/api/leads/${l.data.id}`)).data; assert.equal(Number(d.deal_size), 45000); assert.equal(d.score, 4); assert.deepEqual(d.tags, ['vip', 'veneers']);
+  const acts = (await api(IT, 'GET', `/api/leads/${l.data.id}`)).data.activities ?? (await api(IT, 'GET', `/api/leads/${l.data.id}/activities`)).data; assert.ok(JSON.stringify(acts).includes('Stage: new to contacted'), 'the stage change is in the lead history');
+  await api(IT, 'DELETE', `/api/r/leads/${l.data.id}`);
+  const e = await api(DOCTOR, 'POST', '/api/r/encounters', { patient_id: live.patient_id, complaint: 'Pain lower left', symptoms: 'Pain on biting', tests_ordered: 'Panoramic', test_results: 'See X-rays', measurements: 'BP 120/80' }); assert.equal(e.status, 201);
+  const row = (await api(DOCTOR, 'GET', `/api/r/encounters?f_patient=${live.patient_id}&pageSize=50`)).data.rows.find((r: any) => r.id === e.data.id); assert.equal(row.symptoms, 'Pain on biting'); assert.equal(row.measurements, 'BP 120/80');
+  await api(DOCTOR, 'DELETE', `/api/r/encounters/${e.data.id}`);
+});

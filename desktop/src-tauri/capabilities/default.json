@@ -1,0 +1,1 @@
+{ "identifier": "default", "description": "The window only shows the local web app. It gets no extra access to the computer.", "windows": ["main"], "permissions": ["core:default"] }

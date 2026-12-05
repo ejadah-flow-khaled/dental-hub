@@ -1,0 +1,50 @@
+import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
+import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
+import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+/** 3D viewer for intraoral scans and models: STL, PLY, OBJ and glTF. Uses three.js (free, MIT licence). Loaded only when a 3D file is opened. */
+export default function Viewer3D({ url, mime, name, t }: { url: string; mime: string; name: string; t: (k: string) => string }) {
+  const host = useRef<HTMLDivElement>(null), api = useRef<{ view: (v: string) => void; wire: (on: boolean) => void } | null>(null);
+  const [info, setInfo] = useState(''), [err, setErr] = useState(''), [wire, setWire] = useState(false);
+  useEffect(() => {
+    const el = host.current!; let live = true, frame = 0;
+    let renderer: THREE.WebGLRenderer; try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch { setErr('This computer cannot show 3D here. Download the file instead'); return; } renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); renderer.outputColorSpace = THREE.SRGBColorSpace; el.appendChild(renderer.domElement);
+    const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 1, 0.01, 5000), controls = new OrbitControls(cam, renderer.domElement); controls.enableDamping = true;
+    const key = new THREE.DirectionalLight(0xffffff, 2.2), fill = new THREE.DirectionalLight(0xdfe8ff, 0.9); cam.add(key, fill); key.position.set(-0.6, 0.9, 1); fill.position.set(1, -0.2, 0.6); scene.add(cam, new THREE.HemisphereLight(0xffffff, 0x6b7785, 0.9));
+    const mat = (colors: boolean) => new THREE.MeshStandardMaterial({ color: colors ? 0xffffff : 0xece4d2, vertexColors: colors, roughness: 0.55, metalness: 0.02, side: THREE.DoubleSide });
+    const root = new THREE.Group(); scene.add(root); let radius = 1; const centre = new THREE.Vector3();
+    const size = () => { const w = el.clientWidth || 1, h = el.clientHeight || 1; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+    const view = (v: string) => { const d = v === 'top' ? new THREE.Vector3(0, 1, 0.001) : v === 'side' ? new THREE.Vector3(1, 0.15, 0) : new THREE.Vector3(0.25, 0.3, 1); cam.position.copy(centre).addScaledVector(d.normalize(), radius * 3.4); cam.up.set(0, 1, 0); controls.target.copy(centre); controls.update(); };
+    api.current = { view, wire: (on) => root.traverse((o: any) => { if (o.isMesh) o.material.wireframe = on; }) };
+    const ro = new ResizeObserver(size); ro.observe(el); size();
+    (async () => {
+      try {
+        const r = await fetch(url, { credentials: 'same-origin' }); if (!r.ok) throw new Error('The file could not be loaded'); const buf = await r.arrayBuffer(); if (!live) return;
+        const ext = (name.split('.').pop() || '').toLowerCase(), kind = mime.includes('gltf') || ext === 'glb' ? 'glb' : mime.includes('obj') || ext === 'obj' ? 'obj' : mime.includes('ply') || ext === 'ply' ? 'ply' : 'stl';
+        if (kind === 'stl') { let g: THREE.BufferGeometry = new STLLoader().parse(buf); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-6); g.computeVertexNormals(); root.add(new THREE.Mesh(g, mat(false))); }   // STL has no shared corners, so they are joined to get a smooth surface instead of flat facets
+        else if (kind === 'ply') { const g = new PLYLoader().parse(buf); root.add(new THREE.Mesh(g, mat(!!g.getAttribute('color')))); }
+        else if (kind === 'obj') { const o = new OBJLoader().parse(new TextDecoder().decode(buf)); o.traverse((m: any) => { if (m.isMesh) m.material = mat(!!m.geometry.getAttribute('color')); }); root.add(o); }
+        else { const g: any = await new Promise((ok, bad) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', ok, bad)); g.scene.traverse((m: any) => { if (m.isMesh) m.material = mat(false); }); root.add(g.scene); }
+        let tris = 0; root.traverse((o: any) => { if (o.isMesh) { if (!o.geometry.getAttribute('normal')) o.geometry.computeVertexNormals(); tris += (o.geometry.index ? o.geometry.index.count : o.geometry.getAttribute('position').count) / 3; } });
+        const box = new THREE.Box3().setFromObject(root), dim = box.getSize(new THREE.Vector3()); box.getCenter(centre); radius = Math.max(dim.x, dim.y, dim.z) / 2 || 1; cam.near = radius / 100; cam.far = radius * 100; cam.updateProjectionMatrix(); view('front');
+        setInfo(`${Math.round(tris).toLocaleString('en-US')} ${t('triangles')} · ${dim.x.toFixed(1)} × ${dim.y.toFixed(1)} × ${dim.z.toFixed(1)}`);
+      } catch (e: any) { if (live) setErr(e.message || 'This 3D file could not be opened'); }
+    })();
+    const loop = () => { controls.update(); renderer.render(scene, cam); frame = requestAnimationFrame(loop); }; loop();
+    return () => { live = false; cancelAnimationFrame(frame); ro.disconnect(); controls.dispose(); renderer.dispose(); el.innerHTML = ''; };
+  }, [url]);
+  const B = ({ k, on, active }: { k: string; on: () => void; active?: boolean }) => <button className="vbtn wide" aria-pressed={active} onClick={on}>{t(k)}</button>;
+  return (
+    <div className="vpane">
+      <div className="vtools"><B k="Front" on={() => api.current?.view('front')} /><B k="Top" on={() => api.current?.view('top')} /><B k="Side" on={() => api.current?.view('side')} /><B k="Mesh lines" active={wire} on={() => { api.current?.wire(!wire); setWire(!wire); }} /><span className="vslider">{t('Drag to turn, scroll to zoom, right button to move')}</span></div>
+      <div className="vstage" ref={host} style={{ cursor: 'grab' }}>{err && <div className="vmsg">{t(err)}</div>}</div>
+      <div className="vcaption"><span>{name}</span><span>{info || t('Loading')}</span></div>
+    </div>
+  );
+}

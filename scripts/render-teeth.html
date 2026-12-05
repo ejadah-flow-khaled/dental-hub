@@ -1,0 +1,57 @@
+<!doctype html><meta charset="utf-8">
+<!-- Renders every tooth of the BodyParts3D atlas (CC BY 4.0) to small pictures for the tooth chart and the gum chart. Run by scripts/render-teeth.py. -->
+<script type="importmap">{"imports":{"three":"./three/build/three.module.js","three/addons/":"./three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { STLExporter } from 'three/addons/exporters/STLExporter.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+const load = (f) => new Promise((ok, bad) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(f, ok, undefined, bad));
+const BW = 150, BH = 290, OW = 130, S = 900, PAD = 8;   // S: pixels per model unit, the same for every tooth, so sizes stay true to each other
+window.run = async () => {
+  const manifest = await (await fetch('manifest.json')).json(), fdi = Object.fromEntries(manifest.structures.filter((s) => s.fdi).map((s) => [s.id, s.fdi]));
+  const gltf = await load('teeth-lod0.glb'); gltf.scene.updateMatrixWorld(true);
+  const teeth = []; gltf.scene.traverse((o) => { if (o.isMesh && fdi[o.name ?? ''] || o.isMesh && fdi[o.parent?.name ?? '']) { const sp = o.geometry.attributes.position, arr = new Float32Array(sp.count * 3), v = new THREE.Vector3(); for (let i = 0; i < sp.count; i++) { v.fromBufferAttribute(sp, i).applyMatrix4(o.matrixWorld); arr.set([v.x, v.y, v.z], i * 3); }
+    let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(arr, 3)); const ix = o.geometry.index ? Array.from(o.geometry.index.array) : Array.from({ length: sp.count }, (_, i) => i);
+    if (o.matrixWorld.determinant() < 0) for (let i = 0; i < ix.length; i += 3) { const x = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = x; }   // a mirrored part has its triangles facing inward, so they are turned back
+    g.setIndex(ix); g = mergeVertices(g, 1e-5); g.computeVertexNormals(); g.computeBoundingBox(); teeth.push({ n: fdi[o.name] ?? fdi[o.parent.name], g, c: g.boundingBox.getCenter(new THREE.Vector3()), bb: g.boundingBox }); } });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(1); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  const out = {}, meta = {}, flat = document.createElement('canvas'), fx = flat.getContext('2d');
+  for (const jaw of ['1', '2']) { /* quadrant pairs share an arch */ }
+  const centre = (upper) => { const ts = teeth.filter((t) => (t.n[0] === '1' || t.n[0] === '2') === upper), v = new THREE.Vector3(); ts.forEach((t) => v.add(t.c)); return v.multiplyScalar(1 / ts.length); };
+  const front = (upper) => { const ts = teeth.filter((t) => ['11', '21'].includes(t.n) === upper && ['11', '21', '31', '41'].includes(t.n)), v = new THREE.Vector3(); ts.forEach((t) => v.add(t.c)); return v.multiplyScalar(1 / ts.length); };
+  for (const t of teeth) {
+    const upper = t.n[0] === '1' || t.n[0] === '2', ce = centre(upper), pos = t.g.attributes.position, P = (i) => new THREE.Vector3().fromBufferAttribute(pos, i);
+    // the long axis of this tooth (root to crown), found from the shape itself, so a tilted tooth still stands upright in the chart
+    let ax = new THREE.Vector3(0, 1, 0); const cov = [0, 0, 0, 0, 0, 0]; for (let i = 0; i < pos.count; i++) { const v = P(i).sub(t.c); cov[0] += v.x * v.x; cov[1] += v.x * v.y; cov[2] += v.x * v.z; cov[3] += v.y * v.y; cov[4] += v.y * v.z; cov[5] += v.z * v.z; }
+    for (let k = 0; k < 40; k++) ax = new THREE.Vector3(cov[0] * ax.x + cov[1] * ax.y + cov[2] * ax.z, cov[1] * ax.x + cov[3] * ax.y + cov[4] * ax.z, cov[2] * ax.x + cov[4] * ax.y + cov[5] * ax.z).normalize();
+    if ((ax.y > 0) === upper) ax.negate();                    // ax now points toward the biting edge
+    const up = upper ? ax.clone().negate() : ax.clone(); let d = new THREE.Vector3(t.c.x - ce.x, 0, t.c.z - ce.z); d.addScaledVector(ax, -d.dot(ax)).normalize();
+    const central = t.n[1] === '1', m = central ? new THREE.Vector3(-Math.sign(t.c.x) || 1, 0, 0) : new THREE.Vector3().subVectors(front(upper), t.c).setY(0).normalize();
+    let lo = Infinity, hi = -Infinity; for (let i = 0; i < pos.count; i++) { const h = P(i).dot(ax); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+    // colour: enamel white on the crown, warmer on the root, blended around the neck of the tooth
+    const col = new Float32Array(pos.count * 3), len = hi - lo, crown = new THREE.Color('#F7F4EC'), root = new THREE.Color('#DCC9A2'), cf = t.n[1] >= '6' ? 0.36 : t.n[1] >= '4' ? 0.37 : t.n[1] === '3' ? 0.39 : 0.42;
+    for (let i = 0; i < pos.count; i++) { const h = (hi - P(i).dot(ax)) / len, k = THREE.MathUtils.smoothstep(h, cf - 0.05, cf + 0.07), c = crown.clone().lerp(root, k); col.set([c.r, c.g, c.b], i * 3); }
+    t.g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const scene = new THREE.Scene(), mesh = new THREE.Mesh(t.g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0, side: THREE.DoubleSide })); scene.add(mesh, new THREE.AmbientLight(0xffffff, 0.75));
+    const shot = (w, h, eye, upv, centreAt, wantMesialRight) => {
+      renderer.setSize(w, h); const cam = new THREE.OrthographicCamera(-w / 2 / S, w / 2 / S, h / 2 / S, -h / 2 / S, 0.01, 10); cam.up.copy(upv); cam.position.copy(centreAt).addScaledVector(eye, 2); cam.lookAt(centreAt); cam.updateMatrixWorld();
+      const right = new THREE.Vector3().crossVectors(upv, eye).normalize(), key = new THREE.DirectionalLight(0xffffff, 1.9), fill = new THREE.DirectionalLight(0xe6eeff, 0.75);
+      key.position.copy(centreAt).addScaledVector(eye, 2).addScaledVector(upv, 1.3).addScaledVector(right, -1.1); fill.position.copy(centreAt).addScaledVector(eye, 1.5).addScaledVector(right, 2); key.target.position.copy(centreAt); fill.target.position.copy(centreAt); scene.add(key, key.target, fill, fill.target);
+      renderer.render(scene, cam); scene.remove(key, key.target, fill, fill.target);
+      const a = t.c.clone().project(cam).x, b2 = t.c.clone().addScaledVector(m, 0.02).project(cam).x, flip = (b2 > a) !== wantMesialRight;
+      flat.width = w; flat.height = h; fx.save(); if (flip) { fx.translate(w, 0); fx.scale(-1, 1); } fx.drawImage(renderer.domElement, 0, 0); fx.restore(); return flat.toDataURL('image/png');
+    };
+    // the biting edge sits on a fixed line of the picture: the bottom for upper teeth, the top for lower teeth
+    const want = t.n[0] === '1' || t.n[0] === '4', mid = t.c.clone().addScaledVector(ax, (hi + lo) / 2 - t.c.dot(ax)), side = mid.clone().addScaledVector(ax, len / 2 - (BH / 2 - PAD) / S);
+    out[`b${t.n}`] = shot(BW, BH, d, up, side, want);
+    out[`l${t.n}`] = shot(BW, BH, d.clone().negate(), up, side, want);
+    out[`o${t.n}`] = shot(OW, OW, ax, upper ? d : d.clone().negate(), mid, want);
+    meta[t.n] = { len: Math.round(len * S), crown: Math.round(len * S * cf) };
+  }
+  // the same teeth as one STL file, for the 3D viewer sample
+  const low = await load('teeth-lod0.glb'); low.scene.updateMatrixWorld(true); const stl = new STLExporter().parse(low.scene, { binary: true }), u8 = new Uint8Array(stl.buffer); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+  return { out, meta, stl: btoa(s), count: teeth.length };
+};
+</script>

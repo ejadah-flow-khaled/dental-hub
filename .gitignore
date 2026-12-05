@@ -1,0 +1,17 @@
+node_modules
+dist
+.env
+*.log
+web/dist
+target
+.DS_Store
+data/
+server/data/
+.session-secret
+server/.session-secret
+desktop/bundle/
+desktop/src-tauri/target/
+desktop/src-tauri/icons/
+desktop/src-tauri/gen/
+
+web/public/ort/
