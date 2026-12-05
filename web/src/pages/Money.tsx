@@ -1,3 +1,4 @@
+import { EtaButton } from './Hub2';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import QRCode from 'qrcode';
@@ -120,7 +121,7 @@ export function InvoicePage() {
       <div className="row noprint"><Link to={`/patients/${i.patient_id}`} className="btn">{t('Open file')}</Link><span className="grow" />
         {can('payments.create') && Number(i.remaining) > 0 && <button className="btn primary" onClick={() => setPaying(true)}>+ {t('Record payment')}</button>}
         {can('invoices.credit') && Number(i.remaining) > 0 && <button className="btn" onClick={() => setCredit({ amount: 0, reason: '' })}>{t('Credit note')}</button>}
-        <button className="btn" onClick={() => window.print()}>{t('Print')}</button></div>
+        {id && <EtaButton invoiceId={id} />}<button className="btn" onClick={() => window.print()}>{t('Print')}</button></div>
       <div className="panel pad col invoice" style={{ maxWidth: 860, width: '100%', margin: '0 auto', gap: 16 }}>
         <div className="row" style={{ alignItems: 'flex-start' }}><div className="grow"><h1>{nm({ name: i.org_name, name_ar: i.org_name_ar }, lang)}</h1><div className="muted">{nm(i, lang, 'branch')}{i.org_settings?.phone ? ` · ${i.org_settings.phone}` : ''}</div>{(i.org_settings?.address || i.org_settings?.tax_number) && <div className="muted" style={{ fontSize: 12 }}>{(lang === 'ar' && i.org_settings.address_ar) || i.org_settings.address}{i.org_settings.tax_number ? ` · ${t('Tax registration number')} ${i.org_settings.tax_number}` : ''}</div>}<h2 style={{ marginTop: 14 }}>{t('Invoice')} <span className="num">#{i.number}</span> <PayChip status={i.status} /></h2><div className="muted num">{fmtDateTime(i.issued_at)}</div></div><Qr text={`${location.origin}/invoices/${i.id}`} /></div>
         <div className="kv"><div><span>{t('Patient')}</span><b>{i.patient}</b></div><div><span>{t('File no.')}</span><b className="num">{i.file_no}</b></div><div><span>{t('Phone')}</span><b className="num">{i.phone}</b></div><div><span>{t('Doctor')}</span><b>{nm(i, lang, 'doctor')}</b></div>{i.insurance_company && <div><span>{t('Insurance')}</span><b>{i.insurance_company}</b></div>}</div>

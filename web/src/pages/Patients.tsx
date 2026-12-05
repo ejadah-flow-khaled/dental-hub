@@ -1,3 +1,4 @@
+import { PatientHubBar } from './Hub2';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, cairoDay, fmtDateTime, hm, money, nm, useApp, useLoad } from '../lib';
@@ -105,7 +106,8 @@ export function PatientFile() {
       </div>
       <div className={`banner ${p.clinical_entry_allowed ? 'ok' : 'warn'}`} role="status">{t(p.clinical_entry_allowed ? 'Clinical entry is open: the patient is checked in.' : 'Clinical entry is locked. The patient needs an appointment that is Checked In or In Progress today.')}</div>
       <Err msg={err} />
-      <div className="tabs" role="tablist">{TABS.map(([name, phase]) => <button key={name} role="tab" aria-selected={tab === name} disabled={phase > 9} title={phase > 9 ? `${t('Phase')} ${phase}` : undefined} onClick={() => setTab(name)}>{t(name)}{phase > 9 ? <span className="muted" style={{ fontSize: 11 }}> · {phase}</span> : null}</button>)}</div>
+      {p && <PatientHubBar patient={{ id: p.id, phone: p.phone, no_marketing: p.no_marketing }} reload={reload} />}
+       <div className="tabs" role="tablist">{TABS.map(([name, phase]) => <button key={name} role="tab" aria-selected={tab === name} disabled={phase > 9} title={phase > 9 ? `${t('Phase')} ${phase}` : undefined} onClick={() => setTab(name)}>{t(name)}{phase > 9 ? <span className="muted" style={{ fontSize: 11 }}> · {phase}</span> : null}</button>)}</div>
       {tab === 'Profile' && <>
       <div className="panel pad col">
         <div className="kv">

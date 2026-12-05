@@ -22,6 +22,7 @@ const clean = (f: Field, v: any) => {
   if (f.in && !f.in.includes(v)) throw new BadRequestException(`Unknown ${f.n}: ${v}`);
   if (f.t === 'num' || f.t === 'int') { const x = Number(v); if (!Number.isFinite(x)) throw new BadRequestException(`${f.n} must be a number`); return x; }
   if (f.t === 'json') return JSON.stringify(v);
+  if (f.t === 'texts' && typeof v === 'string') return v.split(/[,،]/).map((x) => x.trim()).filter(Boolean);   // a list typed as text, separated by commas
   return v;
 };
 

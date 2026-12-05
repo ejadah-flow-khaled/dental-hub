@@ -72,6 +72,48 @@ export class AiController {
       return { status, tooth_condition_id: cond };
     });
   }
+  /** A finding drawn or measured by the dentist: a box with a label, or a bone level measurement. It is confirmed from the start, because a dentist made it. */
+  @Perm('ai.review') @Post('files/:id/findings/manual')
+  manual(@CurrentAuth() a: Auth, @Param('id') id: string, @Body() b: any) {
+    if (!a.isDoctor) throw new ForbiddenException('Only a dentist can add a finding');
+    if (!b.label || ![b.x, b.y, b.w, b.h].every(frac)) throw new BadRequestException('A finding needs a label and a place on the picture');
+    if (b.tooth != null && b.tooth !== '' && !/^[1-8][1-8]$/.test(String(b.tooth))) throw new BadRequestException(`Unknown tooth ${b.tooth}`);
+    return tx(a, async (q) => {
+      const [f] = await q('select f.id, f.study_id, s.patient_id, s.branch_id from study_files f join studies s on s.id = f.study_id where f.id = $1 and f.deleted_at is null and s.deleted_at is null', [id]);
+      if (!f) throw new NotFoundException(); if (!allowedBranch(a, f.branch_id)) throw new ForbiddenException('No access to this branch');
+      let cond: string | null = null;
+      if (b.condition_id) { if (!b.tooth) throw new BadRequestException('Write the tooth number before sending this finding to the tooth chart'); await requireOpenVisit(q, a, f.patient_id);
+        cond = (await q('insert into tooth_conditions(org_id, patient_id, condition_id, tooth, surfaces, note, created_by) values ($1,$2,$3,$4,$5,$6,$7) returning id', [a.orgId, f.patient_id, b.condition_id, b.tooth, [], `Marked on a radiograph by ${a.name}`, a.userId]))[0].id; }
+      const [r] = await q(`insert into findings(org_id, branch_id, patient_id, study_id, file_id, model_key, model_version, kind, label, tooth, x, y, w, h, confidence, status, note, data, tooth_condition_id, reviewed_by, reviewed_at, created_by)
+        values ($1,$2,$3,$4,$5,'dentist','1',$6,$7,$8,$9,$10,$11,$12,1,'accepted',$13,$14,$15,$16, now(), $16) returning id`, [a.orgId, f.branch_id, f.patient_id, f.study_id, id, String(b.kind || 'manual').slice(0, 60), String(b.label).slice(0, 120), b.tooth || null, b.x, b.y, b.w, b.h, b.note ? String(b.note).slice(0, 200) : null, b.data ? JSON.stringify(b.data) : null, cond, a.userId]);
+      await audit(q, a, 'create', 'ai_finding', r.id, `Marked by the dentist: ${b.label}${b.note ? ' · ' + b.note : ''}`); return { id: r.id, tooth_condition_id: cond };
+    });
+  }
+  /**
+   * A simple oral health score from 0 to 100. It is a plain sum of what is written in the tooth chart and of findings confirmed by a dentist.
+   * It is a conversation aid for the patient, not a clinical index, and it was not validated.
+   */
+  @Perm('chart.view') @Get('patients/:id/oral-score')
+  score(@CurrentAuth() a: Auth, @Param('id') id: string) {
+    return tx(a, async (q) => {
+      const cond = await q(`select c.name, count(*)::int as n from tooth_conditions tc join conditions c on c.id = tc.condition_id where tc.patient_id = $1 and tc.deleted_at is null and tc.tooth not in (18,28,38,48) group by 1`, [id]);
+      const found = await q(`select kind, label, count(*)::int as n from findings where patient_id = $1 and deleted_at is null and status in ('accepted','edited') and tooth_condition_id is null group by 1, 2`, [id]);
+      const rules: Record<string, [number, number]> = { Caries: [6, 36], Missing: [3, 24], Abscess: [8, 24], 'Root remnant': [5, 20], Fracture: [4, 16], Mobility: [5, 20], Erosion: [2, 8] };
+      const fr: Record<string, [number, number]> = { 'Bone loss': [6, 18], 'Lesion around the root': [8, 24], Caries: [6, 36], 'Root remnant': [5, 20] };
+      let score = 100; const why: { reason: string; count: number; points: number }[] = [];
+      for (const c of cond) { const r = rules[c.name]; if (r) { const p = Math.min(r[1], r[0] * c.n); score -= p; why.push({ reason: c.name, count: c.n, points: -p }); } }
+      for (const f of found) { const r = fr[f.label]; if (r) { const p = Math.min(r[1], r[0] * f.n); score -= p; why.push({ reason: `${f.label} (confirmed on a radiograph)`, count: f.n, points: -p }); } }
+      score = Math.max(0, Math.round(score));
+      return { score, band: score >= 80 ? 'Good' : score >= 60 ? 'Fair' : 'Needs care', why, note: 'A simple sum of the tooth chart and of findings a dentist confirmed. It helps explain the mouth to the patient. It is not a clinical index and was not validated.' };
+    });
+  }
+  /** Reviewed findings as a training set (boxes with labels, no patient names). This is the clinic's own data for training its own model later. */
+  @Perm('ai.review') @Get('ai/training-set')
+  training(@CurrentAuth() a: Auth) {
+    return tx(a, async (q) => { const rows = await q(`select f.id, f.file_id, sf.name as file_name, s.kind as picture_type, f.label, f.kind, f.x, f.y, f.w, f.h, f.status, f.model_key, f.confidence from findings f join study_files sf on sf.id = f.file_id join studies s on s.id = f.study_id where f.deleted_at is null and f.status <> 'suggested' order by f.file_id`);
+      await audit(q, a, 'export', 'ai_training_set', null as any, `${rows.length} reviewed findings`);
+      return { note: 'Positive examples: accepted and edited. Negative examples: rejected. Boxes are fractions of the picture (0 to 1). Fetch each picture from /api/files/<file_id>.', positives: rows.filter((r) => r.status !== 'rejected'), negatives: rows.filter((r) => r.status === 'rejected') }; });
+  }
   /** How often dentists agreed with each engine. This is the honest measure of whether an engine helps. */
   @Perm('ai.review', 'analytics.view') @Get('ai/quality')
   quality(@CurrentAuth() a: Auth) {

@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { Resource } from '../core/resource';
+import { Field, Resource } from '../core/resource';
 import { requireOpenVisit } from './clinical.controller';
 
 const PAT = 'join patients p on p.id = x.patient_id join persons pe on pe.id = p.person_id', DOC = 'left join users d on d.id = x.doctor_id', BR = 'left join branches b on b.id = x.branch_id', CU = 'left join users cu on cu.id = x.created_by';
@@ -177,3 +177,84 @@ export const RESOURCES: Record<string, Resource> = {
     spec: { from: 'visit_types x', where: 'x.deleted_at is null', defaultSort: 'name', search: ['x.name', 'x.name_ar'], columns: { id: 'x.id', name: 'x.name', name_ar: 'x.name_ar', color: 'x.color', minutes: 'x.minutes' } }, csv: ['name', 'color', 'minutes'],
   },
 };
+
+// ---------- Modules 14 to 27: lists built from one short description each
+type Mini = { table: string; entity: string; perm: string; label?: string; branch?: boolean; patient?: boolean; number?: boolean; fields: Field[]; search?: string[]; filters?: Record<string, string>; date?: string; cols?: Record<string, string>; join?: string; check?: Resource['check']; after?: Resource['after'] };
+const mk = (m: Mini): Resource => ({
+  table: m.table, entity: m.entity, view: [`${m.perm}.view`], manage: [`${m.perm}.manage`], branch: m.branch, number: m.number, label: m.label ?? `x.${m.fields[0].n}`, fields: m.fields, check: m.check, after: m.after,
+  spec: { from: `${m.table} x ${m.patient ? PAT : ''} ${m.branch ? BR : ''} ${CU} ${m.join ?? ''}`, where: 'x.deleted_at is null', defaultSort: 'created_at', defaultDir: 'desc', dateColumn: m.date ?? 'x.created_at', search: [...(m.search ?? [`x.${m.fields[0].n}`]), ...(m.patient ? ['pe.full_name'] : [])],
+    columns: { ...base, ...Object.fromEntries(m.fields.map((f) => [f.n, `x.${f.n}`])), ...(m.number ? { number: 'x.number' } : {}), ...(m.patient ? patCols : {}), ...(m.branch ? brCols : {}), ...(m.cols ?? {}) }, filters: { ...(m.patient ? { patient: 'x.patient_id = $v' } : {}), ...(m.filters ?? {}) } },
+  csv: m.fields.filter((f) => f.t !== 'json').map((f) => f.n),
+});
+export const LAB_STAGES = ['received', 'design', 'design_approved', 'milling', 'sintering', 'finishing', 'quality_check', 'ready', 'shipped', 'delivered'];
+const planTotals = (o: any) => { const total = (o.lines ?? []).reduce((n: number, l: any) => n + Number(l.price || 0), 0), cover = Math.round(total * Math.min(100, Math.max(0, Number(o.coverage || 0)))) / 100; return { total, insurer: cover, patient: total - cover }; };
+export { planTotals };
+Object.assign(RESOURCES, {
+  'report-templates': mk({ table: 'report_templates', entity: 'report_template', perm: 'reports', fields: [{ n: 'name', req: true }, { n: 'lang', in: ['en', 'ar'] }, { n: 'body', req: true }] }),
+  reports: mk({ table: 'reports', entity: 'report', perm: 'reports', branch: true, patient: true, label: 'x.title', search: ['x.title', 'x.impression'], filters: { status: 'x.status = $v', study: 'x.study_id = $v' },
+    fields: [{ n: 'patient_id', t: 'uuid', req: true }, { n: 'title', req: true }, { n: 'study_id', t: 'uuid' }, { n: 'lang', in: ['en', 'ar'] }, { n: 'findings' }, { n: 'impression' }, { n: 'recommendations' }],
+    cols: { status: 'x.status', signed_at: 'x.signed_at', signed_by: '(select name from users where id = x.signed_by)' },
+    check: (_q, _a, _b, old) => { if (old?.status === 'signed') throw new BadRequestException('A signed report cannot be changed. Write a new report instead.'); } }),
+  plans: mk({ table: 'treatment_plans', entity: 'treatment_plan', perm: 'plans', branch: true, patient: true, label: 'x.title', search: ['x.title'], filters: { status: 'x.status = $v', doctor: 'x.doctor_id = $v' }, join: DOC,
+    fields: [{ n: 'patient_id', t: 'uuid', req: true }, { n: 'title', req: true }, { n: 'note' }, { n: 'doctor_id', t: 'uuid' }, { n: 'options', t: 'json' }],
+    cols: { status: 'x.status', version: 'x.version', accepted_option: 'x.accepted_option', accepted_at: 'x.accepted_at', accepted_name: 'x.accepted_name', ...docCols, best_total: `(select max((select coalesce(sum((l->>'price')::numeric), 0) from jsonb_array_elements(o->'lines') l)) from jsonb_array_elements(x.options) o)` },
+    check: (_q, a, b, old) => {
+      if (old?.status === 'accepted') throw new BadRequestException('This plan was accepted by the patient and cannot be changed. Make a new plan.');
+      if (b.options !== undefined) { const o = b.options; if (!Array.isArray(o) || o.length < 1 || o.length > 3) throw new BadRequestException('A plan has one to three options');
+        for (const x of o) { if (!x.name || !Array.isArray(x.lines) || !x.lines.length) throw new BadRequestException('Each option needs a name and at least one procedure'); for (const l of x.lines) if (!l.name || !(Number(l.price) >= 0)) throw new BadRequestException('Each procedure needs a name and a price'); } }
+      if (!old) b.doctor_id = b.doctor_id || (a.isDoctor ? a.userId : null); },
+    // every change of the options is kept as a version
+    after: async (q, a, id, b, old) => { if (b.options !== undefined) { if (old) await q('update treatment_plans set version = version + 1 where id = $1', [id]); await q('insert into plan_versions(org_id, plan_id, version, options, saved_by) select org_id, id, version, options, $2 from treatment_plans where id = $1', [id, a.userId]); } } }),
+  designs: mk({ table: 'designs', entity: 'design', perm: 'designs', patient: true, label: 'x.title', search: ['x.title', 'x.summary'], filters: { kind: 'x.kind = $v', status: 'x.status = $v' },
+    fields: [{ n: 'patient_id', t: 'uuid', req: true }, { n: 'kind', req: true, in: ['smile', 'ceph', 'implant', 'cad'] }, { n: 'title', req: true }, { n: 'file_id', t: 'uuid' }, { n: 'data', t: 'json' }, { n: 'summary' }],
+    cols: { status: 'x.status', version: 'x.version', reviewer: '(select name from users where id = x.reviewer_id)', review_note: 'x.review_note', file_name: '(select name from study_files where id = x.file_id)', file_mime: '(select mime from study_files where id = x.file_id)' },
+    after: async (q, _a, id, b, old) => { if (old && b.data !== undefined) await q(`update designs set version = version + 1, status = case when status = 'approved' then 'draft' else status end where id = $1`, [id]); } }),
+  implants: mk({ table: 'implants', entity: 'implant', perm: 'designs', label: `x.brand || ' ' || x.diameter || 'x' || x.length`, search: ['x.brand', 'x.line'], fields: [{ n: 'brand', req: true }, { n: 'line' }, { n: 'diameter', t: 'num', req: true }, { n: 'length', t: 'num', req: true }, { n: 'platform' }],
+    check: (_q, _a, b) => { if (b.diameter != null && !(b.diameter >= 2 && b.diameter <= 8)) throw new BadRequestException('Implant diameter is between 2 and 8 mm'); if (b.length != null && !(b.length >= 4 && b.length <= 20)) throw new BadRequestException('Implant length is between 4 and 20 mm'); } }),
+  'ortho-records': mk({ table: 'ortho_records', entity: 'ortho_record', perm: 'designs', patient: true, label: `'Orthodontic record'`, search: ['x.problems', 'x.goals'],
+    fields: [{ n: 'patient_id', t: 'uuid', req: true }, { n: 'problems' }, { n: 'goals' }, { n: 'appliance' }, { n: 'complexity', in: ['simple', 'moderate', 'complex'] }, { n: 'stages', t: 'int' }, { n: 'checkin_days', t: 'int' }, { n: 'next_checkin', t: 'date' }],
+    cols: { checkin_late: '(x.next_checkin < current_date)' }, filters: { late: '(x.next_checkin < current_date) = $v::boolean' } }),
+  'lab-products': mk({ table: 'lab_products', entity: 'lab_product', perm: 'labprod', fields: [{ n: 'name', req: true }, { n: 'name_ar' }, { n: 'price', t: 'num' }, { n: 'days', t: 'int' }] }),
+  'lab-cases': mk({ table: 'lab_cases', entity: 'lab_case', perm: 'labprod', number: true, label: `'Lab case ' || x.number`, search: ['x.client', 'x.patient_ref', 'x.number::text'], date: 'x.created_at',
+    join: 'left join lab_products lp on lp.id = x.product_id left join users tu on tu.id = x.technician_id', filters: { stage: 'x.stage = $v', client: 'x.client = $v', technician: 'x.technician_id = $v', open: `(x.stage <> 'delivered') = $v::boolean` },
+    fields: [{ n: 'client', req: true }, { n: 'patient_ref' }, { n: 'product_id', t: 'uuid' }, { n: 'teeth', t: 'ints' }, { n: 'shade' }, { n: 'stage', in: LAB_STAGES }, { n: 'technician_id', t: 'uuid' }, { n: 'machine' }, { n: 'materials' }, { n: 'due_on', t: 'date' }, { n: 'price', t: 'num' }, { n: 'paid', t: 'num' },
+      { n: 'is_remake', t: 'bool' }, { n: 'remake_reason' }, { n: 'qc', t: 'json' }, { n: 'courier' }, { n: 'tracking' }, { n: 'note' }, { n: 'lab_order_id', t: 'uuid' }],
+    cols: { product: 'lp.name', product_ar: 'lp.name_ar', technician: 'tu.name', stage_log: 'x.stage_log', delivered_at: 'x.delivered_at', late: `(x.due_on < current_date and x.stage <> 'delivered')`, balance: '(x.price - x.paid)' },
+    check: async (q, _a, b, old) => {
+      if ((b.is_remake ?? old?.is_remake) && !(b.remake_reason ?? old?.remake_reason)) throw new BadRequestException('Write the reason of the remake');
+      const stage = b.stage ?? old?.stage ?? 'received', qc = b.qc ?? old?.qc ?? {};
+      if (['ready', 'shipped', 'delivered'].includes(stage) && !(qc.fit && qc.shade && qc.finish)) throw new BadRequestException('Quality check is not complete: fit, shade and finish must all be ticked before the case is ready');
+      if (!old && b.product_id) { const [p] = await q('select price, days from lab_products where id = $1', [b.product_id]); if (p) { b.price = b.price ?? p.price; b.due_on = b.due_on ?? new Date(Date.now() + p.days * 86400000).toISOString().slice(0, 10); } } },
+    // every stage change is stamped, so time per stage and on time delivery can be measured
+    after: async (q, a, id, b, old) => { if (!old || (b.stage && b.stage !== old.stage)) await q(`update lab_cases set stage_log = stage_log || jsonb_build_object('stage', stage, 'at', now(), 'by', $2::text), delivered_at = case when stage = 'delivered' then now() else null end where id = $1`, [id, a.name]); } }),
+  'fac-students': mk({ table: 'fac_students', entity: 'student', perm: 'faculty', search: ['x.name', 'x.student_no'], filters: { department: 'x.department = $v', level: 'x.level = $v' }, fields: [{ n: 'name', req: true }, { n: 'name_ar' }, { n: 'student_no' }, { n: 'level' }, { n: 'grp' }, { n: 'department' }] }),
+  'fac-requirements': mk({ table: 'fac_requirements', entity: 'requirement', perm: 'faculty', label: 'x.title', search: ['x.title', 'x.department'], fields: [{ n: 'department', req: true }, { n: 'title', req: true }, { n: 'quota', t: 'int', req: true }, { n: 'level' }, { n: 'steps', t: 'texts' }] }),
+  'fac-cases': mk({ table: 'fac_cases', entity: 'student_case', perm: 'faculty', label: `'Student case'`, search: ['st.name', 'rq.title'], date: 'x.created_at',
+    join: 'join fac_students st on st.id = x.student_id join fac_requirements rq on rq.id = x.requirement_id left join users su on su.id = x.supervisor_id left join patients p on p.id = x.patient_id left join persons pe on pe.id = p.person_id',
+    filters: { student: 'x.student_id = $v', status: 'x.status = $v', supervisor: 'x.supervisor_id = $v' },
+    fields: [{ n: 'student_id', t: 'uuid', req: true }, { n: 'requirement_id', t: 'uuid', req: true }, { n: 'patient_id', t: 'uuid' }, { n: 'supervisor_id', t: 'uuid' }, { n: 'session_on', t: 'date' }, { n: 'note' }],
+    cols: { status: 'x.status', steps: 'x.steps', grade: 'x.grade', student: 'st.name', requirement: 'rq.title', department: 'rq.department', supervisor: 'su.name', patient: 'pe.full_name' },
+    after: async (q, _a, id, _b, old) => { if (!old) await q(`update fac_cases c set steps = coalesce((select jsonb_agg(jsonb_build_object('name', s, 'signed_by', null)) from unnest(r.steps) s), '[]') from fac_requirements r where r.id = c.requirement_id and c.id = $1`, [id]); } }),
+  'fac-exams': mk({ table: 'fac_exams', entity: 'exam', perm: 'faculty', label: 'x.title', search: ['x.title', 'x.station'], date: 'x.exam_on', join: 'left join fac_students st on st.id = x.student_id', cols: { student: 'st.name' },
+    fields: [{ n: 'title', req: true }, { n: 'kind', in: ['clinical', 'osce'] }, { n: 'exam_on', t: 'date' }, { n: 'station' }, { n: 'student_id', t: 'uuid' }, { n: 'score', t: 'num' }, { n: 'result' }] }),
+  'rad-referrals': mk({ table: 'rad_referrals', entity: 'referral', perm: 'radiology', branch: true, patient: true, number: true, label: `'Referral ' || x.number`, search: ['x.dentist', 'x.image_type'], filters: { status: 'x.status = $v', dentist: 'x.dentist = $v' },
+    fields: [{ n: 'patient_id', t: 'uuid', req: true }, { n: 'dentist', req: true }, { n: 'dentist_phone' }, { n: 'image_type', req: true }, { n: 'price', t: 'num' }, { n: 'paid', t: 'bool' }, { n: 'status', in: ['booked', 'checked_in', 'acquired', 'reported', 'delivered', 'cancelled'] }, { n: 'booked_for', t: 'ts' }, { n: 'study_id', t: 'uuid' }, { n: 'report_id', t: 'uuid' }, { n: 'note' }],
+    cols: { acquired_at: 'x.acquired_at', reported_at: 'x.reported_at', delivered_at: 'x.delivered_at', hours: 'round(extract(epoch from (x.reported_at - x.created_at)) / 3600, 1)' },
+    check: async (q, _a, b, old) => { const st = b.status ?? old?.status, study = b.study_id ?? old?.study_id, rep = b.report_id ?? old?.report_id;
+      if (['acquired', 'reported', 'delivered'].includes(st) && !study) throw new BadRequestException('Attach the pictures (a study) before marking the referral as acquired');
+      if (['reported', 'delivered'].includes(st)) { const [r] = rep ? await q('select status from reports where id = $1 and deleted_at is null', [rep]) : []; if (!r || r.status !== 'signed') throw new BadRequestException('A signed report is needed before the referral is reported or delivered'); } },
+    after: async (q, _a, id) => { await q(`update rad_referrals set acquired_at = case when status in ('acquired','reported','delivered') then coalesce(acquired_at, now()) end, reported_at = case when status in ('reported','delivered') then coalesce(reported_at, now()) end, delivered_at = case when status = 'delivered' then coalesce(delivered_at, now()) end where id = $1`, [id]); } }),
+  'portal-requests': mk({ table: 'portal_requests', entity: 'portal_request', perm: 'portal', patient: true, label: 'x.kind', search: ['x.kind'], filters: { status: 'x.status = $v', kind: 'x.kind = $v' }, fields: [{ n: 'status', in: ['new', 'done'] }], cols: { kind: 'x.kind', body: 'x.body' } }),
+  claims: mk({ table: 'insurance_claims', entity: 'insurance_claim', perm: 'claims', branch: true, patient: true, number: true, label: `'Claim ' || x.number`, search: ['co.name', 'x.number::text'], join: 'left join associates co on co.id = x.company_id left join invoices iv on iv.id = x.invoice_id',
+    filters: { status: 'x.status = $v', company: 'x.company_id = $v' }, cols: { company: 'co.name', company_ar: 'co.name_ar', invoice_no: 'iv.number', outstanding: `(case when x.status in ('submitted','part_paid') then x.amount - x.paid_amount else 0 end)` },
+    fields: [{ n: 'patient_id', t: 'uuid', req: true }, { n: 'company_id', t: 'uuid', req: true }, { n: 'invoice_id', t: 'uuid' }, { n: 'amount', t: 'num', req: true }, { n: 'status', in: ['draft', 'submitted', 'paid', 'part_paid', 'rejected'] }, { n: 'paid_amount', t: 'num' }, { n: 'reject_reason' }, { n: 'submitted_on', t: 'date' }, { n: 'note' }],
+    check: (_q, _a, b, old) => { const st = b.status ?? old?.status, amount = Number(b.amount ?? old?.amount), paid = Number(b.paid_amount ?? old?.paid_amount ?? 0);
+      if (!(amount > 0)) throw new BadRequestException('The claim amount must be above zero'); if (st === 'rejected' && !(b.reject_reason ?? old?.reject_reason)) throw new BadRequestException('Write why the insurer rejected the claim');
+      if (paid > amount) throw new BadRequestException('The paid amount cannot be more than the claim'); if (st === 'paid') b.paid_amount = amount; if (st === 'submitted' && !(b.submitted_on ?? old?.submitted_on)) b.submitted_on = new Date().toISOString().slice(0, 10); } }),
+  campaigns: mk({ table: 'campaigns', entity: 'campaign', perm: 'campaigns', search: ['x.name'], fields: [{ n: 'name', req: true }, { n: 'channel', in: ['whatsapp', 'sms'] }, { n: 'body', req: true }, { n: 'segment', t: 'json' }],
+    cols: { status: 'x.status', messages: '(select count(*)::int from campaign_messages m where m.campaign_id = x.id)', sent: `(select count(*)::int from campaign_messages m where m.campaign_id = x.id and m.status = 'sent')` } }),
+});
+
+// A new study is linked to the patient's visit of today, when there is one (Module 12: every image links to the appointment).
+{ const st = RESOURCES.studies, prev = st.after; st.after = async (q, a, id, b, old) => { if (prev) await prev(q, a, id, b, old);
+  if (!old) await q(`update studies s set appointment_id = (select ap.id from appointments ap where ap.patient_id = s.patient_id and (ap.starts_at at time zone 'Africa/Cairo')::date = (now() at time zone 'Africa/Cairo')::date and ap.deleted_at is null order by ap.starts_at limit 1) where s.id = $1`, [id]); }; }

@@ -9,9 +9,13 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** 3D viewer for intraoral scans and models: STL, PLY, OBJ and glTF. Uses three.js (free, MIT licence). Loaded only when a 3D file is opened. */
-export default function Viewer3D({ url, mime, name, t }: { url: string; mime: string; name: string; t: (k: string) => string }) {
-  const host = useRef<HTMLDivElement>(null), api = useRef<{ view: (v: string) => void; wire: (on: boolean) => void } | null>(null);
+/** Optional marking mode (restoration design, stage 1): double click the scan to drop points of the margin line; the insertion direction is taken from the current view. */
+export type Marks = { margin: number[][]; direction?: number[] };
+export default function Viewer3D({ url, mime, name, t, marks, onMarks }: { url: string; mime: string; name: string; t: (k: string) => string; marks?: Marks; onMarks?: (m: Marks) => void }) {
+  const mk = useRef({ marks, onMarks }); mk.current = { marks, onMarks };
+  const host = useRef<HTMLDivElement>(null), api = useRef<{ view: (v: string) => void; wire: (on: boolean) => void; draw: (m?: Marks) => void; dir: () => number[] } | null>(null);
   const [info, setInfo] = useState(''), [err, setErr] = useState(''), [wire, setWire] = useState(false);
+  useEffect(() => { api.current?.draw(marks); }, [marks]);
   useEffect(() => {
     const el = host.current!; let live = true, frame = 0;
     let renderer: THREE.WebGLRenderer; try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch { setErr('This computer cannot show 3D here. Download the file instead'); return; } renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); renderer.outputColorSpace = THREE.SRGBColorSpace; el.appendChild(renderer.domElement);
@@ -21,7 +25,15 @@ export default function Viewer3D({ url, mime, name, t }: { url: string; mime: st
     const root = new THREE.Group(); scene.add(root); let radius = 1; const centre = new THREE.Vector3();
     const size = () => { const w = el.clientWidth || 1, h = el.clientHeight || 1; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
     const view = (v: string) => { const d = v === 'top' ? new THREE.Vector3(0, 1, 0.001) : v === 'side' ? new THREE.Vector3(1, 0.15, 0) : new THREE.Vector3(0.25, 0.3, 1); cam.position.copy(centre).addScaledVector(d.normalize(), radius * 3.4); cam.up.set(0, 1, 0); controls.target.copy(centre); controls.update(); };
-    api.current = { view, wire: (on) => root.traverse((o: any) => { if (o.isMesh) o.material.wireframe = on; }) };
+    const pins = new THREE.Group(); scene.add(pins);
+    const draw = (m?: Marks) => { pins.clear(); if (!m) return; const pts = m.margin.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
+      for (const p of pts) { const b = new THREE.Mesh(new THREE.SphereGeometry(radius / 70, 12, 12), new THREE.MeshBasicMaterial({ color: 0x0f9d8f })); b.position.copy(p); pins.add(b); }
+      if (pts.length > 1) pins.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.length > 2 ? [...pts, pts[0]] : pts), new THREE.LineBasicMaterial({ color: 0x0f9d8f })));
+      if (m.direction) pins.add(new THREE.ArrowHelper(new THREE.Vector3(...(m.direction as [number, number, number])).normalize(), (pts.length ? pts.reduce((a, b) => a.add(b), new THREE.Vector3()).divideScalar(pts.length) : centre.clone()), radius * 0.9, 0xd97706, radius * 0.18, radius * 0.1)); };
+    const ray = new THREE.Raycaster(), onDbl = (e: MouseEvent) => { const { marks: m, onMarks: cb } = mk.current; if (!cb) return; const r = renderer.domElement.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), cam);
+      const hit = ray.intersectObject(root, true)[0]; if (hit) cb({ ...(m ?? { margin: [] }), margin: [...(m?.margin ?? []), [hit.point.x, hit.point.y, hit.point.z].map((v) => Math.round(v * 1000) / 1000)] }); };
+    renderer.domElement.addEventListener('dblclick', onDbl);
+    api.current = { view, wire: (on) => root.traverse((o: any) => { if (o.isMesh) o.material.wireframe = on; }), draw, dir: () => { const d = new THREE.Vector3().subVectors(cam.position, controls.target).normalize(); return [d.x, d.y, d.z].map((v) => Math.round(v * 1000) / 1000); } };
     const ro = new ResizeObserver(size); ro.observe(el); size();
     (async () => {
       try {
@@ -33,6 +45,7 @@ export default function Viewer3D({ url, mime, name, t }: { url: string; mime: st
         else { const g: any = await new Promise((ok, bad) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', ok, bad)); g.scene.traverse((m: any) => { if (m.isMesh) m.material = mat(false); }); root.add(g.scene); }
         let tris = 0; root.traverse((o: any) => { if (o.isMesh) { if (!o.geometry.getAttribute('normal')) o.geometry.computeVertexNormals(); tris += (o.geometry.index ? o.geometry.index.count : o.geometry.getAttribute('position').count) / 3; } });
         const box = new THREE.Box3().setFromObject(root), dim = box.getSize(new THREE.Vector3()); box.getCenter(centre); radius = Math.max(dim.x, dim.y, dim.z) / 2 || 1; cam.near = radius / 100; cam.far = radius * 100; cam.updateProjectionMatrix(); view('front');
+        draw(mk.current.marks);
         setInfo(`${Math.round(tris).toLocaleString('en-US')} ${t('triangles')} · ${dim.x.toFixed(1)} × ${dim.y.toFixed(1)} × ${dim.z.toFixed(1)}`);
       } catch (e: any) { if (live) setErr(e.message || 'This 3D file could not be opened'); }
     })();
@@ -42,7 +55,7 @@ export default function Viewer3D({ url, mime, name, t }: { url: string; mime: st
   const B = ({ k, on, active }: { k: string; on: () => void; active?: boolean }) => <button className="vbtn wide" aria-pressed={active} onClick={on}>{t(k)}</button>;
   return (
     <div className="vpane">
-      <div className="vtools"><B k="Front" on={() => api.current?.view('front')} /><B k="Top" on={() => api.current?.view('top')} /><B k="Side" on={() => api.current?.view('side')} /><B k="Mesh lines" active={wire} on={() => { api.current?.wire(!wire); setWire(!wire); }} /><span className="vslider">{t('Drag to turn, scroll to zoom, right button to move')}</span></div>
+      <div className="vtools">{onMarks && <><B k="Set insertion direction from this view" on={() => onMarks({ ...(marks ?? { margin: [] }), direction: api.current?.dir() })} /><B k="Undo last point" on={() => onMarks({ ...(marks ?? { margin: [] }), margin: (marks?.margin ?? []).slice(0, -1) })} /></>}<B k="Front" on={() => api.current?.view('front')} /><B k="Top" on={() => api.current?.view('top')} /><B k="Side" on={() => api.current?.view('side')} /><B k="Mesh lines" active={wire} on={() => { api.current?.wire(!wire); setWire(!wire); }} /><span className="vslider">{t('Drag to turn, scroll to zoom, right button to move')}</span></div>
       <div className="vstage" ref={host} style={{ cursor: 'grab' }}>{err && <div className="vmsg">{t(err)}</div>}</div>
       <div className="vcaption"><span>{name}</span><span>{info || t('Loading')}</span></div>
     </div>

@@ -9,7 +9,7 @@ export type Found = { kind: string; label: string; x: number; y: number; w: numb
 export type Engine = { key: string; name: string; version: string; kind: string; file?: string; input?: number; classes?: { kind: string; label: string; reliability: 'high' | 'medium' | 'low' }[]; modalities: string[]; covers: string; not_covered: string; licence: string; source?: string; runs_on: string; accuracy_note: string; size?: number };
 
 export const RULES: Engine = {
-  key: 'dense-material-rules', name: 'Dense material detector (rules, no training)', version: '1.0', kind: 'rule based', modalities: ['periapical', 'bitewing', 'panoramic', 'cephalometric'],
+  key: 'dense-material-rules', name: 'Dense material detector (rules, not a trained AI model)', version: '1.0', kind: 'rule based', modalities: ['periapical', 'bitewing', 'panoramic', 'cephalometric'],
   covers: 'Very dense material: metal fillings, crowns, implants, posts, root fillings', not_covered: 'Caries, bone loss, lesions around roots, nerve canal, missing teeth. It cannot tell a filling from a crown or an implant.',
   licence: 'Own code', runs_on: 'browser', accuracy_note: 'Brightness rules only. Accuracy not measured. Confidence is never shown above 60%.',
 };

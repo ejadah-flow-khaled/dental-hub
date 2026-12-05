@@ -34,11 +34,10 @@ before(async () => {
 // the test leaves no trace: its findings, its engine entry and the chart condition it created are removed
 after(async () => { await tx({ orgId } as any, async (run) => { await run("update tooth_conditions set deleted_at = now() where id in (select tooth_condition_id from findings where model_key = 'test-engine')"); await run("delete from findings where model_key = 'test-engine'"); await run("delete from ai_models where key = 'test-engine'"); }); await app.close(); await pool.end(); });
 
-test('the trained model is installed, is listed with its limits, and only staff who may run analysis can download it', async () => {
-  const e = (await api(DOCTOR, 'GET', '/api/ai/engines')).data; assert.equal(e.length, 1); assert.equal(e[0].key, 'pano-findings'); assert.ok(e[0].not_covered.includes('Bone loss')); assert.ok(e[0].accuracy_note.includes('32% of caries'));
-  const f = await api(DOCTOR, 'GET', `/api/ai/models/${e[0].file}`); assert.equal(f.status, 200); assert.ok(f.size > 50_000_000, `model file is ${f.size} bytes`);
-  assert.equal((await api(VIEWER, 'GET', `/api/ai/models/${e[0].file}`)).status, 403);
+test('no trained model is installed (none with a licence fit for a product on sale was found), and model files cannot be fetched by guessing a name', async () => {
+  assert.deepEqual((await api(DOCTOR, 'GET', '/api/ai/engines')).data, []);
   assert.equal((await api(DOCTOR, 'GET', '/api/ai/models/..%2Fmanifest.json')).status, 404);
+  assert.equal((await api(VIEWER, 'GET', '/api/ai/models/any.onnx')).status, 403);
 });
 
 test('a run stores suggestions only: nothing reaches the patient file or the tooth chart', async () => {
@@ -65,7 +64,7 @@ test('only a dentist decides; accept, edit and reject are recorded with who and 
   const after = (await api(DOCTOR, 'GET', `/api/files/${fileLive}/findings`)).data.filter((f: any) => f.model_key === 'test-engine');
   assert.deepEqual(after.map((f: any) => f.status).sort(), ['accepted', 'edited', 'rejected']); assert.ok(after.every((f: any) => f.reviewed_by && f.reviewed_at)); assert.equal(after.find((f: any) => f.id === b.id).label, 'Filling');
   const tl = (await api(IT, 'GET', `/api/patients/${live.patient_id}/timeline`)).data.filter((x: any) => x.kind === 'ai_finding'); assert.ok(tl.some((x: any) => x.id === a.id) && tl.some((x: any) => x.id === b.id) && !tl.some((x: any) => x.id === c.id), 'the patient file shows confirmed findings only');
-  const log = (await api(IT, 'GET', '/api/logs/audit?search=ai_finding&pageSize=15')).data.rows.filter((r: any) => [a.id, b.id, c.id].includes(r.entity_id)); assert.equal(log.length, 3, 'three decisions in the audit log');
+  const log = (await api(IT, 'GET', '/api/logs/audit?pageSize=40')).data.rows.filter((r: any) => [a.id, b.id, c.id].includes(r.entity_id)); assert.equal(log.length, 3, 'three decisions in the audit log');
 });
 
 test('running again replaces only the suggestions nobody reviewed', async () => {

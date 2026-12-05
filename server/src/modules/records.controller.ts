@@ -108,7 +108,7 @@ export class RecordsController {
         (select string_agg(left(w, 1), '. ') from unnest(string_to_array(pe.full_name, ' ')) w) as initials from studies s join organisations o on o.id = s.org_id join patients p on p.id = s.patient_id join persons pe on pe.id = p.person_id where s.id = $1 and s.deleted_at is null`, [l.study_id]);
       if (!s) throw new NotFoundException('This link is not valid any more');
       await q('update share_links set views = views + 1 where id = $1', [l.id]); await audit(q, { orgId: l.org_id }, 'view', 'share_link', l.id, 'opened by link');
-      return { ...s, files: await q('select id, name, mime, size from study_files where study_id = $1 and deleted_at is null order by created_at', [l.study_id]) };
+      return { ...s, files: await q('select id, name, mime, size from study_files where study_id = $1 and deleted_at is null order by created_at', [l.study_id]), reports: await q(`select r.title, r.lang, r.findings, r.impression, r.recommendations, r.signed_at, u.name as signed_by from reports r left join users u on u.id = r.signed_by where r.study_id = $1 and r.status = 'signed' and r.deleted_at is null order by r.signed_at`, [l.study_id]) };
     });
   }
   @Public() @Get('share/:token/files/:id')

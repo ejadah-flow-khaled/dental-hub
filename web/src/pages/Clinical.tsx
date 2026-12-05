@@ -1,3 +1,4 @@
+import { DictateNote } from './Hub2';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, cairoDay, fmtDateTime, money, nm, useApp, useLoad } from '../lib';
@@ -49,11 +50,11 @@ export function FormsTab({ patientId, kind, allowed, onSaved }: { patientId: str
 
 // ---------- visit notes and prescriptions
 export function EncountersTab({ patientId, allowed }: { patientId: string; allowed: boolean }) {
-  const { t, lang, can } = useApp();
+  const { t, lang, can } = useApp(), [dk, setDk] = useState(0);
   const fields: FieldDef[] = [['complaint', 'Chief complaint'], ['findings', 'Findings'], ['diagnosis', 'Diagnosis'], ['treatment', 'Treatment done'], ['next_plan', 'Next visit plan'], ['symptoms', 'Symptoms'], ['tests_ordered', 'Tests ordered'], ['test_results', 'Test results'], ['measurements', 'Body measurements (weight, blood pressure, sugar)']].map(([n, l]) => ({ n, label: t(l), type: 'textarea' as const }));
   const cols: Col[] = [{ key: 'visit_on', label: t('Day'), render: (r) => <span className="num">{cairoDay(r.visit_on)}</span> }, { key: 'doctor', label: t('Doctor'), render: (r) => nm(r, lang, 'doctor') }, { key: 'complaint', label: t('Chief complaint') }, { key: 'diagnosis', label: t('Diagnosis') }, { key: 'treatment', label: t('Treatment done') }, { key: 'next_plan', label: t('Next visit plan') }, { key: 'findings', label: t('Findings'), hidden: true }];
   return <>{!allowed && <div className="banner warn">{t('Clinical entry is locked. The patient needs an appointment that is Checked In or In Progress today.')}</div>}
-    <Crud id="encounters" res="encounters" noun="Visit note" columns={cols} fields={fields} manage={can('encounters.edit') && allowed} extra={{ f_patient: patientId }} defaults={{ patient_id: patientId }} dateRange={false} wide /></>;
+    <Crud id="encounters" res="encounters" noun="Visit note" columns={cols} fields={fields} reloadKey={dk} actions={can('encounters.edit') && allowed ? <DictateNote patientId={patientId} onSaved={() => setDk(dk + 1)} /> : undefined} manage={can('encounters.edit') && allowed} extra={{ f_patient: patientId }} defaults={{ patient_id: patientId }} dateRange={false} wide /></>;
 }
 const DRUGS = ['Amoxicillin 500 mg', 'Amoxicillin + clavulanic acid 1 g', 'Metronidazole 500 mg', 'Azithromycin 500 mg', 'Ibuprofen 400 mg', 'Ibuprofen 600 mg', 'Paracetamol 500 mg', 'Diclofenac potassium 50 mg', 'Chlorhexidine mouthwash 0.12%', 'Prednisolone 5 mg', 'Omeprazole 20 mg'];
 export function PrescriptionsPanel({ patientId, allowed, patientName }: { patientId: string; allowed: boolean; patientName?: string }) {

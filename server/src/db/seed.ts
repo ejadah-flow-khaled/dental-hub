@@ -5,6 +5,7 @@ import { migrate } from './migrate';
 import { hashPassword } from '../core/auth';
 import { DEFAULT_GROUPS } from '../core/permissions';
 import { seedRest } from './seed2';
+import { seedHub } from './seed3';
 import { FILES_DIR } from '../modules/records.controller';
 import * as fs from 'fs';
 
@@ -163,6 +164,7 @@ async function seedOrg(c: any, o: { type: string; name: string; name_ar: string;
   await c.query(`update patients p set total_paid = s.paid, balance = s.remaining from (select patient_id, sum(paid) as paid, sum(total - paid) as remaining from invoices where patient_id in (select patient_id from invoices where number > $1) group by patient_id) s where s.patient_id = p.id`, [o.invoices]);
   await seedPhase2(c, org.id, doctorIds);
   await seedRest(c, org.id, branchIds, doctorIds, o.patients > 1000);
+  await seedHub(c, org.id, doctorIds);
   return org.id;
 }
 

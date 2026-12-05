@@ -11,7 +11,7 @@ const CHART: Record<string, string> = { caries: 'Caries', impaction: 'Impacted',
  * The AI panel beside a radiograph. What it promises on screen:
  * every box is a suggestion, low confidence is said in words, and nothing enters the patient file until a dentist accepts it.
  */
-export function FindingsPanel({ fileId, patientId, studyKind, source, items, reload, sel, setSel }: { fileId: string; patientId: string; studyKind: string; source: () => HTMLCanvasElement | null; items: Finding[]; reload: () => void; sel: string | null; setSel: (id: string | null) => void }) {
+export function FindingsPanel({ fileId, patientId, studyKind, source, items, reload, sel, setSel, draft, setDraft }: { draft?: any; setDraft?: (d: any) => void; fileId: string; patientId: string; studyKind: string; source: () => HTMLCanvasElement | null; items: Finding[]; reload: () => void; sel: string | null; setSel: (id: string | null) => void }) {
   const { t, lang, can, me } = useApp() as any, eng = useLoad<Engine[]>('/api/ai/engines'), cat = useLoad<any>(can('ai.review') ? '/api/catalog' : null);
   const all = [...(eng.data ?? []), RULES], [key, setKey] = useState(''), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [ran, setRan] = useState<number | null>(null), [form, setForm] = useState<Record<string, any>>({}), [edit, setEdit] = useState<string | null>(null);
   const engine = all.find((e) => e.key === key) ?? all.find((e) => e.modalities.includes(studyKind)) ?? RULES, inScope = engine.modalities.includes(studyKind), isDoctor = !!me?.isDoctor;
@@ -29,11 +29,18 @@ export function FindingsPanel({ fileId, patientId, studyKind, source, items, rel
     try { await api(`/api/findings/${f.id}`, { method: 'PATCH', body: { action, label: action === 'edit' ? v.label || f.label : undefined, tooth: v.tooth || undefined, note: v.note || undefined, condition_id: action !== 'reject' && v.cond ? v.cond : undefined } }); setEdit(null); reload(); }
     catch (e: any) { setErr(e.message); }
   };
+  const saveDraft = async () => { setErr(''); try { await api(`/api/files/${fileId}/findings/manual`, { method: 'POST', body: { ...draft, tooth: draft.tooth || undefined, condition_id: draft.cond || undefined } }); setDraft?.(null); reload(); } catch (e: any) { setErr(e.message); } };
   const set = (id: string, k: string, v: any) => setForm({ ...form, [id]: { ...(form[id] ?? {}), [k]: v } });
   const conds: any[] = cat.data?.conditions ?? [], low = items.filter((f) => f.status === 'suggested' && f.confidence < LOW).length, waiting = items.filter((f) => f.status === 'suggested').length;
   return (
     <aside className="vfind" aria-label={t('AI analysis')}>
-      <div className="vwarn"><b>{t('AI suggestion. Not a diagnosis.')}</b> {t('A dentist must review every finding. Nothing is saved to the patient file until a dentist accepts it.')}</div>
+      <div className="vwarn"><b>{t('Assistive detection. Not a diagnosis.')}</b> {t('A dentist must review every finding. Nothing is saved to the patient file until a dentist accepts it.')}</div>
+      {draft && <div className="vdraft"><b>{t(draft.kind === 'bone_loss' ? 'Bone level measured by you' : 'Finding marked by you')}</b>{draft.note && <small>{t('Result')}: {draft.note}</small>}
+        {draft.kind === 'bone_loss' && <small>{t('Measured on a flat picture, so it is approximate. The stage also depends on the clinical examination.')}</small>}
+        <div className="vact">{draft.kind !== 'bone_loss' && <select aria-label={t('Finding')} value={draft.label} onChange={(e) => setDraft?.({ ...draft, label: e.target.value })}>{LABELS.map((l) => <option key={l} value={l}>{t(l)}</option>)}</select>}
+          <input aria-label={t('Tooth')} placeholder={t('Tooth')} inputMode="numeric" maxLength={2} value={draft.tooth ?? ''} onChange={(e) => setDraft?.({ ...draft, tooth: e.target.value.replace(/\D/g, '') })} />
+          <select aria-label={t('Send to tooth chart')} value={draft.cond ?? ''} onChange={(e) => setDraft?.({ ...draft, cond: e.target.value })}><option value="">{t('Do not add to tooth chart')}</option>{conds.map((c) => <option key={c.id} value={c.id}>{t('Tooth chart')}: {nm(c, lang)}</option>)}</select>
+          <div className="vbtns">{isDoctor && can('ai.review') ? <button className="vbtn ok" onClick={saveDraft}>{t('Save to the patient file')}</button> : <small>{t('Only a dentist can add a finding')}</small>}<button className="vbtn" onClick={() => setDraft?.(null)}>{t('Cancel')}</button></div></div></div>}
       <label className="vfield">{t('Analysis engine')}<select value={engine.key} onChange={(e) => setKey(e.target.value)}>{all.map((e) => <option key={e.key} value={e.key}>{t(e.name)}</option>)}</select></label>
       <dl className="vfacts"><dt>{t('Looks for')}</dt><dd>{t(engine.covers)}</dd><dt>{t('Cannot find')}</dt><dd>{t(engine.not_covered)}</dd><dt>{t('Known accuracy')}</dt><dd>{t(engine.accuracy_note)}</dd><dt>{t('Runs')}</dt><dd>{t('On this computer, inside the browser. The picture is not sent anywhere.')}</dd></dl>
       {!inScope && <div className="vwarn red">{t('This engine was not built for this type of picture. Its results here are not reliable.')}</div>}

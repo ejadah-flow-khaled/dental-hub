@@ -10,6 +10,8 @@ import { LogsPage } from './pages/Logs';
 import { FinancePage, InvoicePage } from './pages/Money';
 import { AssociatesPage, InventoryPage, LabPage } from './pages/Ops';
 import { CrmPage } from './pages/Crm';
+import { PlansPage, PublicCase, PublicPlan, PublicPortal } from './pages/Hub';
+import { CasesPage, DesignPage, FacultyPage, LabProdPage, OutreachPage, RadiologyPage } from './pages/Hub2';
 import { AlertsPanel, AnalyticsPage, ClockButton, TasksPanel } from './pages/Analytics';
 import { SharePage } from './pages/Imaging';
 import { useLoad } from './lib';
@@ -20,6 +22,13 @@ const MENU: { to?: string; label: string; icon: string; perm?: string; phase?: n
   { to: '/calendar', label: 'Calendar', icon: 'M3 5h14v12H3zM3 9h14M7 3v3M13 3v3', perm: 'calendar.view' },
   { to: '/patients', label: 'Patients', icon: 'M10 10a3.2 3.2 0 100-6.400 3.200 3.200 0 000 6.400zM3.500 17c.8-3.200 3.400-5 6.500-5s5.700 1.800 6.500 5', perm: 'patients.view' },
   { to: '/lab', label: 'Lab Orders', icon: 'M8 3h4M8.500 3v5L4 16.500h12L11.500 8V3', perm: 'lab.view', badge: 'lab' },
+  { to: '/plans', label: 'Treatment plans', icon: 'M5 3h10v14H5zM8 7h4M8 10h4M8 13h2', perm: 'plans.view' },
+  { to: '/design', label: 'Design and planning', icon: 'M4 16l3-1 8-8-2-2-8 8zM12 6l2 2', perm: 'designs.view' },
+  { to: '/cases', label: 'Cases', icon: 'M3 6h14v10H3zM7 6V4h6v2', perm: 'cases.view' },
+  { to: '/radiology', label: 'Radiology centre', icon: 'M10 3a7 7 0 100 14 7 7 0 000-14zM10 7v3l2 2', perm: 'radiology.view|reports.view' },
+  { to: '/labprod', label: 'Lab production', icon: 'M3 15h14M5 15V8l5-4 5 4v7M9 15v-4h2v4', perm: 'labprod.view' },
+  { to: '/faculty', label: 'Faculty', icon: 'M2 8l8-4 8 4-8 4zM6 10v4c2 2 6 2 8 0v-4', perm: 'faculty.view' },
+  { to: '/outreach', label: 'Portal and campaigns', icon: 'M3 5h14v9H8l-4 3v-3H3z', perm: 'portal.view|campaigns.view|claims.view' },
   { to: '/crm', label: 'CRM', icon: 'M4 5h12v8H9l-3.500 3v-3H4z', perm: 'crm.view|messages.send', badge: 'crm' },
   { to: '/finances', label: 'Finances', icon: 'M3 5h14v10H3zM10 12.200a2.200 2.200 0 100-4.400 2.200 2.200 0 000 4.400z', perm: 'invoices.view|expenses.view|treasury.view|insurance.view', badge: 'finances' },
   { to: '/inventory', label: 'Inventory', icon: 'M3 7l7-4 7 4v7l-7 4-7-4zM3 7l7 4 7-4M10 11v7', perm: 'inventory.view', badge: 'inventory' },
@@ -104,6 +113,7 @@ function Shell() {
           <Route path="/invoices/:id" element={<InvoicePage />} />
           <Route path="/lab" element={<LabPage />} />
           <Route path="/crm" element={<CrmPage />} />
+          <Route path="/plans" element={<PlansPage />} /><Route path="/design" element={<DesignPage />} /><Route path="/cases" element={<CasesPage />} /><Route path="/radiology" element={<RadiologyPage />} /><Route path="/labprod" element={<LabProdPage />} /><Route path="/faculty" element={<FacultyPage />} /><Route path="/outreach" element={<OutreachPage />} />
           <Route path="/inventory" element={<InventoryPage />} />
           <Route path="/associates" element={<AssociatesPage />} />
           <Route path="/analytics" element={<AnalyticsPage />} />
@@ -131,6 +141,8 @@ export function App() {
   }), [me, lang, branch, lookups]);
   // A share link is a public page: it opens without login and without the app menu.
   if (location.pathname.startsWith('/share/')) return <SharePage token={location.pathname.split('/')[2]} t={makeT(lang)} />;
+  // pages for people outside the clinic, opened by a private link, with no login
+  { const [, kind, token] = location.pathname.split('/'); if (kind === 'plan' && token) return <PublicPlan token={token} />; if (kind === 'portal' && token) return <PublicPortal token={token} />; if (kind === 'case' && token) return <PublicCase token={token} />; }
   if (err) return <div className="page"><Err msg={err} /></div>;
   if (me === undefined) return null;
   if (!me || !state) return <Login onDone={load} />;

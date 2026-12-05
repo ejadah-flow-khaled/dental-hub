@@ -6,6 +6,9 @@ import { teethText } from '../ui/Crud';
 import { LOW } from '../ai';
 import { Finding, FindingsPanel } from './Findings';
 
+/** Viewer tools. angle: three clicks. mark: drag a box around a finding. bone: three clicks (enamel edge, bone crest, root tip) to measure bone level. */
+export type Tool = 'pan' | 'ruler' | 'window' | 'angle' | 'mark' | 'bone';
+export type Draft = { kind: string; label: string; x: number; y: number; w: number; h: number; note?: string; data?: any };
 export const KINDS = ['periapical', 'bitewing', 'panoramic', 'cephalometric', 'cbct', 'photo', 'scan', 'document'];
 const Viewer3D = lazy(() => import('./Viewer3D'));
 const isPicture = (m: string) => /^image\/(png|jpeg|webp|svg\+xml)$/.test(m), is3d = (m: string) => m.startsWith('model/'), canShow = (m: string) => isPicture(m) || m === 'application/dicom';
@@ -14,7 +17,9 @@ type TFn = (k: string) => string;
 const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 /** One picture with its own zoom, pan, rotation, grey window and ruler. */
-function Pane({ file, url, tool, t, onCal, marks, sel, onPick, onSource }: { file: FileRow; url: string; tool: 'pan' | 'ruler' | 'window'; t: TFn; onCal?: (mm: number | undefined) => void; marks?: Finding[]; sel?: string | null; onPick?: (id: string) => void; onSource?: (c: HTMLCanvasElement | null) => void }) {
+function Pane({ file, url, tool, t, onCal, marks, sel, onPick, onSource, onMark }: { file: FileRow; url: string; tool: Tool; t: TFn; onCal?: (mm: number | undefined) => void; marks?: Finding[]; sel?: string | null; onPick?: (id: string) => void; onSource?: (c: HTMLCanvasElement | null) => void; onMark?: (d: Draft) => void }) {
+  const [pts, setPts] = useState<number[][]>([]), [rect, setRect] = useState<number[] | null>(null);
+  useEffect(() => { setPts([]); setRect(null); }, [tool]);
   const box = useRef<HTMLDivElement>(null), view = useRef<HTMLCanvasElement>(null), src = useRef<HTMLCanvasElement>(document.createElement('canvas')), dicom = useRef<Dicom | null>(null), drag = useRef<any>(null);
   const three = is3d(file.mime);
   const [s, setS] = useState({ zoom: 1, x: 0, y: 0, rot: 0, flip: false, invert: false, bright: 100, contrast: 100, wc: 0, ww: 1 }), [ready, setReady] = useState(0), [err, setErr] = useState(''), [line, setLine] = useState<number[] | null>(null), [mm, setMm] = useState<number | undefined>();
@@ -41,6 +46,8 @@ function Pane({ file, url, tool, t, onCal, marks, sel, onPick, onSource }: { fil
     ctx.save(); ctx.translate(b.clientWidth / 2 + s.x, b.clientHeight / 2 + s.y); ctx.rotate((s.rot * Math.PI) / 180); ctx.scale(s.flip ? -k : k, k); ctx.imageSmoothingQuality = 'high';
     ctx.filter = `brightness(${s.bright}%) contrast(${s.contrast}%)${s.invert ? ' invert(1)' : ''}`; ctx.drawImage(src.current, -src.current.width / 2, -src.current.height / 2); ctx.filter = 'none';
     if (line) { ctx.lineWidth = 2 / k; ctx.strokeStyle = '#FFD166'; ctx.fillStyle = '#FFD166'; const [x1, y1, x2, y2] = line.map((v, i) => v - (i % 2 ? src.current.height : src.current.width) / 2); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); for (const [x, y] of [[x1, y1], [x2, y2]]) { ctx.beginPath(); ctx.arc(x, y, 4 / k, 0, 7); ctx.fill(); } }
+    if (pts.length) { ctx.lineWidth = 2 / k; ctx.strokeStyle = '#7FD6CC'; ctx.fillStyle = '#7FD6CC'; ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x - src.current.width / 2, y - src.current.height / 2) : ctx.moveTo(x - src.current.width / 2, y - src.current.height / 2))); ctx.stroke(); for (const [x, y] of pts) { ctx.beginPath(); ctx.arc(x - src.current.width / 2, y - src.current.height / 2, 4 / k, 0, 7); ctx.fill(); } }
+    if (rect) { ctx.lineWidth = 2 / k; ctx.strokeStyle = '#7FD6CC'; ctx.setLineDash([6 / k, 4 / k]); ctx.strokeRect(Math.min(rect[0], rect[2]) - src.current.width / 2, Math.min(rect[1], rect[3]) - src.current.height / 2, Math.abs(rect[2] - rect[0]), Math.abs(rect[3] - rect[1])); ctx.setLineDash([]); }
     // AI findings: amber = suggestion, dashed red = low confidence suggestion, green = confirmed by a dentist. Rejected ones are hidden unless selected.
     const W = src.current.width, H = src.current.height;
     (marks ?? []).forEach((m, i) => { if (m.status === 'rejected' && m.id !== sel) return; const weak = m.status === 'suggested' && Number(m.confidence) < LOW, col = m.status === 'accepted' || m.status === 'edited' ? '#34D399' : m.status === 'rejected' ? '#8A949E' : weak ? '#FF8A7A' : '#FFD166';
@@ -48,12 +55,18 @@ function Pane({ file, url, tool, t, onCal, marks, sel, onPick, onSource }: { fil
       if (m.id === sel) { ctx.globalAlpha = 0.16; ctx.fillStyle = col; ctx.fillRect(x, y, w, h); ctx.globalAlpha = 1; }
       ctx.save(); ctx.translate(x, y); ctx.scale(s.flip ? -1 : 1, 1); ctx.rotate((-s.rot * Math.PI) / 180); const r = 9 / k; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.fillStyle = '#0B0E11'; ctx.font = `700 ${11 / k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(i + 1), 0, 0.5 / k); ctx.restore(); });
     ctx.restore();
-  }, [s, ready, line, marks, sel]);
+  }, [s, ready, line, marks, sel, pts, rect]);
   // the picture is drawn again whenever its area changes size: window resize, or the second pane opening for a comparison
   useEffect(() => { const ro = new ResizeObserver(() => setReady((k) => k + (k ? 1 : 0))); if (box.current) ro.observe(box.current); return () => ro.disconnect(); }, []);
   const toImage = (cx: number, cy: number) => { const b = box.current!.getBoundingClientRect(), k = fit() * s.zoom, a = (-s.rot * Math.PI) / 180; let x = cx - b.left - b.width / 2 - s.x, y = cy - b.top - b.height / 2 - s.y; [x, y] = [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)]; return [(s.flip ? -x : x) / k + src.current.width / 2, y / k + src.current.height / 2]; };
-  const down = (e: React.PointerEvent) => { (e.target as Element).setPointerCapture(e.pointerId); if (marks?.length && onPick && tool !== 'ruler') { const [ix, iy] = toImage(e.clientX, e.clientY), fx = ix / src.current.width, fy = iy / src.current.height, hit = marks.filter((m) => m.status !== 'rejected' && fx >= m.x && fx <= m.x + m.w && fy >= m.y && fy <= m.y + m.h).sort((a, b) => a.w * a.h - b.w * b.h)[0]; if (hit) onPick(hit.id); } if (tool === 'ruler') { const [x, y] = toImage(e.clientX, e.clientY); setLine([x, y, x, y]); drag.current = { ruler: true }; } else drag.current = { x: e.clientX, y: e.clientY, s }; };
-  const move = (e: React.PointerEvent) => { const d = drag.current; if (!d) return;
+  const frac = (p: number[]) => [Math.min(1, Math.max(0, p[0] / src.current.width)), Math.min(1, Math.max(0, p[1] / src.current.height))];
+  const down = (e: React.PointerEvent) => { (e.target as Element).setPointerCapture(e.pointerId);
+    if (tool === 'mark') { const q = toImage(e.clientX, e.clientY); setRect([q[0], q[1], q[0], q[1]]); drag.current = { mark: true }; return; }
+    if (tool === 'angle' || tool === 'bone') { const q = toImage(e.clientX, e.clientY), next = pts.length >= 3 ? [q] : [...pts, q]; setPts(next);
+      if (tool === 'bone' && next.length === 3) { const [cej, crest, apex] = next, pct = Math.round((Math.hypot(crest[0] - cej[0], crest[1] - cej[1]) / (Math.hypot(apex[0] - cej[0], apex[1] - cej[1]) || 1)) * 100), f = next.map(frac), xs = f.map((v) => v[0]), ys = f.map((v) => v[1]);
+        onMark?.({ kind: 'bone_loss', label: 'Bone loss', x: Math.min(...xs), y: Math.min(...ys), w: Math.max(0.01, Math.max(...xs) - Math.min(...xs)), h: Math.max(0.01, Math.max(...ys) - Math.min(...ys)), note: `${pct}% of the root length. ${pct < 15 ? 'Stage I range (under 15%)' : pct <= 33 ? 'Stage II range (15 to 33%)' : 'Stage III or IV range (over 33%)'}`, data: { points: f, percent: pct } }); }
+      return; } if (marks?.length && onPick && tool !== 'ruler') { const [ix, iy] = toImage(e.clientX, e.clientY), fx = ix / src.current.width, fy = iy / src.current.height, hit = marks.filter((m) => m.status !== 'rejected' && fx >= m.x && fx <= m.x + m.w && fy >= m.y && fy <= m.y + m.h).sort((a, b) => a.w * a.h - b.w * b.h)[0]; if (hit) onPick(hit.id); } if (tool === 'ruler') { const [x, y] = toImage(e.clientX, e.clientY); setLine([x, y, x, y]); drag.current = { ruler: true }; } else drag.current = { x: e.clientX, y: e.clientY, s }; };
+  const move = (e: React.PointerEvent) => { const d = drag.current; if (!d) return; if (d.mark) { const q = toImage(e.clientX, e.clientY); setRect((r) => r && [r[0], r[1], q[0], q[1]]); return; }
     if (d.ruler) { const [x, y] = toImage(e.clientX, e.clientY); setLine((l) => (l ? [l[0], l[1], x, y] : l)); }
     else if (tool === 'window' && dicom.current) { const span = dicom.current.max - dicom.current.min, wc = d.s.wc + ((e.clientY - d.y) * span) / 600, ww = Math.max(1, d.s.ww + ((e.clientX - d.x) * span) / 600); paintDicom(dicom.current, src.current, wc, ww); setS({ ...s, wc, ww }); }
     else if (tool === 'window') setS({ ...s, bright: Math.max(20, Math.min(300, d.s.bright - (e.clientY - d.y) / 2)), contrast: Math.max(20, Math.min(300, d.s.contrast + (e.clientX - d.x) / 2)) });
@@ -70,9 +83,12 @@ function Pane({ file, url, tool, t, onCal, marks, sel, onPick, onSource }: { fil
         <B k="+" label={t('Zoom in')} on={() => setS({ ...s, zoom: Math.min(12, s.zoom * 1.25) })} /><B k="−" label={t('Zoom out')} on={() => setS({ ...s, zoom: Math.max(0.2, s.zoom / 1.25) })} /><B k="⟳" label={t('Rotate')} on={() => setS({ ...s, rot: (s.rot + 90) % 360 })} /><B k="⇋" label={t('Mirror')} on={() => setS({ ...s, flip: !s.flip })} active={s.flip} /><B k="◐" label={t('Invert')} on={() => setS({ ...s, invert: !s.invert })} active={s.invert} />
         <label className="vslider">{t('Brightness')}<input type="range" min={30} max={250} value={s.bright} onChange={(e) => setS({ ...s, bright: Number(e.target.value) })} /></label><label className="vslider">{t('Contrast')}<input type="range" min={30} max={250} value={s.contrast} onChange={(e) => setS({ ...s, contrast: Number(e.target.value) })} /></label>
         <B k="↺" label={t('Reset')} on={reset} />
+        {tool === 'angle' && <span className="vmeasure">{pts.length === 3 ? `${(() => { const [a, v, b] = pts, d = (Math.acos(((a[0] - v[0]) * (b[0] - v[0]) + (a[1] - v[1]) * (b[1] - v[1])) / ((Math.hypot(a[0] - v[0], a[1] - v[1]) * Math.hypot(b[0] - v[0], b[1] - v[1])) || 1)) * 180) / Math.PI; return d.toFixed(1); })()}°` : t('Click three points. The angle is measured at the second one.')}</span>}
+        {tool === 'bone' && pts.length < 3 && <span className="vmeasure">{t(['Click the enamel edge of the tooth (CEJ)', 'Now click the top of the bone', 'Now click the tip of the root'][pts.length])}</span>}
+        {tool === 'mark' && !rect && <span className="vmeasure">{t('Drag a box around the finding')}</span>}
         {line && px > 2 && <span className="vmeasure">{mm ? `${(px * mm).toFixed(1)} mm` : `${Math.round(px)} px`} {!dicom.current?.mmPerPixel && <input className="vinput" type="number" min={0} step="0.1" placeholder={t('Real mm')} title={t('Type the real length of this line in mm to calibrate the ruler')} aria-label={t('Real mm')} onKeyDown={(e) => { const v = Number((e.target as HTMLInputElement).value); if (e.key === 'Enter' && v > 0) setMm(v / px); }} />}</span>}
       </div>
-      <div className="vstage" ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={() => (drag.current = null)} onWheel={wheel} style={{ cursor: tool === 'ruler' ? 'crosshair' : tool === 'window' ? 'ns-resize' : 'grab' }}>
+      <div className="vstage" ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={() => { if (drag.current?.mark && rect) { const a = frac([Math.min(rect[0], rect[2]), Math.min(rect[1], rect[3])]), b = frac([Math.max(rect[0], rect[2]), Math.max(rect[1], rect[3])]); if (b[0] - a[0] > 0.01 && b[1] - a[1] > 0.01) onMark?.({ kind: 'manual', label: 'Caries', x: a[0], y: a[1], w: b[0] - a[0], h: b[1] - a[1] }); else setRect(null); } drag.current = null; }} onWheel={wheel} style={{ cursor: tool === 'ruler' || tool === 'angle' || tool === 'mark' || tool === 'bone' ? 'crosshair' : tool === 'window' ? 'ns-resize' : 'grab' }}>
         {err ? <div className="vmsg">{t(err)}</div> : !ready ? <div className="vmsg">{t('Loading')}</div> : <canvas ref={view} style={{ width: '100%', height: '100%' }} />}
       </div>
       <div className="vcaption"><span>{file.name}</span><span>{file.mime === 'application/dicom' ? `DICOM · ${src.current.width}×${src.current.height}${mm ? ` · ${mm.toFixed(3)} mm/px` : ''}` : `${src.current.width}×${src.current.height}`} · {Math.round(fit() * s.zoom * 100) || 100}%</span></div>
@@ -82,24 +98,24 @@ function Pane({ file, url, tool, t, onCal, marks, sel, onPick, onSource }: { fil
 
 /** The dark viewer. It is used inside the app and on the public share page, so it takes its texts and addresses from outside. */
 export function Viewer({ title, sub, files, start = 0, urlFor, t, onClose, side, ai }: { title: string; sub?: string; files: FileRow[]; start?: number; urlFor: (f: FileRow) => string; t: TFn; onClose?: () => void; side?: React.ReactNode; ai?: { patientId: string; kind: string } }) {
-  const [showAi, setShowAi] = useState(!!ai), [sel, setSel] = useState<string | null>(null), srcA = useRef<HTMLCanvasElement | null>(null);
-  const [a, setA] = useState(start), [b, setB] = useState<number | null>(null), [tool, setTool] = useState<'pan' | 'ruler' | 'window'>('pan'), [target, setTarget] = useState<'a' | 'b'>('a');
+  const [showAi, setShowAi] = useState(!!ai), [draft, setDraft] = useState<Draft | null>(null), [sel, setSel] = useState<string | null>(null), srcA = useRef<HTMLCanvasElement | null>(null);
+  const [a, setA] = useState(start), [b, setB] = useState<number | null>(null), [tool, setTool] = useState<Tool>('pan'), [target, setTarget] = useState<'a' | 'b'>('a');
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose?.(); if (e.key === 'ArrowDown' || e.key === 'ArrowRight') setA((i) => Math.min(files.length - 1, i + 1)); if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') setA((i) => Math.max(0, i - 1)); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [files.length]);
   const pick = (i: number) => (b !== null && target === 'b' ? setB(i) : setA(i));
   const aiFile = ai && files[a] && canShow(files[a].mime) ? files[a] : null, found = useLoad<Finding[]>(aiFile ? `/api/files/${aiFile.id}/findings` : null), marks = aiFile && showAi ? (found.data ?? []).map((f) => ({ ...f, x: Number(f.x), y: Number(f.y), w: Number(f.w), h: Number(f.h), confidence: Number(f.confidence) })) : undefined;
   return (
     <div className="viewer" role="dialog" aria-label={title}>
       <div className="vbar"><b>{title}</b><span className="vsub">{sub}</span><span className="grow" />
-        {(['pan', 'window', 'ruler'] as const).map((k) => <button key={k} className="vbtn wide" aria-pressed={tool === k} onClick={() => setTool(k)}>{t(k === 'pan' ? 'Move' : k === 'window' ? 'Grey levels' : 'Ruler')}</button>)}
+        {(['pan', 'window', 'ruler', 'angle', ...(ai ? ['mark', 'bone'] as const : [])] as Tool[]).map((k) => <button key={k} className="vbtn wide" aria-pressed={tool === k} onClick={() => { setTool(k); setDraft(null); }}>{t({ pan: 'Move', window: 'Grey levels', ruler: 'Ruler', angle: 'Angle', mark: 'Mark a finding', bone: 'Bone level' }[k])}</button>)}
         <button className="vbtn wide" aria-pressed={b !== null} disabled={files.length < 2} onClick={() => { setB(b === null ? Math.min(files.length - 1, a + 1) : null); setTarget('b'); }}>{t('Compare')}</button>
         {ai && <button className="vbtn wide" aria-pressed={showAi} onClick={() => setShowAi(!showAi)}>{t('AI analysis')}</button>}
         {onClose && <button className="vbtn wide" onClick={onClose}>{t('Close')} ✕</button>}</div>
       <div className="vbody">
         <div className="vlist">{files.map((f, i) => <button key={f.id} aria-pressed={i === a || i === b} onClick={() => pick(i)}>{isPicture(f.mime) ? <img src={urlFor(f)} alt="" loading="lazy" /> : <span className="vtile">{f.mime === 'application/dicom' ? 'DICOM' : is3d(f.mime) ? '3D' : (f.name.split('.').pop() || 'FILE').toUpperCase()}</span>}<small>{f.name}</small></button>)}
           {!files.length && <div className="vmsg">{t('No files yet')}</div>}{side}</div>
-        {files[a] && <div className="vpanes" onPointerDownCapture={() => setTarget('a')}><Pane key={files[a].id} file={files[a]} url={urlFor(files[a])} tool={tool} t={t} marks={marks} sel={sel} onPick={setSel} onSource={(c) => (srcA.current = c)} /></div>}
+        {files[a] && <div className="vpanes" onPointerDownCapture={() => setTarget('a')}><Pane key={files[a].id} file={files[a]} url={urlFor(files[a])} tool={tool} t={t} marks={marks} sel={sel} onPick={setSel} onSource={(c) => (srcA.current = c)} onMark={(d) => { setDraft(d); setShowAi(true); }} /></div>}
         {b !== null && files[b] && <div className="vpanes" onPointerDownCapture={() => setTarget('b')}><Pane key={`b${files[b].id}`} file={files[b]} url={urlFor(files[b])} tool={tool} t={t} /></div>}
-        {ai && showAi && aiFile && <FindingsPanel fileId={aiFile.id} patientId={ai.patientId} studyKind={ai.kind} source={() => srcA.current} items={marks ?? []} reload={found.reload} sel={sel} setSel={setSel} />}
+        {ai && showAi && aiFile && <FindingsPanel fileId={aiFile.id} patientId={ai.patientId} studyKind={ai.kind} source={() => srcA.current} items={marks ?? []} reload={found.reload} sel={sel} setSel={setSel} draft={draft} setDraft={(d) => { setDraft(d); if (!d) setTool('pan'); }} />}
         {ai && showAi && !aiFile && files[a] && <aside className="vfind"><div className="vwarn">{t('AI analysis works on X-ray pictures only (PNG, JPEG, DICOM).')}</div></aside>}
       </div>
     </div>
@@ -152,5 +168,5 @@ export function SharePage({ token, t }: { token: string; t: TFn }) {
   if (err) return <div className="viewer"><div className="vmsg" style={{ margin: 'auto' }}>{t(err)}</div></div>;
   if (!data) return <div className="viewer"><div className="vmsg" style={{ margin: 'auto' }}>{t('Loading')}</div></div>;
   return <Viewer title={`${data.clinic} · ${t(data.kind)}`} sub={`${t('Patient')} ${data.initials}. · ${data.age ?? ''} ${t('years')} · ${cairoDay(data.taken_on)}${data.teeth?.length ? ' · ' + teethText(data.teeth) : ''}${data.title ? ' · ' + data.title : ''}`} files={data.files} urlFor={(f) => `/api/share/${token}/files/${f.id}`} t={t}
-    side={<div className="vside"><small>{t('Shared for viewing only. The link stops working when it expires.')}</small>{data.note && <small>{data.note}</small>}</div>} />;
+    side={<div className="vside"><small>{t('Shared for viewing only. The link stops working when it expires.')}</small>{data.note && <small>{data.note}</small>}{(data.reports ?? []).map((r: any, i: number) => <div key={i} className="vreport"><b>{r.title}</b><small>{t('Signed by')} {r.signed_by} · {cairoDay(r.signed_at)}</small>{r.findings && <p>{r.findings}</p>}<p><b>{t('Impression')}:</b> {r.impression}</p>{r.recommendations && <p>{r.recommendations}</p>}</div>)}</div>} />;
 }
