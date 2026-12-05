@@ -24,6 +24,11 @@ const IT = 'it@smilepoint.test', RECEPTION = 'reception@smilepoint.test', VIEWER
 before(async () => { app = await createApp(); await app.listen(0); base = `http://127.0.0.1:${app.getHttpServer().address().port}`; });
 after(async () => { await app.close(); await pool.end(); });
 
+test('the database stores text as UTF8, so Arabic names are handled by letters and not by bytes', async () => {
+  const { rows: [r] } = await pool.query("select pg_encoding_to_char(encoding) as encoding, left('كريم', 1) as first, length('كريم') as letters from pg_database where datname = current_database()");
+  assert.equal(r.encoding, 'UTF8', 'the database must be created with UTF8 encoding'); assert.equal(r.first, 'ك'); assert.equal(r.letters, 4);
+});
+
 test('wrong password is refused, missing session is refused', async () => {
   const r = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: IT, password: 'nope' }) });
   assert.equal(r.status, 401);

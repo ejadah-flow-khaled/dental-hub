@@ -16,6 +16,7 @@ export async function createApp() {
   // File uploads arrive as the raw request body. This reader runs before the normal JSON reader, only on the upload address.
   app.use('/api/studies/:id/files', express.raw({ type: () => true, limit: '300mb' }));
   app.use('/api/pub/portal/:token/photo', express.raw({ type: () => true, limit: '15mb' }));   // a photo sent by a patient from the portal
+  app.use('/api/files/:id/analyse', express.raw({ type: () => true, limit: '20mb' }));          // the picture to analyse, sent by the viewer as plain RGB bytes
   // The same server hands out the web app, so the browser and the desktop shell load one address.
   const web = path.join(__dirname, '../../web/dist');
   if (fs.existsSync(web)) {

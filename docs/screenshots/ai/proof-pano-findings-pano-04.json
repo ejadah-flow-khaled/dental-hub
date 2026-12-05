@@ -1,0 +1,170 @@
+{
+ "engine": "pano-findings",
+ "engine_name": "Panoramic restorations detector (YOLO26m, research model)",
+ "source": "https://github.com/SubGlitch1/DentalXrayAI",
+ "licence": "Apache 2.0 (model repository). Training framework Ultralytics is AGPL 3.0. Training pictures stated as CC BY 4.0. Internal use only, see docs/AI-LICENSING.md",
+ "picture": "server/sample-media/panoramic/pano-04.jpg",
+ "threshold": 0.25,
+ "input": 640,
+ "milliseconds": 644,
+ "count": 15,
+ "classes": {
+  "Root canal filling": 8,
+  "Crown or bridge": 5,
+  "Filling": 2
+ },
+ "low_confidence": 11,
+ "findings": [
+  {
+   "label": "Root canal filling",
+   "kind": "root_canal",
+   "confidence": 0.307,
+   "band": "low",
+   "x": 0.4223,
+   "y": 0.447,
+   "w": 0.0085,
+   "h": 0.0652
+  },
+  {
+   "label": "Root canal filling",
+   "kind": "root_canal",
+   "confidence": 0.302,
+   "band": "low",
+   "x": 0.5111,
+   "y": 0.4712,
+   "w": 0.0098,
+   "h": 0.1018
+  },
+  {
+   "label": "Root canal filling",
+   "kind": "root_canal",
+   "confidence": 0.441,
+   "band": "low",
+   "x": 0.48,
+   "y": 0.4763,
+   "w": 0.0076,
+   "h": 0.1003
+  },
+  {
+   "label": "Root canal filling",
+   "kind": "root_canal",
+   "confidence": 0.481,
+   "band": "low",
+   "x": 0.5091,
+   "y": 0.4794,
+   "w": 0.0102,
+   "h": 0.096
+  },
+  {
+   "label": "Root canal filling",
+   "kind": "root_canal",
+   "confidence": 0.336,
+   "band": "low",
+   "x": 0.5113,
+   "y": 0.4901,
+   "w": 0.0079,
+   "h": 0.0851
+  },
+  {
+   "label": "Root canal filling",
+   "kind": "root_canal",
+   "confidence": 0.442,
+   "band": "low",
+   "x": 0.481,
+   "y": 0.4936,
+   "w": 0.007,
+   "h": 0.0827
+  },
+  {
+   "label": "Root canal filling",
+   "kind": "root_canal",
+   "confidence": 0.31,
+   "band": "low",
+   "x": 0.4805,
+   "y": 0.4961,
+   "w": 0.0054,
+   "h": 0.0815
+  },
+  {
+   "label": "Crown or bridge",
+   "kind": "prosthesis",
+   "confidence": 0.778,
+   "band": "high",
+   "x": 0.2787,
+   "y": 0.5517,
+   "w": 0.086,
+   "h": 0.0886
+  },
+  {
+   "label": "Filling",
+   "kind": "restoration",
+   "confidence": 0.688,
+   "band": "medium",
+   "x": 0.669,
+   "y": 0.5574,
+   "w": 0.053,
+   "h": 0.0828
+  },
+  {
+   "label": "Crown or bridge",
+   "kind": "prosthesis",
+   "confidence": 0.872,
+   "band": "high",
+   "x": 0.4702,
+   "y": 0.5683,
+   "w": 0.0583,
+   "h": 0.0863
+  },
+  {
+   "label": "Filling",
+   "kind": "restoration",
+   "confidence": 0.692,
+   "band": "medium",
+   "x": 0.5804,
+   "y": 0.5881,
+   "w": 0.0513,
+   "h": 0.0582
+  },
+  {
+   "label": "Crown or bridge",
+   "kind": "prosthesis",
+   "confidence": 0.34,
+   "band": "low",
+   "x": 0.3274,
+   "y": 0.6326,
+   "w": 0.1172,
+   "h": 0.1211
+  },
+  {
+   "label": "Crown or bridge",
+   "kind": "prosthesis",
+   "confidence": 0.37,
+   "band": "low",
+   "x": 0.3783,
+   "y": 0.6345,
+   "w": 0.0639,
+   "h": 0.0956
+  },
+  {
+   "label": "Crown or bridge",
+   "kind": "prosthesis",
+   "confidence": 0.343,
+   "band": "low",
+   "x": 0.5964,
+   "y": 0.6524,
+   "w": 0.0328,
+   "h": 0.0755
+  },
+  {
+   "label": "Root canal filling",
+   "kind": "root_canal",
+   "confidence": 0.455,
+   "band": "low",
+   "x": 0.4118,
+   "y": 0.7362,
+   "w": 0.0087,
+   "h": 0.08
+  }
+ ],
+ "note": "Suggestions from a research model, not a diagnosis."
+}

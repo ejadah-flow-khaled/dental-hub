@@ -1,0 +1,14 @@
+{
+ "engine": "pano-findings",
+ "picture": "pano-05.jpg",
+ "seconds_including_upload": 1.7,
+ "suggestions": 8,
+ "classes": {
+  "Filling": 8
+ },
+ "confidence_percent_min_max": [
+  26,
+  70
+ ],
+ "low_confidence": 3
+}

@@ -1,12 +1,13 @@
 /**
- * Radiograph analysis that runs inside the browser, on the clinic's own computer. No picture leaves the machine.
+ * Radiograph analysis. Nothing leaves the clinic: the trained model runs inside the clinic's own server, the rule engine runs here in the browser.
  * Two kinds of engine:
- *  1. A trained model (ONNX file, run with onnxruntime-web). It is listed by the server only when its file is installed.
+ *  1. A trained model (an ONNX file on the server, run there on the processor). The server lists every model it knows and says whether its file is installed.
+ *     A model is added by one entry in server/models/manifest.json and one file. No code changes.
  *  2. A rule based detector written here. It only finds very dense (bright) material and says so.
  * Every result is a suggestion for a dentist to review. Nothing here writes to the patient record.
  */
 export type Found = { kind: string; label: string; x: number; y: number; w: number; h: number; confidence: number; note?: string };
-export type Engine = { key: string; name: string; version: string; kind: string; file?: string; input?: number; classes?: { kind: string; label: string; reliability: 'high' | 'medium' | 'low' }[]; modalities: string[]; covers: string; not_covered: string; licence: string; source?: string; runs_on: string; accuracy_note: string; size?: number };
+export type Engine = { key: string; name: string; version: string; kind: string; file?: string; input?: number; threshold?: number; output?: string; research_only?: boolean; installed?: boolean; classes?: { kind: string; label: string; reliability: 'high' | 'medium' | 'low' }[]; modalities: string[]; covers: string; not_covered: string; licence: string; source?: string; runs_on: string; accuracy_note: string; size?: number };
 
 export const RULES: Engine = {
   key: 'dense-material-rules', name: 'Dense material detector (rules, not a trained AI model)', version: '1.0', kind: 'rule based', modalities: ['periapical', 'bitewing', 'panoramic', 'cephalometric'],
@@ -17,26 +18,19 @@ export const RULES: Engine = {
 export const LOW = 0.5, HIGH = 0.75;
 export const band = (c: number) => (c < LOW ? 'low' : c < HIGH ? 'medium' : 'high');
 
-const sessions = new Map<string, any>();
-export async function runModel(e: Engine, src: HTMLCanvasElement, step: (s: string) => void): Promise<Found[]> {
-  const ort: any = await import('onnxruntime-web/wasm');
-  ort.env.wasm.wasmPaths = '/ort/'; ort.env.wasm.numThreads = 1;
-  if (!sessions.has(e.key)) { step('Loading the model (first time only)'); const r = await fetch(`/api/ai/models/${e.file}`, { credentials: 'same-origin' }); if (!r.ok) throw new Error('The model file is not installed on this server'); sessions.set(e.key, await ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()), { executionProviders: ['wasm'] })); }
-  step('Analysing the picture');
+/**
+ * Sends the picture on screen to the server for a trained model and returns the suggestions the server stored.
+ * The picture is fitted into the square the model expects, with grey around it, and sent as plain RGB bytes. The server maps the boxes back.
+ */
+export async function runModel(e: Engine, src: HTMLCanvasElement, fileId: string, step: (s: string) => void): Promise<{ items: Found[]; ms: number }> {
+  step('Preparing the picture');
   const S = e.input ?? 640, c = document.createElement('canvas'); c.width = c.height = S; const ctx = c.getContext('2d')!; ctx.fillStyle = 'rgb(114,114,114)'; ctx.fillRect(0, 0, S, S);
-  const k = Math.min(S / src.width, S / src.height), dw = Math.round(src.width * k), dh = Math.round(src.height * k), ox = (S - dw) / 2, oy = (S - dh) / 2; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(src, ox, oy, dw, dh);
-  const px = ctx.getImageData(0, 0, S, S).data, n = S * S, f = new Float32Array(3 * n); for (let i = 0; i < n; i++) { f[i] = px[i * 4] / 255; f[n + i] = px[i * 4 + 1] / 255; f[2 * n + i] = px[i * 4 + 2] / 255; }
-  const s = sessions.get(e.key), out = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', f, [1, 3, S, S]) }), o = out[s.outputNames[0]], rows = o.dims[1], d = o.data as Float32Array, found: Found[] = [];
-  // The model answers 8400 candidate boxes: centre x, centre y, width, height (in the 640 square), then one score per class.
-  // We keep candidates above 25%, then drop a box when a stronger box of the same class covers the same place (overlap above 70%).
-  const N = o.dims[2], C = o.dims[1] - 4, cand: { p: number; c: number; b: number[] }[] = []; void rows;
-  for (let i = 0; i < N; i++) { let c = 0, p = 0; for (let j = 0; j < C; j++) { const v = d[(4 + j) * N + i]; if (v > p) { p = v; c = j; } } if (p < 0.25) continue; const cx = d[i], cy = d[N + i], w = d[2 * N + i], h = d[3 * N + i]; cand.push({ p, c, b: [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2] }); }
-  cand.sort((a, b) => b.p - a.p); const keep: typeof cand = [], iou = (a: number[], b: number[]) => { const i = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1])); return i / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - i + 1e-9); };
-  for (const k2 of cand) if (!keep.some((x) => x.c === k2.c && iou(x.b, k2.b) > 0.7)) keep.push(k2);
-  for (const { p, c: ci, b: [x1, y1, x2, y2] } of keep) { const cl = e.classes?.[ci]; if (!cl) continue;
-    const x = Math.min(1, Math.max(0, (x1 - ox) / dw)), y = Math.min(1, Math.max(0, (y1 - oy) / dh)), w = Math.min(1 - x, (x2 - x1) / dw), h = Math.min(1 - y, (y2 - y1) / dh); if (w <= 0 || h <= 0) continue;
-    found.push({ kind: cl.kind, label: cl.label, x, y, w, h, confidence: Math.round(p * 1000) / 1000, note: cl.reliability === 'low' ? 'This model is weak on this kind of finding' : undefined }); }
-  return found.sort((a, b) => b.confidence - a.confidence).slice(0, 50);
+  const k = Math.min(S / src.width, S / src.height), dw = Math.round(src.width * k), dh = Math.round(src.height * k), ox = Math.floor((S - dw) / 2), oy = Math.floor((S - dh) / 2); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(src, ox, oy, dw, dh);
+  const px = ctx.getImageData(0, 0, S, S).data, n = S * S, rgb = new Uint8Array(3 * n); for (let i = 0; i < n; i++) { rgb[i * 3] = px[i * 4]; rgb[i * 3 + 1] = px[i * 4 + 1]; rgb[i * 3 + 2] = px[i * 4 + 2]; }
+  step('The server is analysing the picture');
+  const r = await fetch(`/api/files/${fileId}/analyse?engine=${encodeURIComponent(e.key)}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream', 'x-size': String(S), 'x-box': `${ox},${oy},${dw},${dh}` }, body: rgb });
+  const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.message || 'The analysis failed');
+  return { items: d.items ?? [], ms: d.ms ?? 0 };
 }
 
 /** Finds very bright, compact areas. Honest limits: brightness is not a diagnosis, and overlapping teeth or thick bone can look bright too. */

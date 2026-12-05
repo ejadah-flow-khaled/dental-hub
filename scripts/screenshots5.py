@@ -4,7 +4,8 @@ import sys, time
 from playwright.sync_api import sync_playwright
 
 LANG = sys.argv[1] if len(sys.argv) > 1 else "en"
-BASE, OUT = "http://localhost:4300", "docs/screenshots/hub"
+import os
+BASE, OUT = os.environ.get("DH_BASE", "http://localhost:4300"), "docs/screenshots/hub"
 errors, failed, missing, facts = [], [], set(), {}
 def watch(page, who):
     page.on("console", lambda m: errors.append(f"{who}: {m.text}") if m.type == "error" and not any(x in m.text for x in ("401", "403", "404", "400")) else None)
@@ -92,6 +93,7 @@ with sync_playwright() as p:
     step("20 case room: pinned comment, guest link, guest comment", cases)
     # ---------- 21 lab production
     def lab():
+        js(it, "/api/r/lab-cases", "POST", {"client": "Browser Test Clinic", "patient_ref": f"Case {stamp}", "teeth": [11], "shade": "A2"})
         it.goto(BASE + "/labprod"); it.wait_for_selector(".labcard"); n = it.locator(".labcol >> nth=1 >> .labcard").count(); it.click(".labcol >> nth=0 >> .labcard >> nth=0 >> button"); it.wait_for_timeout(900); facts["lab card moved to the next stage"] = it.locator(".labcol >> nth=1 >> .labcard").count() == n + 1; snap(it, "21-lab-board")
         tab(it, 1); it.wait_for_selector("table tbody tr"); it.click("table tbody tr >> nth=0"); it.wait_for_selector(".delnote img"); snap(it, "21-lab-case"); close(it); tab(it, 2); snap(it, "21-lab-products"); tab(it, 3); it.wait_for_selector("table.mini"); snap(it, "21-lab-numbers")
     step("21 lab production: board move, case with quality check and delivery note, numbers", lab)
@@ -129,7 +131,7 @@ with sync_playwright() as p:
         doc.click(".hubbar .scorechip"); doc.wait_for_selector(".modal table.mini"); facts["oral health score"] = doc.locator(".modal h2, .modal .modalhead, .modal header").first.inner_text()[:60]; snap(doc, "13-oral-score"); close(doc)
     step("12 and 13 viewer: angle, marked finding, bone level, rule engine, oral score", viewer)
     def dictate():
-        doc.goto(f"{BASE}/patients/{pid}"); doc.wait_for_selector(".kv"); doc.click(".page > .tabs button >> nth=10"); doc.wait_for_timeout(900); doc.click("button:has-text('Dictate'), button:has-text('إمل'), button:has-text('أمل')"); doc.wait_for_selector(".modal textarea"); doc.fill(".modal textarea >> nth=0", "Complaint: pain lower left. Diagnosis: deep caries. Treatment: filling done. Next visit: review in two weeks.")
+        doc.goto(f"{BASE}/patients/{pid}"); doc.wait_for_selector(".kv"); doc.click(".page > .tabs button >> nth=10"); doc.wait_for_timeout(900); doc.click("[data-act=dictate]"); doc.wait_for_selector(".modal textarea"); doc.fill(".modal textarea >> nth=0", "Complaint: pain lower left. Diagnosis: deep caries. Treatment: filling done. Next visit: review in two weeks.")
         doc.click(".modal .row button.primary"); doc.wait_for_selector(".modal .grid2 textarea >> nth=5"); facts["dictated diagnosis field"] = doc.locator(".modal .grid2 textarea >> nth=3").input_value(); snap(doc, "27-dictate"); close(doc)
     step("27 dictated note split into fields for review", dictate)
     b.close()

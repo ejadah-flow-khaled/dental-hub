@@ -23,6 +23,19 @@ Run these as a normal user, not as administrator: the built in database refuses 
 
 To use your own PostgreSQL server instead of the built in one, set `DATABASE_URL` before steps 4 and 5. The user in that address must not be a superuser, or the wall between organisations is not enforced.
 
+## Screenshots
+
+All pictures below come from the running app with the sample data only. The patients are invented. The radiographs are published, anonymised samples listed in `SOURCES.md`.
+
+| | |
+|---|---|
+| ![Dashboard](docs/screenshots/gallery/01-dashboard.jpg) Dashboard: today's appointments by status, with the money due | ![Patients](docs/screenshots/gallery/02-patients.jpg) Patients: 16,000 sample files with search, filters and export |
+| ![Tooth chart](docs/screenshots/gallery/03-tooth-chart.jpg) Tooth chart: real tooth shapes, conditions and planned work per tooth | ![X-ray viewer](docs/screenshots/gallery/04-xray-viewer.jpg) X-ray viewer: zoom, grey levels, ruler, angle, compare |
+| ![X-ray analysis](docs/screenshots/gallery/05-xray-analysis.jpg) X-ray analysis: suggestions and dentist measurements, each one waiting for the dentist's decision | ![Invoices](docs/screenshots/gallery/06-invoices.jpg) Finances: invoices, payments, expenses and treasury per branch |
+| ![CRM](docs/screenshots/gallery/07-crm.jpg) CRM: leads by stage, reminders and WhatsApp messages | ![Inventory](docs/screenshots/gallery/08-inventory.jpg) Inventory: stock per branch with low stock alerts |
+
+To take them again: `python3 scripts/gallery.py` while the app runs.
+
 ## Sample logins
 
 Password for all: `Demo@2026`
@@ -44,9 +57,10 @@ Password for all: `Demo@2026`
 | `server/` | The server (NestJS, TypeScript) and the database scripts |
 | `web/` | The web app (React) |
 | `desktop/` | The desktop shell (Tauri) |
-| `docs/` | One report per phase, the status page, screenshots in both languages |
+| `docs/` | One report per phase, the status page, the verification report, AI licensing, brand rules, screenshots |
 | `scripts/` | The screenshot runs, and the script that renders the tooth pictures from the 3D atlas |
-| `server/sample-media/` | The licensed sample radiographs and 3D model |
+| `server/sample-media/` | The licensed sample radiographs and 3D model, and a geometric CBCT test phantom |
+| `server/models/` | The list of known AI models (`manifest.json`). The weights are downloaded by `scripts/fetch-models.mjs` and are not in the repository |
 | `.github/workflows/` | Free build recipes: tests, and Windows and Mac installers |
 
 Start with `docs/STATUS.md`.
@@ -57,10 +71,10 @@ Every sample picture is real and licensed. The full list with source, link and l
 
 ## Analysis of radiographs
 
-Open an X-ray picture and press "Analyse this picture". The analysis runs inside the browser on your own computer. It is assistive detection, not a diagnosis.
-No trained AI model is installed. The one engine is a rule based detector of very dense material (fillings, crowns, implants, root fillings), written for this project. A trained model found earlier was removed because its training framework has an AGPL licence and this product will be sold.
-The dentist can also mark a finding by hand and measure bone level with three clicks. Every finding is accepted, corrected or rejected by a dentist, and nothing is written to the patient file before that.
-What it can and cannot find is in `docs/VERIFICATION.md` section 5. Every engine, its licence and how it runs is in `SOURCES.md` section 6.
+Open an X-ray picture, choose the engine and press "Analyse this picture". The model runs on the clinic's own server, on its processor: the browser sends the picture it shows, the server answers with suggestions, and the page draws them on the picture. Nothing runs as a separate program and no picture leaves the clinic. It is assistive detection, not a diagnosis.
+Trained models are not inside this repository. Install them with `node scripts/fetch-models.mjs` (it downloads the weights with their licence text and converts them; the conversion needs Python with the Ultralytics package). Until a model is installed the screen says so, and the rule based detector of very dense material and the dentist's own tools keep working: mark a finding by hand, measure bone level with three clicks, angle and ruler.
+The models are research models under AGPL 3.0 or non commercial terms. They are accepted here because the app is for internal use in the owner's clinics only and is not sold or handed to anyone else. Read `docs/AI-LICENSING.md` before changing that.
+Every finding is accepted, corrected or rejected by a dentist, and nothing is written to the patient file before that. What each engine can and cannot find, and the proof run from the app, are in `docs/VERIFICATION.md` section 5. Every engine, its licence and how it runs is in `SOURCES.md` section 6.
 
 ## The wider hub
 
@@ -71,14 +85,12 @@ Beside the 11 clinic modules, the menu has first working versions of: Treatment 
 The item by item report against the specification is `docs/VERIFICATION.md`.
 
 
-`npm test` runs 47 automated tests against the sample data (it needs `npm run seed` first).
+`npm test` runs 48 automated tests against the sample data (it needs `npm run seed` first). They pass with or without a trained model installed.
+The built in database is created with UTF8 text. If you have a `data/pg` folder from a version before 5 December 2026, delete it and run `npm run seed` again: the app refuses the old folder with a message that says the same.
 
 ## Put it on GitHub
 
-1. Create a private repository named `dental-hub`.
-2. In this folder: `git remote add origin https://github.com/ejadah-flow-khaled/dental-hub.git` then `git push -u origin main`.
-
-The commit history is already inside this folder, one commit per phase.
+The repository is public at https://github.com/ejadah-flow-khaled/dental-hub and the owner pushes to it from his own machine. Keep it free of secrets and of model weights: `server/models/*.onnx` and `*.pt` are ignored by git on purpose.
 
 ## Cost
 

@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 process.env.DATABASE_URL ||= 'postgres://dh_app:dh_app@localhost:5432/dental_hub';
 import { createApp } from '../main';
 import { pool, tx } from '../db/db';
+import * as fs from 'fs';
+import * as path from 'path';
+import { MODELS_DIR } from '../modules/ai.controller';
 
 const IT = 'it@smilepoint.test', DOCTOR = 'dr.hany@smilepoint.test', RECEPTION = 'reception@smilepoint.test', VIEWER = 'viewer@smilepoint.test', OTHER = 'it@deltadental.test';
 let app: any, base = '', orgId = '', live: any, locked: any, fileLive = '', fileLocked = '', caries = '';
@@ -13,6 +16,11 @@ async function api(who: string, method: string, path: string, body?: any) {
   const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', cookie: jar[who] }, body: body ? JSON.stringify(body) : undefined });
   const buf = Buffer.from(await r.arrayBuffer()); let data: any = buf.toString(); try { data = JSON.parse(data); } catch { /* not JSON */ }
   return { status: r.status, data, size: buf.length };
+}
+/** Sends a picture as plain bytes, the way the viewer does for a trained model. */
+async function raw(who: string, url: string, headers: Record<string, string>, body: Buffer) {
+  await api(who, 'GET', '/api/me'); const r = await fetch(base + url, { method: 'POST', headers: { 'content-type': 'application/octet-stream', cookie: jar[who], ...headers }, body: new Uint8Array(body) });
+  const txt = await r.text(); let data: any = txt; try { data = JSON.parse(txt); } catch { /* not JSON */ } return { status: r.status, data };
 }
 const MODEL = { key: 'test-engine', name: 'Test engine', version: '1', kind: 'rule based', licence: 'Own code', runs_on: 'browser', accuracy_note: 'Test only' };
 const item = (confidence: number, label = 'Caries') => ({ kind: 'caries', label, x: 0.2, y: 0.3, w: 0.1, h: 0.1, confidence });
@@ -34,10 +42,25 @@ before(async () => {
 // the test leaves no trace: its findings, its engine entry and the chart condition it created are removed
 after(async () => { await tx({ orgId } as any, async (run) => { await run("update tooth_conditions set deleted_at = now() where id in (select tooth_condition_id from findings where model_key = 'test-engine')"); await run("delete from findings where model_key = 'test-engine'"); await run("delete from ai_models where key = 'test-engine'"); }); await app.close(); await pool.end(); });
 
-test('no trained model is installed (none with a licence fit for a product on sale was found), and model files cannot be fetched by guessing a name', async () => {
-  assert.deepEqual((await api(DOCTOR, 'GET', '/api/ai/engines')).data, []);
-  assert.equal((await api(DOCTOR, 'GET', '/api/ai/models/..%2Fmanifest.json')).status, 404);
-  assert.equal((await api(VIEWER, 'GET', '/api/ai/models/any.onnx')).status, 403);
+test('trained models: every known engine says if its file is installed, weights are never handed out, and analysis runs on the server or says plainly that the model is missing', async () => {
+  const list: any[] = (await api(DOCTOR, 'GET', '/api/ai/engines')).data; assert.deepEqual(list.map((e) => e.key).sort(), ['oralxrays9-yolo26m', 'pano-findings']);
+  for (const e of list) { assert.equal(e.installed, fs.existsSync(path.join(MODELS_DIR, e.file)), `${e.key}: installed flag matches the file`); assert.ok(e.research_only && e.accuracy_note && e.licence && e.not_covered, `${e.key} carries its limits and its licence`); }
+  assert.equal(list.find((e) => e.key === 'oralxrays9-yolo26m').threshold, 0.35);
+  for (const who of [DOCTOR, VIEWER]) for (const f of ['pano-findings-yolo26m.onnx', 'oralxrays9-yolo26m.onnx', '..%2Fmanifest.json', 'manifest.json']) assert.equal((await api(who, 'GET', `/api/ai/models/${f}`)).status, 404, 'no route hands out model files');
+  for (const e of list) {
+    const S = e.input, grey = Buffer.alloc(S * S * 3, 114), head = { 'x-size': String(S), 'x-box': `0,${Math.round(S / 4)},${S},${Math.round(S / 2)}` }, url = `/api/files/${fileLive}/analyse?engine=${e.key}`;
+    assert.equal((await raw(RECEPTION, url, head, grey)).status, 403, 'reception cannot run analysis');
+    const r = await raw(DOCTOR, url, head, grey);
+    if (!e.installed) { assert.equal(r.status, 409); assert.ok(String(r.data.message).includes('node scripts/fetch-models.mjs'), 'the answer says how to install the model'); continue; }
+    assert.equal(r.status, 201, JSON.stringify(r.data).slice(0, 200)); assert.ok(Array.isArray(r.data.items) && typeof r.data.ms === 'number' && r.data.threshold === e.threshold, 'a list of suggestions, the time taken and the threshold used');
+    assert.ok(r.data.items.every((i: any) => i.confidence >= e.threshold && i.x >= 0 && i.x + i.w <= 1.0001 && i.y >= 0 && i.y + i.h <= 1.0001), 'boxes are inside the picture and above the threshold');
+    assert.equal((await raw(DOCTOR, url, head, grey.subarray(0, 100))).status, 400, 'a cut picture is refused');
+    assert.equal((await raw(DOCTOR, url, { ...head, 'x-size': '64' }, Buffer.alloc(64 * 64 * 3))).status, 400, 'a wrong size is refused');
+  }
+  assert.equal((await raw(DOCTOR, `/api/files/${fileLive}/analyse?engine=nothing`, { 'x-size': '640', 'x-box': '0,0,640,640' }, Buffer.alloc(8))).status, 404);
+  const sv: any[] = (await api(DOCTOR, 'GET', '/api/ai/services')).data; assert.ok(sv.some((x) => x.key === 'dentalsegmentator' && x.enabled === false && x.needs_gpu));
+  const study = (await api(IT, 'GET', `/api/r/studies?f_patient=${live.patient_id}&f_group=xray&pageSize=1`)).data.rows[0].id, seg = await api(DOCTOR, 'POST', `/api/studies/${study}/segment?engine=dentalsegmentator`);
+  assert.equal(seg.status, 501); assert.ok(String(seg.data.message).startsWith('This optional engine is not installed'), 'an optional engine that is not installed says so and breaks nothing');
 });
 
 test('a run stores suggestions only: nothing reaches the patient file or the tooth chart', async () => {

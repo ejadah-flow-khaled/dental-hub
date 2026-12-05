@@ -61,32 +61,40 @@ No free smile design set (before and after photos, in the style of SmileCloud) w
 
 The DICOM reader, the 2D image viewer, the charts and every screen are code written for this project. There is no drawn tooth, drawn X-ray or drawn smile left in the product.
 
+CBCT test phantom: `server/sample-media/cbct-phantom/phantom-001.dcm` to `phantom-064.dcm`, 64 slices of geometric shapes written by `scripts/make-phantom-cbct.py`. It is not a patient and not taken from any dataset. It exists only so the slice viewer can be tried.
+
 ## 6. AI models and analysis engines
 
-Recorded here: every engine that analyses radiographs, where it came from, its licence and how it runs. Nothing is sent outside the clinic's computer and nothing was bought.
+The full table of every model considered, with licences, limits and install steps, is in `docs/AI-LICENSING.md`. Read it before installing a model.
 
-### Inside the product
+Decision of the owner, 5 December 2026: the product is used inside his own clinics only and is not sold or distributed, so research licences (AGPL 3.0, non commercial data) are accepted and models are chosen by accuracy.
 
-Nothing trained is inside the product. No model file is bundled, and none is in the commit history.
+No model weights are inside the repository or its history, and none are in any zip. They are downloaded on the clinic's own server by `node scripts/fetch-models.mjs` into `server/models/`, which git ignores. All trained models run inside the Dental Hub server on the processor, with `onnxruntime-node` (MIT). No picture leaves the clinic.
 
-| Engine | What it is | Source | Licence | How it runs | Known accuracy |
-|---|---|---|---|---|---|
-| Dense material detector | Brightness rules written by us in `web/src/ai.ts`. Marks very dense areas (metal fillings, crowns, implants, posts, root fillings). No training. It is assistive detection, not a diagnosis | Own code | Own code | Inside the browser | Not measured. Confidence is capped at 60% on screen |
+### Engines the product knows
 
-Also own code, with no model: the bone level measurement (three clicks by the dentist), the Steiner cephalometric analysis, the implant distance check and the oral health score.
-`onnxruntime-web` (MIT) stays in the product as the slot for a future trained model. It runs nothing today.
+| Engine | What it is | Source | Licence | How it runs | Known accuracy | Status |
+|---|---|---|---|---|---|---|
+| Panoramic disease detector, key `oralxrays9-yolo26m` | YOLO26m, 1280 pixels, nine classes: apical periodontitis, decay, wisdom tooth, missing tooth, dental filling, root canal filling, implant, porcelain crown, ceramic bridge. Research model, not a medical device | https://huggingface.co/EuricoGVP/YOLO26_Dental_Detection, `best.pt`, 44.1 MB | AGPL 3.0 or later for code and weights (read on the model card). Training pictures OralXrays-9: no licence on the card, access granted by its authors, Pending source | On the server, converted once to ONNX by the fetch script. Default threshold 0.35 | Author's test on 2,000 pictures: precision 0.874, recall 0.881, mAP50 0.919 overall. Decay 0.810, 0.762, 0.848. Apical periodontitis 0.722, 0.676, 0.747. Not measured by us | Installed by the fetch script. Not installed and never run on the build machine, which cannot reach Hugging Face |
+| Panoramic restorations detector, key `pano-findings` | YOLO26m, 640 pixels, six classes: crown or bridge, root canal filling, caries, impacted tooth, filling, root remnant. Research model, not a medical device | https://github.com/SubGlitch1/DentalXrayAI, commit 5b8b126, `best.pt`, 44,041,881 bytes, sha256 64dd90b669c7eff78fe4fed0289a4df58d35b9e7d91e910098ca6b649dfe59ab | Repository Apache 2.0. Trained with Ultralytics (AGPL 3.0). Training pictures stated as CC BY 4.0 by its author, Pending source | On the server, converted once to ONNX by the fetch script. Default threshold 0.25 | Author's test on 284 pictures, recall by class: crowns 0.94, impacted 0.87, fillings 0.86, root canal 0.76, root remnant 0.54, caries 0.32. Not measured by us | Installed by the fetch script. Installed and run on the build machine: 0.6 to 0.85 seconds per picture on 2 processor cores |
+| Dense material detector | Brightness rules written by us in `web/src/ai.ts`. Marks very dense areas (metal fillings, crowns, implants, posts, root fillings). No training | Own code | Own code | Inside the browser | Not measured. Confidence is capped at 60% on screen | Always there. The fallback when no model is installed |
 
-### Found, not used
+Also own code, with no model: the bone level measurement (three clicks by the dentist), the angle and ruler tools, the Steiner cephalometric analysis, the implant distance check and the oral health score.
 
-| Model | Why not |
-|---|---|
-| Panoramic findings model from https://github.com/SubGlitch1/DentalXrayAI (YOLO26m, six classes, commit 5b8b126 of 27 November 2026) | The repository is Apache 2.0, but the model was trained with Ultralytics, whose licence is AGPL 3.0, and Ultralytics states that models trained with it carry that licence. This product will be sold, so the model was removed from the product and erased from the commit history. Its author also states it is a research project and not a medical device |
-| YOLO11 nano detector for panoramic pictures on Hugging Face (caries, periapical lesion, impacted tooth) | Trained with Ultralytics (AGPL 3.0) on DENTEX, whose dataset page says CC BY-NC-SA (non commercial). Hugging Face could not be reached from the build machine |
-| OralGuard weights (caries, deep caries, periapical lesions, impacted teeth) | Same DENTEX licence question. Its author says every prediction is flagged uncertain |
-| DentYOLOX, https://github.com/zhiqin1998/DentYOLOX | The code is Apache 2.0. No trained dental weights are published in the repository, only instructions to train on your own data |
+Before the SubGlitch `best.pt` was first opened, its contents were scanned: it holds only model layers and numbers, no other program code. The fetch script checks its size and checksum on every install.
 
-### Not found with a usable licence
+### Proof pictures
 
-Caries, bone loss, periapical lesions, implants as their own class, nerve canal outline, missing teeth and tooth numbering. No trained model under Apache 2.0 or MIT, trained on data that allows commercial use, and downloadable, was found for these. The app says so on screen. A deeper search is running and its result will be added here.
+`docs/screenshots/ai/proof-pano-findings-pano-11.png` and `proof-pano-findings-pano-04.png` are made by `scripts/ai-proof.py` with the SubGlitch model on two sample panoramic radiographs from the Khurshid et al. Annotated OPG Dataset (section 1 of this file; its licence is marked Pending source there). The JSON file beside each lists every box. They are suggestions from a research model, not a diagnosis. No proof exists yet with the first choice model, because its weights could not be downloaded on the build machine.
 
-If a research model is ever added, it will be written here and on the analysis screen as research grade and not a medical device.
+### Optional engines, not installed
+
+| Engine | Source | Licence | Status |
+|---|---|---|---|
+| DentalSegmentator (CBCT: jaws, teeth, nerve canal) | Code https://github.com/gaudot/SlicerDentalSegmentator, weights on Zenodo record 10829675 | Code Apache 2.0, weights CC BY 4.0, as reported, Pending source | Server hook and `scripts/segment_service.py` are written and not tested. Needs Python with nnU-Net and in practice a graphics card. Steps in `docs/AI-LICENSING.md` |
+| OralSeg | Pending source | CC BY-NC 4.0 as stated by the owner, Pending source | Manifest entry only, switched off |
+| GEPAR3D, ToothXpert, PXseg | See `docs/AI-LICENSING.md` | As stated by the owner, Pending source | Gated, graphics card only, and not available, in that order |
+
+### Software used once to convert a model
+
+Ultralytics (AGPL 3.0), PyTorch (BSD) and ONNX (Apache 2.0) are used by the fetch script on the clinic server to turn `best.pt` into an ONNX file. They are not part of the product and are not needed to run it.

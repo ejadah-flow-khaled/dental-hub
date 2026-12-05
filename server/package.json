@@ -8,7 +8,7 @@
     "start": "node dist/main.js",
     "migrate": "node dist/db/migrate.js",
     "seed": "node dist/db/seed.js",
-    "test": "node --test dist/test/*.test.js"
+    "test": "node dist/test/run.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.12",
@@ -17,6 +17,7 @@
     "cookie-parser": "^1.4.7",
     "embedded-postgres": "^19.0.0-beta.20",
     "jsonwebtoken": "^9.0.3",
+    "onnxruntime-node": "^1.31.1",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2"

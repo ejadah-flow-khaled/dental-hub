@@ -1,0 +1,101 @@
+{
+ "engine": "pano-findings",
+ "engine_name": "Panoramic restorations detector (YOLO26m, research model)",
+ "source": "https://github.com/SubGlitch1/DentalXrayAI",
+ "licence": "Apache 2.0 (model repository). Training framework Ultralytics is AGPL 3.0. Training pictures stated as CC BY 4.0. Internal use only, see docs/AI-LICENSING.md",
+ "picture": "server/sample-media/panoramic/pano-11.jpg",
+ "threshold": 0.25,
+ "input": 640,
+ "milliseconds": 618,
+ "count": 8,
+ "classes": {
+  "Caries": 4,
+  "Filling": 1,
+  "Root remnant": 2,
+  "Root canal filling": 1
+ },
+ "low_confidence": 3,
+ "findings": [
+  {
+   "label": "Caries",
+   "kind": "caries",
+   "confidence": 0.321,
+   "band": "low",
+   "x": 0.3363,
+   "y": 0.4249,
+   "w": 0.018,
+   "h": 0.0596
+  },
+  {
+   "label": "Caries",
+   "kind": "caries",
+   "confidence": 0.727,
+   "band": "medium",
+   "x": 0.757,
+   "y": 0.429,
+   "w": 0.0488,
+   "h": 0.1013
+  },
+  {
+   "label": "Filling",
+   "kind": "restoration",
+   "confidence": 0.883,
+   "band": "high",
+   "x": 0.6433,
+   "y": 0.4778,
+   "w": 0.0411,
+   "h": 0.0886
+  },
+  {
+   "label": "Caries",
+   "kind": "caries",
+   "confidence": 0.618,
+   "band": "medium",
+   "x": 0.2828,
+   "y": 0.4999,
+   "w": 0.0179,
+   "h": 0.0761
+  },
+  {
+   "label": "Caries",
+   "kind": "caries",
+   "confidence": 0.577,
+   "band": "medium",
+   "x": 0.301,
+   "y": 0.5206,
+   "w": 0.0259,
+   "h": 0.0802
+  },
+  {
+   "label": "Root remnant",
+   "kind": "root_stump",
+   "confidence": 0.267,
+   "band": "low",
+   "x": 0.3491,
+   "y": 0.5476,
+   "w": 0.0288,
+   "h": 0.1844
+  },
+  {
+   "label": "Root canal filling",
+   "kind": "root_canal",
+   "confidence": 0.571,
+   "band": "medium",
+   "x": 0.6555,
+   "y": 0.5559,
+   "w": 0.0587,
+   "h": 0.1608
+  },
+  {
+   "label": "Root remnant",
+   "kind": "root_stump",
+   "confidence": 0.299,
+   "band": "low",
+   "x": 0.3202,
+   "y": 0.5596,
+   "w": 0.0277,
+   "h": 0.1463
+  }
+ ],
+ "note": "Suggestions from a research model, not a diagnosis."
+}

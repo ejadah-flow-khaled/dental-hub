@@ -27,4 +27,6 @@ Tested here: the server starting on an empty database with its own data folder a
 
 Not tested here: the Tauri window program itself, the installer build on Windows and Mac, and the built in PostgreSQL on Windows. The first run of the GitHub recipe is the real test. Expect one or two rounds of fixes.
 
+Known gap: the installer recipe (`desktop/prepare.mjs`) does not yet bundle `onnxruntime-node` or any model file, so the desktop version offers the rule engine and the dentist's tools only until that is added.
+
 Known gap: Windows will show an "unknown publisher" warning, because the installer is not signed. A signing certificate costs money, so it is left out on purpose.

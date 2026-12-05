@@ -14,4 +14,11 @@ desktop/src-tauri/target/
 desktop/src-tauri/icons/
 desktop/src-tauri/gen/
 
-web/public/ort/
+
+# AI model weights are downloaded by scripts/fetch-models.mjs and never stored in the repository
+server/models/*.onnx
+server/models/*.pt
+server/models/*.onnx.data
+server/models/LICENSE-*
+server/models/NOTICE-*
+server/models/installed.json

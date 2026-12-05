@@ -1,0 +1,167 @@
+{
+ "note": "One entry per engine. The weight files (.onnx, .pt) are never stored in the repository: run `node scripts/fetch-models.mjs`. To add another ONNX detection model, add an entry under engines and put its file in this folder; no code change is needed. Services are optional engines that run as a local Python service on the same server. See docs/AI-LICENSING.md.",
+ "engines": [
+  {
+   "key": "oralxrays9-yolo26m",
+   "name": "Panoramic disease detector (YOLO26m, OralXrays-9, research model)",
+   "version": "hf-main",
+   "kind": "trained model",
+   "file": "oralxrays9-yolo26m.onnx",
+   "weights": "oralxrays9-yolo26m.pt",
+   "input": 1280,
+   "threshold": 0.35,
+   "output": "auto",
+   "research_only": true,
+   "classes": [
+    {
+     "kind": "apical_periodontitis",
+     "label": "Lesion around the root",
+     "reliability": "low"
+    },
+    {
+     "kind": "caries",
+     "label": "Caries",
+     "reliability": "medium"
+    },
+    {
+     "kind": "wisdom_tooth",
+     "label": "Wisdom tooth",
+     "reliability": "high"
+    },
+    {
+     "kind": "missing_tooth",
+     "label": "Missing tooth",
+     "reliability": "high"
+    },
+    {
+     "kind": "restoration",
+     "label": "Filling",
+     "reliability": "high"
+    },
+    {
+     "kind": "root_canal",
+     "label": "Root canal filling",
+     "reliability": "high"
+    },
+    {
+     "kind": "implant",
+     "label": "Implant",
+     "reliability": "high"
+    },
+    {
+     "kind": "porcelain_crown",
+     "label": "Porcelain crown",
+     "reliability": "high"
+    },
+    {
+     "kind": "ceramic_bridge",
+     "label": "Ceramic bridge",
+     "reliability": "high"
+    }
+   ],
+   "class_names": [
+    "Apical Periodontitis",
+    "Decay",
+    "Wisdom Tooth",
+    "Missing Tooth",
+    "Dental Filling",
+    "Root Canal Filling",
+    "Implant",
+    "Porcelain Crown",
+    "Ceramic Bridge"
+   ],
+   "modalities": [
+    "panoramic"
+   ],
+   "covers": "On panoramic pictures: caries, lesions around roots, fillings, root canal fillings, implants, porcelain crowns, ceramic bridges, wisdom teeth, missing teeth",
+   "not_covered": "Bone loss, the nerve canal, calculus, tooth numbering. Not built for periapical or bitewing pictures.",
+   "licence": "AGPL 3.0 or later (code and weights, inherited from Ultralytics). Training pictures: OralXrays-9, access granted by its authors. Internal use only, see docs/AI-LICENSING.md",
+   "source": "https://huggingface.co/EuricoGVP/YOLO26_Dental_Detection",
+   "runs_on": "server (onnxruntime-node, processor only)",
+   "accuracy_note": "Author's test on 2,000 pictures: finds 76% of caries and 68% of lesions around roots, and 85 to 99% of the other classes. About 19% of its caries boxes and 28% of its lesion boxes are wrong. One training run, tested only at 1280 pixels, no outside validation. Research and education only, not a medical device."
+  },
+  {
+   "key": "pano-findings",
+   "name": "Panoramic restorations detector (YOLO26m, research model)",
+   "version": "5b8b126",
+   "kind": "trained model",
+   "file": "pano-findings-yolo26m.onnx",
+   "weights": "pano-findings-yolo26m.pt",
+   "input": 640,
+   "threshold": 0.25,
+   "output": "auto",
+   "research_only": true,
+   "classes": [
+    {
+     "kind": "prosthesis",
+     "label": "Crown or bridge",
+     "reliability": "high"
+    },
+    {
+     "kind": "root_canal",
+     "label": "Root canal filling",
+     "reliability": "medium"
+    },
+    {
+     "kind": "caries",
+     "label": "Caries",
+     "reliability": "low"
+    },
+    {
+     "kind": "impaction",
+     "label": "Impacted tooth",
+     "reliability": "high"
+    },
+    {
+     "kind": "restoration",
+     "label": "Filling",
+     "reliability": "high"
+    },
+    {
+     "kind": "root_stump",
+     "label": "Root remnant",
+     "reliability": "low"
+    }
+   ],
+   "class_names": [
+    "Prosthesis",
+    "Root Canal",
+    "caries",
+    "impaction",
+    "restoration",
+    "root stump"
+   ],
+   "modalities": [
+    "panoramic"
+   ],
+   "covers": "On panoramic pictures: fillings, crowns and bridges, root canal fillings, impacted teeth, root remnants, caries",
+   "not_covered": "Bone loss, lesions around roots, implants as their own class, the nerve canal, missing teeth. It does not number teeth. Not built for periapical or bitewing pictures.",
+   "licence": "Apache 2.0 (model repository). Training framework Ultralytics is AGPL 3.0. Training pictures stated as CC BY 4.0. Internal use only, see docs/AI-LICENSING.md",
+   "source": "https://github.com/SubGlitch1/DentalXrayAI",
+   "runs_on": "server (onnxruntime-node, processor only)",
+   "accuracy_note": "Author's test on 284 pictures: finds 94% of crowns, 86% of fillings, 87% of impacted teeth, 76% of root canal fillings, 54% of root remnants and only 32% of caries. About half of its caries suggestions are wrong. Not a medical device."
+  }
+ ],
+ "services": [
+  {
+   "key": "dentalsegmentator",
+   "name": "DentalSegmentator (CBCT: jaws, teeth, nerve canal)",
+   "enabled": false,
+   "url": "http://127.0.0.1:8765",
+   "needs_gpu": true,
+   "licence": "Code Apache 2.0, weights CC BY 4.0 (as reported, Pending source)",
+   "source": "https://github.com/gaudot/SlicerDentalSegmentator",
+   "reason": "Its weights are on Zenodo, which the build machine cannot reach. It needs Python with nnU-Net on the server. Without a graphics card one scan takes a long time. Install steps are in docs/AI-LICENSING.md."
+  },
+  {
+   "key": "oralseg",
+   "name": "OralSeg (CBCT segmentation)",
+   "enabled": false,
+   "url": "http://127.0.0.1:8765",
+   "needs_gpu": true,
+   "licence": "CC BY-NC 4.0 (as stated by the owner, Pending source)",
+   "source": "Pending source",
+   "reason": "Its weights were not downloaded and its licence page was not read from the build machine. It needs Python on the server and a graphics card. Steps are in docs/AI-LICENSING.md."
+  }
+ ]
+}

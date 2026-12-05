@@ -172,8 +172,8 @@ test('dictated note is split into the visit note fields, in English and in Egypt
   const viaApi = await api(DOCTOR, 'POST', '/api/notes/structure', { text: 'Diagnosis: caries. Treatment: filling.' }); assert.equal(viaApi.data.fields.diagnosis, 'caries');
 });
 
-test('dentist findings: drawn or measured by a dentist only, confirmed from the start, shown in the patient file; oral score explains itself; no trained model is installed', async () => {
-  assert.deepEqual((await api(DOCTOR, 'GET', '/api/ai/engines')).data, []); assert.equal((await api(DOCTOR, 'GET', '/api/ai/models/pano-findings-yolo26m.onnx')).status, 404);
+test('dentist findings: drawn or measured by a dentist only, confirmed from the start, shown in the patient file; oral score explains itself; the engine list matches the installed files', async () => {
+  assert.ok((await api(DOCTOR, 'GET', '/api/ai/engines')).data.every((e: any) => typeof e.installed === 'boolean'), 'each known engine says whether its file is installed'); assert.equal((await api(DOCTOR, 'GET', '/api/ai/models/pano-findings-yolo26m.onnx')).status, 404, 'model files are never handed out');
   assert.equal((await api(IT, 'POST', `/api/files/${fileId}/findings/manual`, { label: 'Bone loss', x: 0.1, y: 0.1, w: 0.2, h: 0.2 })).status, 403);
   const before = (await api(DOCTOR, 'GET', `/api/patients/${pid}/oral-score`)).data;
   const m = await api(DOCTOR, 'POST', `/api/files/${fileId}/findings/manual`, { kind: 'bone_loss', label: 'Bone loss', tooth: 36, x: 0.1, y: 0.1, w: 0.2, h: 0.2, note: '38% of root length, stage III or IV', data: { points: [[1, 1], [2, 2], [3, 3]] } }); assert.equal(m.status, 201);
