@@ -76,16 +76,17 @@ jobs:
           net user dhsmoke | Select-String -Pattern "User name|Local Group|Account active"
           icacls C:\dh /grant "dhsmoke:(OI)(CI)F" /T /Q | Select-Object -Last 2
           if (Test-Path C:\dh\app\data) { Remove-Item -Recurse -Force C:\dh\app\data }
-          @"
-@echo off
-set DH_DATA_DIR=C:\dh\app\data
-set PORT=8080
-set HOST=127.0.0.1
-set DH_SEED_ON_EMPTY=1
-set DH_PG_DEBUG=1
-cd /d C:\dh\app
-C:\dh\app\node.exe launcher.js > C:\dh\stdout.log 2> C:\dh\stderr.log
-"@ | Set-Content -Encoding ascii C:\dh\run-as-user.bat
+          $bat = @(
+            '@echo off',
+            'set DH_DATA_DIR=C:\dh\app\data',
+            'set PORT=8080',
+            'set HOST=127.0.0.1',
+            'set DH_SEED_ON_EMPTY=1',
+            'set DH_PG_DEBUG=1',
+            'cd /d C:\dh\app',
+            'C:\dh\app\node.exe launcher.js > C:\dh\stdout.log 2> C:\dh\stderr.log'
+          )
+          Set-Content -Encoding ascii -Path C:\dh\run-as-user.bat -Value $bat
           icacls C:\dh\run-as-user.bat /grant "dhsmoke:F" | Out-Null
           $sec = ConvertTo-SecureString $pw -AsPlainText -Force
           $cred = New-Object System.Management.Automation.PSCredential("dhsmoke", $sec)
