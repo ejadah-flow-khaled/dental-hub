@@ -295,6 +295,21 @@ export function health(port, timeoutMs = 3000) {
     req.on('timeout', () => { req.destroy(); resolve(null); }); req.on('error', () => resolve(null));
   });
 }
+/** When the app does not answer, print what the machine itself says: the end of the service log and the state of the startup task. */
+export function printWhy(plan) {
+  try {
+    const lines = fs.existsSync(plan.serviceLog) ? fs.readFileSync(plan.serviceLog, 'utf8').trim().split('\n').slice(-40) : ['(no service log was written at all, so the service never reached its own first line)'];
+    console.log(`--- the end of ${plan.serviceLog}`);
+    for (const l of lines) console.log(l);
+  } catch (e) { console.log(`could not read the service log: ${e.message}`); }
+  if (plan.platform === 'win32') {
+    const r = spawnSync('schtasks', ['/Query', '/TN', plan.serviceName, '/V', '/FO', 'LIST'], { encoding: 'utf8' });
+    const keep = (r.stdout || r.stderr || '').split('\n').filter((l) => /TaskName|Status|Last Run Time|Last Result|Run As User|Task To Run|Scheduled Task State/i.test(l));
+    console.log('--- the startup task');
+    for (const l of keep) console.log(l.trim());
+  }
+}
+
 export async function waitHealth(plan, seconds, onTick = () => undefined) {
   const t0 = Date.now(); let last = null;
   while ((Date.now() - t0) / 1000 < seconds) { last = await health(plan.port); if (last?.ok) return last; await sleep(1000); const s = Math.round((Date.now() - t0) / 1000); if (s % 15 === 0) onTick(s); }
@@ -489,7 +504,7 @@ async function mainCli(argv) {
     const cfg = needSaved(), p = planFromConfig(cfg); out(p, tell(p.lang, 'starting')); await startService(p);
     out(p, tell(p.lang, 'waiting', { sample: cfg.seedSample && dbState(p.pgDir) === 'no database yet' ? tell(p.lang, 'sampleNote') : '' }));
     const seconds = Number(a.wait) || 1500, h = await waitHealth(p, seconds, (s) => out(p, tell(p.lang, 'stillWaiting', { s })));
-    if (!h?.ok) { out(p, tell(p.lang, 'notUp', { s: seconds, log: p.serviceLog })); process.exit(1); }
+    if (!h?.ok) { out(p, tell(p.lang, 'notUp', { s: seconds, log: p.serviceLog })); printWhy(p); process.exit(1); }
     for (const line of summary(p, h)) out(p, line); return;
   }
   if (cmd === 'update') { if (!a.source) throw new Error('--source <the unzipped new version> is needed'); const r = await update(needSaved(), { source: path.resolve(a.source), build: a.prebuilt ? prebuiltBuild(path.resolve(a.prebuilt)) : npmBuild, stamp: a.stamp, healthSeconds: Number(a.wait) || 600 }); console.log(JSON.stringify(r)); process.exit(r.ok ? 0 : 1); }
