@@ -101,6 +101,13 @@ jobs:
               if ($r.StatusCode -eq 200) { "the server answered on 8080 with $($r.StatusCode)"; $answered = $true; break }
             } catch { }
             $tick++
+            if ($tick -gt 4) {
+              $pf = "C:\dh\app\data\server.pid"
+              if (Test-Path $pf) {
+                $lp = (Get-Content $pf -Raw).Trim()
+                if ($lp -and -not (Get-Process -Id ([int]$lp) -ErrorAction SilentlyContinue)) { "the launcher process $lp has gone, so the server died"; break }
+              }
+            }
             if ($tick % 4 -eq 0) {
               "--- still waiting ($($tick * 5)s)"
               if (Test-Path C:\dh\stdout.log) { Get-Content C:\dh\stdout.log -Tail 3 | ForEach-Object { "  out: $_" } }
