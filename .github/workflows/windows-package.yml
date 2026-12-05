@@ -119,6 +119,24 @@ jobs:
           $built = (Get-ChildItem server\dist -Recurse -Filter *.js).Count
           Write-Host "server files in the published package: $published of $built built"
           if ($published -ne $built) { throw "the published package does not carry this build ($published of $built)" }
+          # Names, not just a count: a stale package with the same number of files must not pass.
+          $inZip = @{}
+          foreach ($line in $listing) { if ($line -match '\s(app\\.+)$') { $inZip[$Matches[1]] = $true } }
+          $distRoot = (Resolve-Path server\dist).Path
+          $missing = @()
+          Get-ChildItem server\dist -Recurse -Filter *.js | ForEach-Object {
+            $rel = 'app\server\dist\' + ($_.FullName.Substring($distRoot.Length + 1) -replace '/', '\')
+            if (-not $inZip.ContainsKey($rel)) { $missing += $rel }
+          }
+          Write-Host "server files missing from the published package: $($missing.Count)"
+          if ($missing.Count -gt 0) { throw ("the published package is missing built server files: " + ($missing -join ', ')) }
+          # The web bundle names carry a build hash, so their presence proves the package is this build.
+          $webMissing = @()
+          Get-ChildItem web\dist -Recurse -Filter *.js | ForEach-Object {
+            if (-not ($listing -match [regex]::Escape($_.Name))) { $webMissing += $_.Name }
+          }
+          Write-Host "web files missing from the published package: $($webMissing.Count)"
+          if ($webMissing.Count -gt 0) { throw ("the published package is missing this build's web files: " + ($webMissing -join ', ')) }
           $text = & $env:SEVENZIP e -so check\dental-hub-windows.zip 'app\scripts\install.mjs'
           if (-not ($text -match 'database asked to close first')) { throw 'the published installer is not this commit' }
           Write-Host 'the published package carries this commit'
