@@ -34,7 +34,9 @@ async function kindFor(a: Auth, raw: string): Promise<Kind> {
 function table(buf: Buffer) { try { return readTable(buf); } catch (e: any) { throw new BadRequestException(`The file could not be read: ${e.message}`); } }
 const refused = (e: unknown) => { if (e instanceof ImportRefused) throw new BadRequestException(e.message); throw e; };
 // the rows sent back to the screen: every row with an error or skipped, and the first rows that would be added or updated
-const shown = (rows: any[]) => [...rows.filter((r) => r.status === 'error' || r.status === 'skip').slice(0, 1000), ...rows.filter((r) => r.status === 'add' || r.status === 'update').slice(0, 30)].map(({ plan, ...r }) => r);
+/** Rows the screen lists: every problem, then every row kept with a warning (up to 1000 each), then a sample of 30 clean rows. */
+const problem = (r: any) => r.status === 'error' || r.status === 'skip', warned = (r: any) => !problem(r) && (r.warnings?.length ?? 0) > 0;
+const shown = (rows: any[]) => [...rows.filter(problem).slice(0, 1000), ...rows.filter(warned).slice(0, 1000), ...rows.filter((r) => !problem(r) && !warned(r)).slice(0, 30)].map(({ plan, ...r }) => r);
 
 /** Settings, Import and Settings, Go live. Import: IT and managers (settings.import). Undo and the go live list: IT (settings.groups.manage). */
 @Controller('api')

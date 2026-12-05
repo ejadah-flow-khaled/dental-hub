@@ -44,7 +44,9 @@ import { ar_lab } from './ar_lab';
 import { ar_ana } from './ar_ana';
 import { ar_sec } from './ar_sec';
 import { ar_cad3 } from './ar_cad3';
+import { ar_cad4 } from './ar_cad4';
 import { ar_face } from './ar_face';
+import { ar_face2 } from './ar_face2';
 import { ar_lab2 } from './ar_lab2';
 import { ar_portal } from './ar_portal';
 import { ar_msg } from './ar_msg';
@@ -54,6 +56,7 @@ import { ar_sec2 } from './ar_sec2';
 import { ar_auto } from './ar_auto';
 import { ar_stt } from './ar_stt';
 import { ar_impl } from './ar_impl';
+import { ar_cbct2 } from './ar_cbct2';
 import { ar_rad } from './ar_rad';
 import { ar_rad2 } from './ar_rad2';
 import { ar_fac } from './ar_fac';
@@ -100,7 +103,7 @@ export type Me = { user: any; org: any; orgs: any[]; branches: any[]; permission
 export type AppState = { me: Me; lang: Lang; setLang: (l: Lang) => void; branch: string; setBranch: (b: string) => void; t: (k: string) => string; can: (p: string) => boolean; lookups: any; reloadMe: () => void };
 export const AppCtx = createContext<AppState>(null as any);
 export const useApp = () => useContext(AppCtx);
-const AR: Dict = { ...ar_fac2, ...ar_live, ...ar_fix, ...ar_srv, ...ar_seg, ...ar_org, ...ar_day, ...ar_fac, ...ar_rad, ...ar_rad2, ...ar_impl, ...ar_stt, ...ar_auto, ...ar_sec2, ...ar_lab4, ...ar_lab3, ...ar_msg, ...ar_portal, ...ar_lab2, ...ar_face, ...ar_cad3, ...ar_sec, ...ar_ana, ...ar_lab, ...ar3, ...ar2, ...ar };
+const AR: Dict = { ...ar_fac2, ...ar_live, ...ar_fix, ...ar_srv, ...ar_seg, ...ar_org, ...ar_day, ...ar_fac, ...ar_rad, ...ar_rad2, ...ar_impl, ...ar_cbct2, ...ar_stt, ...ar_auto, ...ar_sec2, ...ar_lab4, ...ar_lab3, ...ar_msg, ...ar_portal, ...ar_lab2, ...ar_face, ...ar_face2, ...ar_cad4, ...ar_cad3, ...ar_sec, ...ar_ana, ...ar_lab, ...ar3, ...ar2, ...ar };
 /** Screen texts that still lack Arabic are collected here, so a test run can list them. */
 export const missingArabic = new Set<string>();
 const WORD = /^[a-z]+(_[a-z]+)*$/, EN: Dict = { cbct: 'CBCT', sms: 'SMS', whatsapp: 'WhatsApp', in_lab: 'At the lab', try_in: 'Try in', won: 'Became a patient' };

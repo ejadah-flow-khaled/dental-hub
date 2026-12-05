@@ -1,5 +1,9 @@
 # Desktop version and installers
 
+**Decision of 5 December 2026 (docs/DECISIONS.md, item 3):** the desktop version is the web app installed from Chrome or Edge as its own window, through `web/public/manifest.webmanifest`. There is no separate program to build or sign. The Tauri shell described below is parked: it stays in `desktop/` but is not built or shipped. The Windows install for clinics is the owner's `scripts/install.mjs` (docs/INSTALL.md).
+
+## Parked: the Tauri shell
+
 The web app works alone in any browser. The desktop version is only a shell around the same web app, for a clinic that wants one computer with no internet.
 
 ## What the installer carries

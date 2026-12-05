@@ -18,7 +18,9 @@ const F = (key: string, label: string, label_ar: string, guesses: string[], requ
 export const FIELDS: Record<Kind, Field[]> = {
   patients: [
     F('file_no', 'File number', 'رقم الملف', ['file', 'file no', 'file number', 'patient no', 'patient number', 'patient id', 'id', 'code', 'رقم الملف', 'رقم المريض', 'كود', 'الكود', 'ملف']),
-    F('name', 'Name', 'الاسم', ['name', 'full name', 'patient', 'patient name', 'الاسم', 'اسم المريض', 'الاسم بالكامل', 'المريض'], true),
+    F('name', 'Name', 'الاسم', ['name', 'full name', 'patient', 'patient name', 'الاسم', 'اسم المريض', 'الاسم بالكامل', 'المريض']),
+    F('first_name', 'First name', 'الاسم الأول', ['first name', 'firstname', 'given name', 'الاسم الاول', 'الاسم الأول']),
+    F('last_name', 'Last name', 'اسم العيلة', ['last name', 'lastname', 'family name', 'surname', 'اسم العائله', 'اسم العيله', 'اللقب']),
     F('name_en', 'Name in English', 'الاسم بالإنجليزي', ['english name', 'name english', 'name (english)', 'الاسم بالانجليزي', 'الاسم انجليزي']),
     F('phone', 'Mobile', 'الموبايل', ['mobile', 'phone', 'mobile number', 'phone number', 'tel', 'telephone', 'cell', 'whatsapp', 'الموبايل', 'المحمول', 'رقم الموبايل', 'التليفون', 'الهاتف', 'رقم التليفون', 'تليفون', 'موبايل', 'واتساب']),
     F('phone2', 'Second phone', 'تليفون تاني', ['phone 2', 'second phone', 'other phone', 'home phone', 'تليفون 2', 'هاتف 2', 'تليفون اخر', 'تليفون آخر']),
@@ -31,6 +33,15 @@ export const FIELDS: Record<Kind, Field[]> = {
     F('medical_alert', 'Medical alert', 'تنبيه طبي', ['medical alert', 'alert', 'allergy', 'allergies', 'medical notes', 'تنبيه طبي', 'حساسية', 'امراض', 'أمراض مزمنة']),
     F('referral', 'Referral source', 'مصدر الإحالة', ['referral', 'source', 'how did you hear', 'referred by', 'مصدر الاحالة', 'المصدر', 'عرفتنا ازاي']),
     F('insurance_company', 'Insurance company', 'شركة التأمين', ['insurance', 'insurance company', 'insurer', 'التأمين', 'شركة التأمين', 'شركة التامين']),
+    // kept in the patient's notes: what the old system knew that has no column of its own here
+    F('title', 'Title', 'اللقب', ['title', 'اللقب']),
+    F('nationality', 'Nationality', 'الجنسية', ['nationality', 'الجنسيه', 'الجنسية']),
+    F('country', 'Country', 'البلد', ['country', 'البلد', 'الدوله', 'الدولة']),
+    F('referral_details', 'Referral details', 'تفاصيل الإحالة', ['referral details', 'referred by details', 'تفاصيل الاحاله']),
+    F('tags', 'Tags', 'الوسوم', ['tags', 'patient tags', 'patienttags', 'الوسوم']),
+    F('doctor_name', 'Doctor in the old system', 'الدكتور في السيستم القديم', ['doctor', 'dentist', 'الدكتور', 'الطبيب']),
+    F('registered_on', 'Registered on', 'اتسجل في', ['created', 'registered', 'registration date', 'تاريخ التسجيل']),
+    F('old_balance', 'Balance left in the old system', 'المتبقي في السيستم القديم', ['remaining', 'balance due', 'amount due', 'المتبقي', 'الباقي']),
   ],
   procedures: [
     F('code', 'Code', 'الكود', ['code', 'procedure code', 'الكود', 'كود الإجراء']),
@@ -52,13 +63,14 @@ export const FIELDS: Record<Kind, Field[]> = {
     F('patient_file_no', 'Patient file number', 'رقم ملف المريض', ['file', 'file no', 'file number', 'patient file', 'patient no', 'رقم الملف', 'رقم ملف المريض']),
     F('patient_phone', 'Patient mobile', 'موبايل المريض', ['mobile', 'phone', 'patient phone', 'patient mobile', 'الموبايل', 'التليفون', 'موبايل المريض']),
     F('date', 'Date', 'التاريخ', ['date', 'day', 'appointment date', 'التاريخ', 'اليوم', 'تاريخ الميعاد'], true),
-    F('time', 'Time', 'الساعة', ['time', 'start', 'start time', 'hour', 'الساعة', 'الوقت', 'ميعاد'], true),
+    F('time', 'Time', 'الساعة', ['time', 'start', 'start time', 'hour', 'الساعة', 'الوقت', 'ميعاد']),   // may be empty when the date column also holds the time
     F('minutes', 'Minutes', 'المدة بالدقايق', ['minutes', 'duration', 'length', 'المدة', 'الدقائق', 'المدة بالدقايق']),
     F('doctor', 'Doctor', 'الدكتور', ['doctor', 'dentist', 'provider', 'الدكتور', 'الطبيب']),
     F('room', 'Room', 'الغرفة', ['room', 'chair', 'operatory', 'الغرفة', 'الكرسي', 'العيادة']),
     F('visit_type', 'Visit type', 'نوع الزيارة', ['visit type', 'type', 'reason', 'نوع الزيارة', 'النوع', 'سبب الزيارة']),
     F('branch', 'Branch', 'الفرع', ['branch', 'الفرع']),
     F('note', 'Note', 'ملاحظة', ['note', 'notes', 'comment', 'ملاحظة', 'ملاحظات']),
+    F('status', 'Status in the old system', 'الحالة في السيستم القديم', ['status', 'appointment status', 'الحاله', 'الحالة']),
   ],
 };
 
@@ -68,10 +80,32 @@ export const westernDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => String(
 const norm = (s: string) => westernDigits(s).toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /** The best column for each field, from the headings, in English or Arabic. */
+/**
+ * Exports of other clinic systems that are recognised by their headings, with the column for each of our fields.
+ * Dentolize: the patient list export (Patients, CSV, 73 columns), read from a real export on 5 December 2026. Its "ID" is the
+ * system's own patient number and becomes our file number; "Patient ID" is a free field that is mostly empty. "National ID" is
+ * deliberately not imported. The appointment columns are the patient's last appointment, used by the appointments import.
+ */
+export const KNOWN_EXPORTS: { name: string; signature: string[]; columns: Partial<Record<Kind, Record<string, string>>> }[] = [{
+  name: 'Dentolize',
+  signature: ['Phone Number Valid', 'Last Appointment Status', 'Price List Group', 'Remaining Pulses / Sessions'],
+  columns: {
+    patients: { file_no: 'ID', first_name: 'First Name', last_name: 'Last Name', phone: 'Phone Number', phone2: 'Secondary Number', email: 'Email', gender: 'Gender', birth_date: 'Date of Birth', address: 'Address', branch: 'Branch', referral: 'Referral', notes: 'Details', insurance_company: 'Insurance Company', title: 'Title', nationality: 'Nationality', country: 'Country', referral_details: 'Referral Details', tags: 'patientTags', doctor_name: 'Doctor', registered_on: 'Created', old_balance: 'Remaining' },
+    appointments: { patient_file_no: 'ID', patient_phone: 'Phone Number', date: 'Last Appointment Date', room: 'Last Appointment Room', branch: 'Branch', status: 'Last Appointment Status' },
+  },
+}];
+export function knownExport(headers: string[]) {
+  const H = new Set(headers.map(norm));
+  return KNOWN_EXPORTS.find((e) => e.signature.every((h) => H.has(norm(h)))) ?? null;
+}
+
 export function guessMapping(kind: Kind, headers: string[]): Record<string, number> {
   const out: Record<string, number> = {}, used = new Set<number>(), H = headers.map(norm);
+  const known = knownExport(headers)?.columns[kind];
+  if (known) { for (const [key, h] of Object.entries(known)) { const i = H.indexOf(norm(h)); if (i >= 0) out[key] = i; } return out; }
   for (const exact of [true, false]) for (const f of FIELDS[kind]) {
     if (out[f.key] !== undefined) continue;
+    if (!exact && f.key === 'name' && (out.first_name !== undefined || out.last_name !== undefined)) continue;
     const g = f.guesses.map(norm);
     const i = H.findIndex((h, j) => !used.has(j) && h && (exact ? g.includes(h) : g.some((x) => x.length > 3 && (h.includes(x) || x.includes(h)))));
     if (i >= 0) { out[f.key] = i; used.add(i); }
@@ -81,12 +115,14 @@ export function guessMapping(kind: Kind, headers: string[]): Record<string, numb
 
 /** An Egyptian number given locally (01x...) becomes +20...; a number with 00 or + keeps its country code. */
 export function normalisePhone(raw: string): string | null {
-  let s = westernDigits(raw).replace(/[\s\-().]/g, '');
+  let s = westernDigits(raw).replace(/[\s\-()._]/g, '');   // Dentolize writes +20_1012345678
   if (!s) return null;
   if (s.startsWith('00')) s = '+' + s.slice(2);
+  s = s.replace(/^\+?200(1[0125]\d{8})$/, '+20$1');   // a local leading zero kept after the country code: +20 01012345678
   if (/^0?1[0125]\d{8}$/.test(s)) s = '+20' + s.replace(/^0/, '');
   else if (/^20 ?1[0125]\d{8}$/.test(s)) s = '+' + s;
   else if (/^0[2-9]\d{7,8}$/.test(s)) s = '+20' + s.slice(1);   // a landline with its area code
+  if (s.startsWith('+20')) return /^\+20(1[0125]\d{8}|[2-9]\d{7,8})$/.test(s) ? s : null;   // Egypt: a mobile of 10 digits, or a landline with its area code
   return /^\+\d{8,15}$/.test(s) ? s : null;
 }
 
@@ -136,7 +172,7 @@ function parseCategory(raw: string): string | null | 'bad' {
 }
 
 // ---------- the result of one row
-export type RowResult = { line: number; status: 'add' | 'update' | 'skip' | 'error'; reason?: string; value?: string; label?: string; plan?: any };
+export type RowResult = { line: number; status: 'add' | 'update' | 'skip' | 'error'; reason?: string; value?: string; label?: string; plan?: any; warnings?: string[] };
 export type Analysis = { kind: Kind; rows_total: number; add: number; update: number; skip: number; error: number; rows: RowResult[]; notes: string[] };
 export class ImportRefused extends Error {}
 
@@ -149,7 +185,11 @@ export const REASONS = {
   badFileNo: 'The file number is not a whole number',
   badEmail: 'The email address is not valid',
   unknownBranch: 'There is no branch with this name',
-  dupInFile: 'The same file number or mobile number is already on an earlier row of this file',
+  dupInFile: 'The same file number, or the same name with the same mobile number, is already on an earlier row of this file',
+  noNameColumn: 'Choose a column for the name, or for the first and last name',
+  cancelledInFile: 'The appointment is canceled, missed or done in the old system: skipped',
+  waitingList: 'The patient is on the waiting list in the old system, with no booked time: skipped',
+  noAppointment: 'This row has no appointment: skipped',
   existsSkip: 'A patient with this file number or mobile number already exists: skipped as chosen',
   twoPatients: 'The file number and the mobile number belong to two different patients',
   noPrice: 'The price is missing or not a number',
@@ -168,6 +208,14 @@ export const REASONS = {
   unknownRoom: 'There is no room with this name in that branch',
   unknownVisitType: 'There is no visit type with this name',
   apptExists: 'This patient already has an appointment at this time: skipped',
+  // warnings: the row is kept and what could not be used is said
+  warnPhone: 'The mobile number is not valid: the patient is kept without it, and the number as written is in the notes',
+  warnPhone2: 'The second phone is not valid: it is kept in the notes',
+  warnBirth: 'The birth date is not valid or not possible: the patient is kept without it',
+  warnGender: 'The gender is not male or female: the patient is kept without it',
+  warnEmail: 'The email address is not valid: the patient is kept without it',
+  warnSharedPhone: 'Another person on this file has the same mobile number (a family number): both are kept',
+  warnRoom: 'There is no room with this name in that branch: the appointment is kept without a room',
   tooMany: `The file has more than ${MAX_ROWS.toLocaleString('en')} rows. Split it into smaller files`,
 };
 
@@ -183,30 +231,53 @@ async function branchFinder(q: Q, a: Auth) {
 // ---------- analysis per kind
 async function analysePatients(c: Ctx): Promise<RowResult[]> {
   const { q, a } = c, br = await branchFinder(q, a);
-  const existing: any[] = await q(`select p.id, p.file_no, pe.phone from patients p join persons pe on pe.id = p.person_id where p.deleted_at is null`);
-  const byFile = new Map<number, string>(existing.map((r) => [Number(r.file_no), r.id])), byPhone = new Map<string, string>();
-  for (const r of existing) if (r.phone && !byPhone.has(r.phone)) byPhone.set(r.phone, r.id);
-  const seenFile = new Map<number, number>(), seenPhone = new Map<string, number>(), out: RowResult[] = [];
+  const existing: any[] = await q(`select p.id, p.file_no, pe.phone, pe.full_name from patients p join persons pe on pe.id = p.person_id where p.deleted_at is null`);
+  const byFile = new Map<number, string>(existing.map((r) => [Number(r.file_no), r.id])), byPhoneName = new Map<string, string>();
+  // an existing patient is the same person when the file number matches, or when both the mobile number and the name match:
+  // in Egypt a family often shares one mobile number, so a number alone never merges two people
+  for (const r of existing) if (r.phone) byPhoneName.set(`${r.phone}|${norm(r.full_name ?? '')}`, r.id);
+  const seenFile = new Map<number, number>(), seenPhone = new Map<string, Map<string, number>>(), out: RowResult[] = [];
+  const today = new Date().toISOString().slice(0, 10);
   c.table.rows.forEach((row, i) => {
-    const line = i + 2, name = cell(c, row, 'name'), rawPhone = cell(c, row, 'phone'), rawPhone2 = cell(c, row, 'phone2'), rawFile = westernDigits(cell(c, row, 'file_no')), rawBirth = cell(c, row, 'birth_date'), rawGender = cell(c, row, 'gender'), email = cell(c, row, 'email'), rawBranch = cell(c, row, 'branch');
+    const line = i + 2, v = (k: string) => cell(c, row, k);
+    const name = v('name') || [v('first_name'), v('last_name')].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+    const rawPhone = v('phone'), rawPhone2 = v('phone2'), rawFile = westernDigits(v('file_no')), rawBirth = v('birth_date'), rawGender = v('gender'), rawEmail = v('email'), rawBranch = v('branch');
     const err = (reason: string, value?: string) => out.push({ line, status: 'error', reason, value, label: name || undefined });
+    const warnings: string[] = [], extra: string[] = [], shown: string[] = [];
     if (!name) return err(REASONS.noName);
-    const phone = rawPhone ? normalisePhone(rawPhone) : null; if (rawPhone && !phone) return err(REASONS.badPhone, rawPhone);
-    const phone2 = rawPhone2 ? normalisePhone(rawPhone2) : null; if (rawPhone2 && !phone2) return err(REASONS.badPhone, rawPhone2);
+    let phone = rawPhone ? normalisePhone(rawPhone) : null; if (rawPhone && !phone) { warnings.push(REASONS.warnPhone); extra.push(`Mobile as written in the old system: ${rawPhone}`); shown.push(rawPhone); }
+    const phone2 = rawPhone2 ? normalisePhone(rawPhone2) : null; if (rawPhone2 && !phone2) { warnings.push(REASONS.warnPhone2); extra.push(`Second phone as written in the old system: ${rawPhone2}`); shown.push(rawPhone2); }
     const fileNo = rawFile ? Number(rawFile.replace(/\.0+$/, '')) : null; if (rawFile && !(Number.isInteger(fileNo) && fileNo! > 0 && fileNo! < 2e9)) return err(REASONS.badFileNo, rawFile);
-    const birth = rawBirth ? parseDate(rawBirth) : null; if (rawBirth && !birth) return err(REASONS.badDate, rawBirth);
-    if (birth && birth > new Date().toISOString().slice(0, 10)) return err(REASONS.futureBirth, rawBirth);
-    const gender = parseGender(rawGender); if (gender === 'bad') return err(REASONS.badGender, rawGender);
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return err(REASONS.badEmail, email);
+    let birth = rawBirth ? parseDate(rawBirth) : null; if (rawBirth && (!birth || birth > today)) { birth = null; warnings.push(REASONS.warnBirth); shown.push(rawBirth); }
+    let gender = parseGender(rawGender); if (gender === 'bad') { gender = null; warnings.push(REASONS.warnGender); shown.push(rawGender); }
+    let email: string | null = rawEmail || null; if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { warnings.push(REASONS.warnEmail); extra.push(`Email as written in the old system: ${email}`); shown.push(email); email = null; }
     const branch = rawBranch ? br.find(rawBranch) : br.first; if (!branch) return err(REASONS.unknownBranch, rawBranch);
-    if ((fileNo && seenFile.has(fileNo)) || (phone && seenPhone.has(phone))) return err(REASONS.dupInFile, `${fileNo ?? ''} ${phone ?? ''}`.trim());
-    if (fileNo) seenFile.set(fileNo, line); if (phone) seenPhone.set(phone, line);
-    const hitFile = fileNo ? byFile.get(fileNo) : undefined, hitPhone = phone ? byPhone.get(phone) : undefined;
+    if (fileNo && seenFile.has(fileNo)) return err(REASONS.dupInFile, String(fileNo));
+    const nn = norm(name);
+    if (phone) {
+      const names = seenPhone.get(phone) ?? new Map<string, number>();
+      if (names.has(nn)) return err(REASONS.dupInFile, `${name} ${phone}`);
+      if (names.size) warnings.push(REASONS.warnSharedPhone);
+      names.set(nn, line); seenPhone.set(phone, names);
+    }
+    if (fileNo) seenFile.set(fileNo, line);
+    const hitFile = fileNo ? byFile.get(fileNo) : undefined, hitPhone = phone ? byPhoneName.get(`${phone}|${nn}`) : undefined;
     if (hitFile && hitPhone && hitFile !== hitPhone) return err(REASONS.twoPatients, `${fileNo} ${phone}`);
-    const values = { name, name_en: cell(c, row, 'name_en') || null, phone, phone2, birth, gender, email: email || null, address: cell(c, row, 'address') || null, branch, file_no: fileNo, notes: cell(c, row, 'notes') || null, medical_alert: cell(c, row, 'medical_alert') || null, referral: cell(c, row, 'referral') || null, insurance_company: cell(c, row, 'insurance_company') || null };
-    const hit = hitFile ?? hitPhone;
-    if (hit) return void out.push(c.onExisting === 'update' ? { line, status: 'update', label: name, plan: { id: hit, values } } : { line, status: 'skip', reason: REASONS.existsSkip, label: name });
-    out.push({ line, status: 'add', label: name, plan: { values } });
+    // what the old system knew that has no column here goes into the notes, one line each, so nothing is lost
+    const title = v('title'), nat = v('nationality'), country = v('country'), refd = v('referral_details'), tags = v('tags'), doc = v('doctor_name'), reg = v('registered_on'), bal = v('old_balance');
+    if (title) extra.push(`Title: ${title}`);
+    if (nat && !/^(eg|egypt|egyptian|مصر|مصري)$/i.test(nat)) extra.push(`Nationality: ${nat}`);
+    if (country && !/^(eg|egypt|مصر)$/i.test(country)) extra.push(`Country: ${country}`);
+    if (refd) extra.push(`Referral details: ${refd}`);
+    if (tags) extra.push(`Tags in the old system: ${tags}`);
+    if (doc) extra.push(`Doctor in the old system: ${doc}`);
+    if (reg) { const d = parseDate(reg); extra.push(`Registered in the old system on ${d ?? reg}`); }
+    if (bal) { const m = parseMoney(bal); if (m) extra.push(`Balance left in the old system: ${m} (not imported as an invoice)`); }
+    const notes = [v('notes'), ...extra].filter(Boolean).join('\n') || null;
+    const values = { name, name_en: v('name_en') || null, phone, phone2, birth, gender, email, address: v('address') || null, branch, file_no: fileNo, notes, medical_alert: v('medical_alert') || null, referral: v('referral') || null, insurance_company: v('insurance_company') || null };
+    const hit = hitFile ?? hitPhone, w = warnings.length ? { warnings, value: shown.join(' | ') || undefined } : {};
+    if (hit) return void out.push(c.onExisting === 'update' ? { line, status: 'update', label: name, plan: { id: hit, values }, ...w } : { line, status: 'skip', reason: REASONS.existsSkip, label: name });
+    out.push({ line, status: 'add', label: name, plan: { values }, ...w });
   });
   return out;
 }
@@ -265,22 +336,31 @@ async function analyseAppointments(c: Ctx): Promise<RowResult[]> {
   for (const [i, row] of c.table.rows.entries()) {
     const line = i + 2, rawFile = westernDigits(cell(c, row, 'patient_file_no')).replace(/\.0+$/, ''), rawPhone = cell(c, row, 'patient_phone');
     const err = (reason: string, value?: string) => out.push({ line, status: 'error', reason, value });
+    const rawStatus = norm(cell(c, row, 'status'));
+    // an export of patients with their last appointment has rows for patients who never had one
+    if (!cell(c, row, 'date') && !cell(c, row, 'time') && !rawStatus) { out.push({ line, status: 'skip', reason: REASONS.noAppointment }); continue; }
     if (!rawFile && !rawPhone) { err(REASONS.noPatientKey); continue; }
-    const phone = rawPhone ? normalisePhone(rawPhone) : null; if (rawPhone && !phone) { err(REASONS.badPhone, rawPhone); continue; }
-    const patient = (rawFile && byFile.get(Number(rawFile))) || (phone && byPhone.get(phone)); if (!patient) { err(REASONS.unknownPatient, rawFile || rawPhone); continue; }
+    // the file number decides first; the mobile number is only read when the file number finds nobody
+    const byFileNo = rawFile ? byFile.get(Number(rawFile)) : undefined, phone = !byFileNo && rawPhone ? normalisePhone(rawPhone) : null;
+    if (!byFileNo && rawPhone && !phone) { err(REASONS.badPhone, rawPhone); continue; }
+    const patient = byFileNo || (phone && byPhone.get(phone)); if (!patient) { err(REASONS.unknownPatient, rawFile || rawPhone); continue; }
+    if (rawStatus && /^(cancel|canceled|cancelled|no show|noshow|missed|completed|done|ملغي|ملغى|لم يحضر|تم)$/.test(rawStatus)) { out.push({ line, status: 'skip', reason: REASONS.cancelledInFile, value: cell(c, row, 'status') }); continue; }
+    if (rawStatus && /^(waiting list|waitlist|waiting|قائمة الانتظار|انتظار)$/.test(rawStatus)) { out.push({ line, status: 'skip', reason: REASONS.waitingList, value: cell(c, row, 'status') }); continue; }
     const date = parseDate(cell(c, row, 'date')); if (!date) { err(REASONS.badDate, cell(c, row, 'date')); continue; }
-    const time = parseTime(cell(c, row, 'time')); if (!time) { err(REASONS.badTime, cell(c, row, 'time')); continue; }
+    // the time may sit in its own column, or in the date column after the date (07/12/2026 18:00:00)
+    const rawTime = cell(c, row, 'time') || (/\s(\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm|ص|م)?)\s*$/i.exec(cell(c, row, 'date'))?.[1] ?? '');
+    const time = parseTime(rawTime); if (!time) { err(REASONS.badTime, rawTime); continue; }
     const rawBranch = cell(c, row, 'branch'), branch = rawBranch ? br.find(rawBranch) : br.first; if (!branch) { err(REASONS.unknownBranch, rawBranch); continue; }
     const rawVt = cell(c, row, 'visit_type'), vt = rawVt ? byName(vts, rawVt) : undefined; if (rawVt && !vt) { err(REASONS.unknownVisitType, rawVt); continue; }
     const rawMin = westernDigits(cell(c, row, 'minutes')), minutes = rawMin ? Number(rawMin) : vt?.minutes ?? 30; if (!(Number.isInteger(minutes) && minutes >= 5 && minutes <= 480)) { err(REASONS.badMinutes, rawMin); continue; }
     const rawDoc = cell(c, row, 'doctor'), doc = rawDoc ? byName(docs, rawDoc) : undefined; if (rawDoc && !doc) { err(REASONS.unknownDoctor, rawDoc); continue; }
-    const rawRoom = cell(c, row, 'room'), room = rawRoom ? byName(rooms.filter((r) => r.branch_id === branch), rawRoom) : undefined; if (rawRoom && !room) { err(REASONS.unknownRoom, rawRoom); continue; }
+    const rawRoom = cell(c, row, 'room'), room = rawRoom ? byName(rooms.filter((r) => r.branch_id === branch), rawRoom) : undefined, warnings = rawRoom && !room ? [REASONS.warnRoom] : undefined;
     // the clinic's own time zone decides what "9:30 on 7 December" means
     const [{ starts }] = await q("select (($1 || ' ' || $2)::timestamp at time zone o.timezone) as starts from organisations o where o.id = $3", [date, time, a.orgId]);
     if (new Date(starts).getTime() <= now) { err(REASONS.past, `${date} ${time}`); continue; }
     const [dup] = await q("select 1 from appointments where patient_id = $1 and starts_at = $2 and status not in ('canceled') limit 1", [patient, starts]);
     if (dup) { out.push({ line, status: 'skip', reason: REASONS.apptExists, value: `${date} ${time}` }); continue; }
-    out.push({ line, status: 'add', label: `${date} ${time}`, plan: { values: { patient, starts, minutes, branch, doctor: doc?.id ?? null, room: room?.id ?? null, visit_type: vt?.id ?? null, note: cell(c, row, 'note') || null } } });
+    out.push({ line, status: 'add', label: `${date} ${time}`, plan: { values: { patient, starts, minutes, branch, doctor: doc?.id ?? null, room: room?.id ?? null, visit_type: vt?.id ?? null, note: cell(c, row, 'note') || null } }, ...(warnings ? { warnings, value: rawRoom } : {}) });
   }
   return out;
 }
@@ -292,11 +372,16 @@ export async function analyse(q: Q, a: Auth, kind: Kind, table: Table, mapping: 
   const missing = FIELDS[kind].filter((f) => f.required && !(mapping[f.key] >= 0) && !(kind === 'appointments' && false)).map((f) => f.label);
   if (missing.length) throw new ImportRefused(`Choose a column for: ${missing.join(', ')}`);
   if (kind === 'appointments' && !(mapping.patient_file_no >= 0) && !(mapping.patient_phone >= 0)) throw new ImportRefused(REASONS.noPatientKey);
+  if (kind === 'patients' && !(mapping.name >= 0) && !(mapping.first_name >= 0) && !(mapping.last_name >= 0)) throw new ImportRefused(REASONS.noNameColumn);
   const rows = await ANALYSE[kind]({ q, a, table, mapping, onExisting });
   const count = (s: RowResult['status']) => rows.filter((r) => r.status === s).length, notes: string[] = [];
   if (kind === 'procedures' && !(mapping.category >= 0)) notes.push('No category column: new procedures are put under Restoration. Change them in Settings, Procedures and prices.');
   if (kind === 'staff') notes.push('New users get a temporary password, shown once after the import. They change it in My account.');
   if (kind === 'appointments') notes.push('Appointments are not checked against each other for overlaps: the calendar shows any overlap.');
+  const known = knownExport(table.headers);
+  if (known?.name === 'Dentolize' && kind === 'patients') notes.push('Dentolize export recognised: its patient number (ID) becomes the file number, first and last name are joined, the national ID is not imported, and the title, nationality, referral details, tags, doctor, registration date and any balance left are written in the patient\'s notes. Balances are not imported as invoices.');
+  if (known?.name === 'Dentolize' && kind === 'appointments') notes.push('Dentolize export recognised: each patient\'s last appointment is read; only future ones that are not canceled, missed or done are imported. Import the patients from the same file first.');
+  const warned = rows.filter((r) => r.warnings?.length).length; if (warned) notes.push(`${warned} rows are kept with a warning: open the list below to see what was left out.`);
   return { kind, rows_total: table.rows.length, add: count('add'), update: count('update'), skip: count('skip'), error: count('error'), rows, notes };
 }
 

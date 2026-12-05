@@ -6,18 +6,19 @@ import { Auth, CurrentAuth, Perm, allowedBranch } from '../core/auth';
 import { FILES_DIR } from './records.controller';
 import { SliceHead, sliceHead, sortSlices } from '../core/volread';
 import { Grid, Slices, checkPlan, cleanPlan, slicesNeeded } from '../core/implant3d';
+import { crestOnAxis, widthSlices } from '../core/cbct2';
 
 /**
  * Implant planning on a CBCT study. The plan itself is a design of kind "implant" (saved through the usual designs address, with versions and review);
  * this controller measures a plan against the dentist's own marks and reads the grey values around each implant from the scan on this server.
- * Nothing here finds the nerve canal or any other structure.
+ * The automatic attempt to find the nerve canal is in cbct2.controller.ts; this controller never uses such a canal before the dentist accepts it.
  */
-type Head = { path: string; head: SliceHead };
-type Scan = Grid & { heads: Head[]; spacingKnown: boolean; skipped: number };
+export type Head = { path: string; head: SliceHead };
+export type Scan = Grid & { heads: Head[]; spacingKnown: boolean; skipped: number };
 const scans = new Map<string, { at: number; scan: Scan }>();   // the slice order of the last few studies, kept for ten minutes so that repeated checks are quick
 
 /** Reads the facts of every slice of a study (not the pictures) and puts the slices in order, lowest first. */
-async function openScan(key: string, paths: string[]): Promise<Scan> {
+export async function openScan(key: string, paths: string[]): Promise<Scan> {
   const hit = scans.get(key); if (hit && Date.now() - hit.at < 600000) return hit.scan;
   const heads: Head[] = []; let skipped = 0;
   for (let i = 0; i < paths.length; i += 8) await Promise.all(paths.slice(i, i + 8).map(async (p) => { try { heads.push({ path: p, head: sliceHead(await fs.readFile(p)) }); } catch { skipped++; } }));
@@ -30,7 +31,7 @@ async function openScan(key: string, paths: string[]): Promise<Scan> {
   return scan;
 }
 /** The values of one slice, with the file's own scale applied. */
-async function loadSlice(h: Head): Promise<Float32Array> {
+export async function loadSlice(h: Head): Promise<Float32Array> {
   const buf = await fs.readFile(h.path), { width, height, bits, signed, slope, intercept, pixelAt } = h.head, out = new Float32Array(width * height);
   for (let n = 0; n < out.length; n++) { const raw = bits === 8 ? buf[pixelAt + n] : signed ? buf.readInt16LE(pixelAt + n * 2) : buf.readUInt16LE(pixelAt + n * 2); out[n] = raw * slope + intercept; }
   return out;
@@ -65,7 +66,10 @@ export class Implant3dController {
     });
     if (files.length < 2) throw new BadRequestException('This study has too few DICOM slices');
     const scan = await openScan(`${a.orgId}:${b.study_id}:${files.length}`, files.map((f: any) => join(FILES_DIR, a.orgId, f.id)));
-    const grid: Grid = { nx: scan.nx, ny: scan.ny, nz: scan.nz, dx: scan.dx, dy: scan.dy, dz: scan.dz }, need = slicesNeeded(plan, grid), loaded = new Map<number, Float32Array>();
+    const grid: Grid = { nx: scan.nx, ny: scan.ny, nz: scan.nz, dx: scan.dx, dy: scan.dy, dz: scan.dz }, loaded = new Map<number, Float32Array>();
+    let need = slicesNeeded(plan, grid);
+    if (plan.extra.curve) { const lines = [...plan.implants.map((im) => ({ top: crestOnAxis(im.entry, im.tip, im.crest), axis: [im.tip[0] - im.entry[0], im.tip[1] - im.entry[1], im.tip[2] - im.entry[2]] as [number, number, number], radius: im.diameter / 2 })), ...plan.extra.refs.map((p) => ({ top: p, axis: [0, 0, -1] as [number, number, number], radius: 0 }))];
+      const w = widthSlices(lines, plan.extra.width_levels, grid); if (w) need = need ? [Math.min(need[0], w[0]), Math.max(need[1], w[1])] : w; }   // the bone thickness reads around the crest of each implant and each reference line
     if (need) { if (need[1] - need[0] > 400) throw new BadRequestException('These implants span too many slices to read at once'); for (let k = need[0]; k <= need[1]; k++) loaded.set(k, await loadSlice(scan.heads[k])); }
     const slices: Slices = { ...grid, slice: (k) => loaded.get(k) ?? null };
     try { return { ...checkPlan(b, grid, slices), scan: { voxel_mm: [scan.dx, scan.dy, scan.dz], size: [scan.nx, scan.ny, scan.nz], spacing_known: scan.spacingKnown, slices_left_out: scan.skipped } }; } catch (e: any) { throw new BadRequestException(e.message); }

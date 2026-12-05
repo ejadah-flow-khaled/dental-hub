@@ -129,7 +129,8 @@ export function EmailFixList() {
 
 /** In the patient file: the open item, if any, with the same actions. */
 export function EmailFixBar({ patientId, onChange }: { patientId: string; onChange?: () => void }) {
-  const td = useTd(), [key, setKey] = useState(0), { data } = useLoad<any>(`/api/patients/${patientId}/email-fix`, [patientId, key]), [notice, setNotice] = useState(''), result = useResultText();
+  // the server answers only users who may send or read messages; others (a dentist, for example) are not asked, so no 403 in their browser
+  const { can } = useApp(), td = useTd(), [key, setKey] = useState(0), { data } = useLoad<any>(can('messages.send') || can('logs.messages.view') ? `/api/patients/${patientId}/email-fix` : null, [patientId, key]), [notice, setNotice] = useState(''), result = useResultText();
   if (!data) return notice ? <div className="banner ok" role="status" data-box="patient-email-fix">{notice}</div> : null;
   return <div className="banner warn col" role="alert" data-box="patient-email-fix" style={{ gap: 6 }}>
     <span>{td(data.kind === 'refused' ? 'The last email to this address came back: the mail server refused it. Nothing more is sent to it until the address is fixed.' : 'Mail to this address was delayed three times in three days. Check the address with the patient.')} <span className="num muted" dir="ltr">{data.address} · {data.reason}</span>{data.assigned_name && <small className="muted"> · {td('Given to')} {data.assigned_name}</small>}</span>

@@ -26,6 +26,9 @@ before(async () => {
   orgId = (await pool.query("select id from organisations where name like 'Smile%'")).rows[0].id;
   const rows = (await api(IT, 'GET', '/api/dashboard/today')).data.appointments;
   live = rows.find((a: any) => ['checked_in', 'in_progress'].includes(a.status)); locked = rows.find((a: any) => a.status === 'confirmed' && a.patient_id !== live.patient_id);
+  // after the clinic day the sample may have no confirmed visit left today: any patient of today with no open visit proves the same rule
+  const open = new Set(rows.filter((a: any) => ['checked_in', 'in_progress'].includes(a.status)).map((a: any) => a.patient_id));
+  if (!locked) locked = rows.find((a: any) => a.patient_id && !open.has(a.patient_id) && ['completed', 'no_show', 'canceled'].includes(a.status));
 });
 after(async () => { await app.close(); await pool.end(); });
 

@@ -1,12 +1,13 @@
 /**
  * Restoration design. Stages 1 and 2: margin line and insertion direction on a 3D scan, then file exchange with the lab's own design software, kept as versions.
  * Stage 3: a crown shape from a generic tooth library, placed on the margin line by rules on the server (not AI), adjusted here with sliders and exported as STL.
- * Contacts, bite and thickness are not checked anywhere, and the screen says so.
+ * Check the crown: contacts with two neighbours the dentist clicks, the bite against a scan of the opposing jaw already in its bite position, the room for
+ * material over the prepared tooth and undercuts, measured by distances on the server (server/src/core/cad4.ts). Nothing is reshaped: the screen says so.
  */
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { api, cairoDay, srv, useApp } from '../lib';
 import { Err, Field } from '../ui/bits';
-import type { Marks } from './Viewer3D';
+import type { Marks, Spot } from './Viewer3D';
 const Viewer3D = lazy(() => import('./Viewer3D'));
 const MIME: Record<string, string> = { stl: 'model/stl', ply: 'model/ply', obj: 'model/obj', glb: 'model/gltf-binary' };
 const TEETH = [1, 2, 3, 4].flatMap((q) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `${q}${n}`));
@@ -25,6 +26,12 @@ export function crownMatrix(t: CrownBase, a: CrownAdjust = NO_ADJUST): number[] 
   const p = [0, 1, 2].map((i) => t.centre[i] + t.long[i] * a.dx + t.across[i] * a.dy + t.axis[i] * a.dz);
   return [l[0][0], l[1][0], l[2][0], 0, l[0][1], l[1][1], l[2][1], 0, l[0][2], l[1][2], l[2][2], 0, p[0], p[1], p[2], 1].map((v) => (Number.isFinite(v) ? Number(v.toPrecision(7)) : 0));
 }
+export const CHECK_NOTE = 'Checked by distances on the scan. Not a design. The lab or the dentist corrects the crown.';
+const MATERIALS: [string, string, number][] = [['zirconia', 'Zirconia', 0.8], ['lithium_disilicate', 'Lithium disilicate', 1.0], ['metal_ceramic', 'Metal ceramic', 1.5], ['other', 'Other material', 1.0]];
+const LIMITS: [string, string, number | null][] = [['contact_open', 'Contact counts as open above (mm)', 0.1], ['contact_tight', 'Contact counts as too tight beyond an overlap of (mm)', 0.05], ['bite_contact', 'Bite counts as in contact below (mm)', 0.1], ['bite_high', 'Bite counts as high beyond an overlap of (mm)', 0.05], ['min_thickness', 'Least room for the material (mm)', null]];
+const VERDICT: Record<string, [string, string]> = { open: ['Open contact', 'amber'], touching: ['Touching', 'green'], too_tight: ['Too tight', 'red'], high: ['High bite', 'red'], in_contact: ['In contact', 'green'], no_contact: ['No contact', 'amber'] };
+const COLOR = { amber: '#f59e0b', green: '#16a34a', red: '#dc2626', pick: '#0ea5e9', thin: '#db2777', under: '#7c3aed' };
+const mmx = (v: any) => (typeof v === 'number' ? `${v.toFixed(2)} mm` : '');
 const n3 = (v: any) => (v === null || v === undefined ? '' : Number(Number(v).toPrecision(3)).toString());
 
 export function CadStudio({ design, onClose }: { design: any; onClose: (saved: boolean) => void }) {
@@ -34,6 +41,22 @@ export function CadStudio({ design, onClose }: { design: any; onClose: (saved: b
   const saved = design.data?.crown, markKey = (x: Marks) => JSON.stringify([x.margin, x.direction ?? null]);
   const [tooth, setTooth] = useState<string>(saved?.tooth ?? ''), [prop, setProp] = useState<any>(saved?.base ? { tooth: saved.tooth, library_tooth: saved.library_tooth, crown_file: saved.file, transform: saved.base, fit: saved.fit, warnings: saved.warnings ?? [] } : null), [adj, setAdj] = useState<CrownAdjust>({ ...NO_ADJUST, ...(saved?.adjust ?? {}) }), [forKey, setForKey] = useState(saved?.base ? markKey({ margin: design.data?.margin ?? [], direction: design.data?.direction }) : '');
   const stlOut = useRef<(() => ArrayBuffer | null) | null>(null), crownData = prop ? { tooth: prop.tooth, library_tooth: prop.library_tooth, file: prop.crown_file, base: prop.transform, adjust: adj, matrix: crownMatrix(prop.transform, adj), fit: prop.fit, warnings: prop.warnings, method: 'rules', checked: { margin_outline: true, contacts: false, bite: false, thickness: false } } : null;
+  // the check of the placed crown: neighbours clicked on the scan, an optional scan of the opposing jaw, the material and the limits; saved with the crown
+  const sc = saved?.check, [mat, setMat] = useState<string>(sc?.material ?? 'zirconia'), [mmu, setMmu] = useState<string>(String(sc?.mm_per_unit ?? 1)), [nb, setNb] = useState<(number[] | null)[]>(sc?.neighbours ?? [null, null]), [pick, setPick] = useState<number | null>(null);
+  const [opp, setOpp] = useState<string>(sc?.opposing_file_id ?? ''), [lim, setLim] = useState<Record<string, string>>(sc?.typed ?? {}), [chk, setChk] = useState<any>(sc ?? null), [models, setModels] = useState<any[]>([]), [checking, setChecking] = useState(false);
+  const checkKey = JSON.stringify([crownData?.matrix ?? null, m.margin, m.direction ?? null, nb, opp, mat, mmu, lim]), fresh = !!chk && chk.key === checkKey;
+  if (crownData) Object.assign(crownData, { checked: fresh ? { margin_outline: true, ...chk.checked } : { ...crownData.checked, undercut: false }, ...(fresh ? { check: { key: chk.key, at: chk.at, method: chk.method, note: chk.note, material: chk.material, material_source: chk.material_source, mm_per_unit: chk.units?.mm_per_unit ?? chk.mm_per_unit, typed: lim, limits: chk.limits, neighbours: nb, opposing_file_id: opp || null, contacts: chk.contacts, bite: { ...chk.bite, spots: undefined }, thickness: { ...chk.thickness, map: undefined }, undercut: { ...chk.undercut, spots: undefined }, warnings: chk.warnings, checked: chk.checked } } : {}) });
+  useEffect(() => { api(`/api/patients/${design.patient_id}/pictures`).then((l: any[]) => setModels(l.filter((f) => f.id !== design.file_id && (f.mime === 'model/stl' || /\.stl$/i.test(f.name))))).catch(() => undefined); }, [design.patient_id]);
+  const onMarks = (x: Marks) => { if (pick !== null && x.margin.length === m.margin.length + 1) { const p = x.margin[x.margin.length - 1], n = [...nb]; n[pick] = p; setNb(n); setPick(null); return; } setM(x); };
+  const runCheck = async () => { setErr(''); setMsg(''); if (!crownData) return; const did = id ?? (await save()); if (!did) return; setChecking(true);
+    try { const limits: Record<string, number> = {}; for (const [k, v] of Object.entries(lim)) if (v.trim() !== '' && Number.isFinite(Number(v))) limits[k] = Number(v);
+      const r = await api('/api/cad/check', { method: 'POST', body: { design_id: did, library_tooth: crownData.library_tooth, matrix: crownData.matrix, margin: m.margin, direction: m.direction, neighbours: nb, opposing_file_id: opp || undefined, material: mat, mm_per_unit: Number(mmu) || 1, limits } });
+      setChk({ ...r, key: checkKey, at: new Date().toISOString() }); } catch (e: any) { setErr(e.message); } finally { setChecking(false); } };
+  const spots: Spot[] = [...nb.flatMap((p) => (p ? [{ p, color: COLOR.pick, big: true }] : [])), ...(fresh ? [
+    ...(chk.undercut?.spots ?? []).slice(0, 150).map((p: number[]) => ({ p, color: COLOR.under })),
+    ...(chk.thickness?.map ?? []).filter((x: number[]) => x[3] < (chk.limits?.min_thickness ?? 0) - 1e-4).slice(0, 300).map((x: number[]) => ({ p: x, color: COLOR.thin })),
+    ...(chk.bite?.spots ?? []).map((x: any) => ({ p: x.p, color: x.mm < -(chk.limits?.bite_high ?? 0) ? COLOR.red : COLOR.green })),
+    ...(chk.contacts ?? []).filter((c: any) => c.at).map((c: any) => ({ p: c.at, color: (COLOR as any)[VERDICT[c.verdict]?.[1] ?? 'amber'], big: true }))] : [])];
   useEffect(() => { if (id) api(`/api/designs/${id}`).then((d: any) => { setVersions(d.data?.versions ?? []); setExportsLog(d.data?.exports ?? []); }).catch(() => undefined); }, [id]);
   const save = async () => { setErr(''); try { const body = { patient_id: design.patient_id, kind: 'cad', title: title || t('Restoration design'), file_id: design.file_id, data: { margin: m.margin, direction: m.direction, notes, ...(crownData ? { crown: crownData } : {}) }, summary: `${m.margin.length} margin points${m.direction ? ', insertion direction set' : ''}${crownData ? `, crown shape proposal for tooth ${crownData.tooth}` : ''}` }; if (id) { await api(`/api/r/designs/${id}`, { method: 'PATCH', body }); return id; } const r = await api('/api/r/designs', { method: 'POST', body }); setId(r.id); return r.id as string; } catch (e: any) { setErr(e.message); return null; } };
   const down = (href: string, name: string) => { const a = document.createElement('a'); a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove(); };
@@ -59,7 +82,7 @@ export function CadStudio({ design, onClose }: { design: any; onClose: (saved: b
   const shown = view ?? { file_id: design.file_id, mime: design.file_mime ?? 'model/stl', name: design.file_name ?? 'scan.stl' };
   return <div className="studio" role="dialog" aria-label={t('Restoration design')}>
     <div className="studiobar"><input className="input" aria-label={t('Title')} placeholder={t('Title')} value={title} onChange={(e) => setTitle(e.target.value)} /><span className="grow" />{can('designs.manage') && <><button className="btn" onClick={toLab}>{t('Send prescription to the lab')}</button><button className="btn primary" onClick={save}>{t('Save')}</button></>}<button className="btn" onClick={() => onClose(!!id)}>{t('Close')} ✕</button></div>
-    <div className="studiobody"><div className="studiocanvas dark"><Suspense fallback={<div className="vmsg">{t('Loading')}</div>}><Viewer3D key={shown.file_id} url={`/api/files/${shown.file_id}`} mime={shown.mime} name={shown.name} t={t} marks={view ? undefined : m} onMarks={view ? undefined : setM} crown={!view && crownData ? { url: crownData.file, matrix: crownData.matrix } : null} stlOut={stlOut} /></Suspense></div>
+    <div className="studiobody"><div className="studiocanvas dark"><Suspense fallback={<div className="vmsg">{t('Loading')}</div>}><Viewer3D key={shown.file_id} url={`/api/files/${shown.file_id}`} mime={shown.mime} name={shown.name} t={t} marks={view ? undefined : m} onMarks={view ? undefined : onMarks} spots={view ? undefined : spots} crown={!view && crownData ? { url: crownData.file, matrix: crownData.matrix } : null} stlOut={stlOut} /></Suspense></div>
       <aside className="studioside">
         {view ? <div className="banner ok">{t('Showing the design file from the lab')}: {t('Version')} {view.version} <button className="btn" data-act="cad-back" onClick={() => setView(null)}>{t('Back to the scan')}</button></div>
           : <><b>{t('Margin line')}</b><p>{t('Double click the scan to drop points around the edge of the preparation. Turn the model to the path of insertion, then press the button above the model.')}</p><small>{m.margin.length} {t('points')}{m.direction ? ` · ${t('insertion direction set')}` : ''}</small></>}
@@ -82,6 +105,31 @@ export function CadStudio({ design, onClose }: { design: any; onClose: (saved: b
             <button className="btn" data-act="crown-stl" onClick={downloadCrown}>{t('Download the crown as STL')}</button>
             <button className="btn" data-act="crown-lab" disabled={busy} onClick={crownToLab}>{t('Send the crown file to the lab')}</button>
             <small className="muted">{t('The STL holds the outer shape only, in the coordinates of the scan. It is open at the margin and has no fitting surface.')}</small></>}
+        </section>}
+        {!view && can('designs.manage') && prop && <section className="crowncheck" data-act="check-section" style={{ border: '1px solid var(--line)', borderRadius: 8, padding: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <b>{t('Check the crown')}</b>
+          <div className="banner warn" data-act="check-note">{t(CHECK_NOTE)}</div>
+          <small className="muted">{t('Click a button below, then double click the neighbouring tooth on the scan. Teeth are not separated automatically: the part of the scan around your click is taken as the neighbour.')}</small>
+          <div className="row">{[0, 1].map((k) => <button key={k} className="btn" data-act={`check-nb${k + 1}`} aria-pressed={pick === k} onClick={() => setPick(pick === k ? null : k)}>{t(k ? 'Mark neighbour 2' : 'Mark neighbour 1')}{nb[k] ? ' ✓' : ''}</button>)}{(nb[0] || nb[1]) && <button className="btn" data-act="check-nb-clear" onClick={() => setNb([null, null])}>{t('Clear the neighbours')}</button>}</div>
+          {pick !== null && <div className="banner ok" data-act="check-picking">{t('Double click the neighbouring tooth on the scan')}</div>}
+          <Field label={t('Scan of the opposing jaw (already in its bite position)')}><select className="input" data-act="check-opposing" value={opp} onChange={(e) => setOpp(e.target.value)}><option value="">{t('None: the bite is not checked')}</option>{models.map((f) => <option key={f.id} value={f.id}>{f.name}{f.title ? ` · ${f.title}` : ''}</option>)}</select></Field>
+          <small className="muted">{t('The two scans are not aligned here. Export them from the scanner in their bite position.')}</small>
+          <div className="row"><Field label={t('Material')}><select className="input" data-act="check-material" value={mat} onChange={(e) => setMat(e.target.value)}>{MATERIALS.map(([k, label]) => <option key={k} value={k}>{t(label)}</option>)}</select></Field>
+            <Field label={t('Millimetres in one unit of the scan')}><input className="input" dir="ltr" data-act="check-mmu" inputMode="decimal" value={mmu} onChange={(e) => setMmu(e.target.value)} style={{ width: 90 }} /></Field></div>
+          <details><summary>{t('Limits (defaults are Pending source unless a maker is named)')}</summary>
+            {LIMITS.map(([k, label, d]) => <Field key={k} label={t(label)}><input className="input" dir="ltr" inputMode="decimal" data-act={`check-limit-${k}`} placeholder={String(d ?? MATERIALS.find((x) => x[0] === mat)?.[2] ?? '')} value={lim[k] ?? ''} onChange={(e) => setLim({ ...lim, [k]: e.target.value })} style={{ width: 90 }} /></Field>)}</details>
+          <button className="btn primary" data-act="check-run" disabled={checking} onClick={runCheck}>{checking ? t('Checking') : t('Check the crown')}</button>
+          {chk && !fresh && <div className="banner warn" data-act="check-stale">{t('The crown or the check settings changed after the last check. Press Check the crown again.')}</div>}
+          {chk && fresh && <div data-act="check-result" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {(chk.contacts ?? []).map((c: any, k: number) => <div key={k} data-act={`check-contact${k + 1}`}><b>{t(k ? 'Neighbour 2' : 'Neighbour 1')}</b>: {c.checked ? <><span className={`chip ${VERDICT[c.verdict][1]}`}>{t(VERDICT[c.verdict][0])}</span> {c.signed_mm >= 0 ? t('Gap') : t('Overlap')} <b dir="ltr">{mmx(Math.abs(c.signed_mm))}</b></> : <small className="muted">{srv(c.warning)}</small>}</div>)}
+            <div data-act="check-bite"><b>{t('Bite')}</b>: {chk.bite?.checked && chk.bite.verdict && typeof chk.bite.min_clearance_mm === 'number' ? <><span className={`chip ${VERDICT[chk.bite.verdict][1]}`}>{t(VERDICT[chk.bite.verdict][0])}</span> {chk.bite.min_clearance_mm >= 0 ? t('Least clearance') : t('Overlap')} <b dir="ltr">{mmx(Math.abs(chk.bite.min_clearance_mm))}</b> · {chk.bite.points_measured} {t('points measured')}</> : <small className="muted">{srv(chk.bite?.sentence ?? '')}</small>}</div>
+            <div data-act="check-thickness"><b>{t('Room for the material')}</b>: {chk.thickness?.checked ? <><span className={`chip ${chk.thickness.points_below ? 'red' : 'green'}`}>{t(chk.thickness.through ? 'The prepared tooth comes through the crown' : chk.thickness.points_below ? 'Too thin in places' : 'Enough')}</span> {t('Least')} <b dir="ltr">{mmx(chk.thickness.min_mm)}</b> {t('against')} <b dir="ltr">{mmx(chk.limits?.min_thickness)}</b>{chk.thickness.points_below ? <> · {t('thin at')} <b dir="ltr">{Math.round((chk.thickness.share_below ?? 0) * 100)}%</b> {t('of the points measured')}</> : null}</> : <small className="muted">{srv(chk.thickness?.warning ?? '')}</small>}</div>
+            <div data-act="check-undercut"><b>{t('Undercut')}</b>: {chk.undercut?.checked ? <><span className={`chip ${chk.undercut.share > 0.02 ? 'amber' : 'green'}`}>{t(chk.undercut.share > 0.02 ? 'Hidden parts seen' : 'None seen')}</span> <b dir="ltr">{Math.round((chk.undercut.share ?? 0) * 100)}%</b> {t('of the prepared tooth is hidden from the insertion direction')}</> : <small className="muted">{srv(chk.undercut?.warning ?? '')}</small>}</div>
+            <small className="muted" data-act="check-source">{t('Material')}: {t(MATERIALS.find((x) => x[0] === chk.material)?.[1] ?? 'Other material')} · {srv(chk.material_source ?? '')}</small>
+            <small className="muted">{t('Colours on the model')}: <span style={{ color: COLOR.green }}>●</span> {t('touching')} <span style={{ color: COLOR.amber }}>●</span> {t('open')} <span style={{ color: COLOR.red }}>●</span> {t('too tight or high')} <span style={{ color: COLOR.thin }}>●</span> {t('too thin')} <span style={{ color: COLOR.under }}>●</span> {t('hidden from the insertion direction')} <span style={{ color: COLOR.pick }}>●</span> {t('your clicks')}</small>
+            {(chk.warnings ?? []).map((w: string) => <div key={w} className="banner warn" data-act="check-warning">{srv(w)}</div>)}
+            {(chk.not_done ?? []).map((w: string) => <small key={w} className="muted">{srv(w)}</small>)}
+            <button className="btn" data-act="check-save" onClick={saveCrown}>{t('Save the check with the design')}</button></div>}
         </section>}
         <Field label={t('Notes for the lab')}><textarea className="input" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
         {can('designs.manage') && <><b>{t('Exchange with the lab design software')}</b>

@@ -195,8 +195,8 @@ test('database state on disk: the installer reads whether the built in database 
   fs.mkdirSync(path.join(dir, 'global'), { recursive: true });
   const control = (state: number) => { const b = Buffer.alloc(8192); b.writeBigUInt64LE(7000000000000000001n, 0); b.writeUInt32LE(1905, 8); b.writeUInt32LE(202610061, 12); b.writeInt32LE(state, 16); fs.writeFileSync(path.join(dir, 'global', 'pg_control'), b); };
   control(1); assert.equal(I.dbState(dir), 'shut down'); control(6); assert.equal(I.dbState(dir), 'in production'); control(4); assert.equal(I.dbState(dir), 'in crash recovery');
-  // nothing runs there: pg_ctl is asked anyway (on Windows a database can outlive its app), finds no server, and nothing changes
-  const stop = I.stopDatabase(ROOT, dir); assert.equal(stop.asked, true); assert.equal(stop.state, 'in crash recovery');
+  // nothing runs there: asking it to stop does nothing and does not fail
+  assert.deepEqual(I.stopDatabase(ROOT, dir), { asked: false, state: 'in crash recovery' });
   // the tool that asks a running database to close is found in the packages of this system
   assert.ok(I.pgCtl(ROOT), 'pg_ctl of the built in database'); assert.equal(I.pgCtl(ROOT, 'win32', 'x64'), null, 'the Windows files are not on this system');
 });

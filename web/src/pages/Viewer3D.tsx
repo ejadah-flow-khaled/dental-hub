@@ -16,12 +16,15 @@ export type Marks = { margin: number[][]; direction?: number[] };
 export type Crown = { url: string; matrix: number[] };
 /** Optional extra surfaces shown together with the main file, each in its own colour and with its own on and off button (CBCT segmentation: one surface per structure). STL files only. */
 export type Layer = { url: string; name: string; color: string };
-export default function Viewer3D({ url, mime, name, t, marks, onMarks, crown, stlOut, color, layers }: { url: string; mime: string; name: string; t: (k: string) => string; marks?: Marks; onMarks?: (m: Marks) => void; crown?: Crown | null; stlOut?: { current: (() => ArrayBuffer | null) | null }; color?: string; layers?: Layer[] }) {
-  const mk = useRef({ marks, onMarks, crown }); mk.current = { marks, onMarks, crown };
-  const host = useRef<HTMLDivElement>(null), api = useRef<{ view: (v: string) => void; wire: (on: boolean) => void; draw: (m?: Marks) => void; dir: () => number[]; crown: (c?: Crown | null) => void; stl: () => ArrayBuffer | null; zoom: () => void; show: (n: number, on: boolean) => void } | null>(null);
+/** Optional coloured spots drawn over everything (restoration design, crown check: contacts, bite, thin places, undercuts). */
+export type Spot = { p: number[]; color: string; big?: boolean };
+export default function Viewer3D({ url, mime, name, t, marks, onMarks, crown, stlOut, color, layers, spots }: { url: string; mime: string; name: string; t: (k: string) => string; marks?: Marks; onMarks?: (m: Marks) => void; crown?: Crown | null; stlOut?: { current: (() => ArrayBuffer | null) | null }; color?: string; layers?: Layer[]; spots?: Spot[] }) {
+  const mk = useRef({ marks, onMarks, crown, spots }); mk.current = { marks, onMarks, crown, spots };
+  const host = useRef<HTMLDivElement>(null), api = useRef<{ view: (v: string) => void; wire: (on: boolean) => void; draw: (m?: Marks) => void; dir: () => number[]; crown: (c?: Crown | null) => void; stl: () => ArrayBuffer | null; zoom: () => void; show: (n: number, on: boolean) => void; spots: (s?: Spot[]) => void } | null>(null);
   const [info, setInfo] = useState(''), [err, setErr] = useState(''), [wire, setWire] = useState(false), [off, setOff] = useState<number[]>([]);
   useEffect(() => { api.current?.draw(marks); }, [marks]);
   useEffect(() => { api.current?.crown(crown); }, [crown?.url, crown?.matrix.join(',')]);
+  useEffect(() => { api.current?.spots(spots); }, [spots]);
   useEffect(() => { if (stlOut) stlOut.current = () => api.current?.stl() ?? null; return () => { if (stlOut) stlOut.current = null; }; }, [stlOut]);
   useEffect(() => {
     const el = host.current!; let live = true, frame = 0;
@@ -48,7 +51,9 @@ export default function Viewer3D({ url, mime, name, t, marks, onMarks, crown, st
       shapes.get(u)!.then((g) => { if (!live || crownUrl !== u) return; crownGroup.clear(); crownMesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x2f7fe0, roughness: 0.4, metalness: 0.05, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })); crownMesh.matrixAutoUpdate = false; crownGroup.add(crownMesh); place(); }).catch((e) => { shapes.delete(u); crownUrl = ''; if (live) setErr(e.message); }); };
     const crownStl = () => { if (!crownMesh) return null; place(); const out = new STLExporter().parse(crownMesh, { binary: true }) as unknown as DataView; return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer; };
     const zoom = () => { if (!crownMesh) return; const b = new THREE.Box3().setFromObject(crownMesh), c = b.getCenter(new THREE.Vector3()), d = new THREE.Vector3().subVectors(cam.position, controls.target).normalize(); controls.target.copy(c); cam.position.copy(c).addScaledVector(d, b.getSize(new THREE.Vector3()).length() * 2.4); controls.update(); };
-    api.current = { view, wire: (on) => root.traverse((o: any) => { if (o.isMesh) o.material.wireframe = on; }), draw, dir: () => { const d = new THREE.Vector3().subVectors(cam.position, controls.target).normalize(); return [d.x, d.y, d.z].map((v) => Math.round(v * 1000) / 1000); }, crown: setCrown, stl: crownStl, zoom, show: (n, on) => root.traverse((o: any) => { if (o.isMesh && (o.userData.layer ?? 0) === n) o.visible = on; }) };
+    const dots = new THREE.Group(); scene.add(dots);
+    const spotsOn = (l?: Spot[]) => { dots.clear(); for (const d of l ?? []) { const b = new THREE.Mesh(new THREE.SphereGeometry(radius / (d.big ? 40 : 90), 10, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(d.color), depthTest: false })); b.renderOrder = 9; b.position.set(d.p[0], d.p[1], d.p[2]); dots.add(b); } };
+    api.current = { spots: spotsOn, view, wire: (on) => root.traverse((o: any) => { if (o.isMesh) o.material.wireframe = on; }), draw, dir: () => { const d = new THREE.Vector3().subVectors(cam.position, controls.target).normalize(); return [d.x, d.y, d.z].map((v) => Math.round(v * 1000) / 1000); }, crown: setCrown, stl: crownStl, zoom, show: (n, on) => root.traverse((o: any) => { if (o.isMesh && (o.userData.layer ?? 0) === n) o.visible = on; }) };
     const ro = new ResizeObserver(size); ro.observe(el); size();
     (async () => {
       try {
@@ -61,7 +66,7 @@ export default function Viewer3D({ url, mime, name, t, marks, onMarks, crown, st
         for (const [n, L] of (layers ?? []).entries()) { const lr = await fetch(L.url, { credentials: 'same-origin' }); if (!lr.ok) throw new Error('The file could not be loaded'); let g: THREE.BufferGeometry = new STLLoader().parse(await lr.arrayBuffer()); if (!live) return; g.deleteAttribute('normal'); g = mergeVertices(g, 1e-6); g.computeVertexNormals(); const mesh = new THREE.Mesh(g, mat(false, L.color)); mesh.userData.layer = n + 1; root.add(mesh); }
         let tris = 0; root.traverse((o: any) => { if (o.isMesh) { if (!o.geometry.getAttribute('normal')) o.geometry.computeVertexNormals(); tris += (o.geometry.index ? o.geometry.index.count : o.geometry.getAttribute('position').count) / 3; } });
         const box = new THREE.Box3().setFromObject(root), dim = box.getSize(new THREE.Vector3()); box.getCenter(centre); radius = Math.max(dim.x, dim.y, dim.z) / 2 || 1; cam.near = radius / 100; cam.far = radius * 100; cam.updateProjectionMatrix(); view('front');
-        draw(mk.current.marks); setCrown(mk.current.crown);
+        draw(mk.current.marks); setCrown(mk.current.crown); spotsOn(mk.current.spots);
         setInfo(`${Math.round(tris).toLocaleString('en-US')} ${t('triangles')} · ${dim.x.toFixed(1)} × ${dim.y.toFixed(1)} × ${dim.z.toFixed(1)}`);
       } catch (e: any) { if (live) setErr(e.message || 'This 3D file could not be opened'); }
     })();

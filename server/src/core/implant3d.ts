@@ -7,18 +7,22 @@
  * Definitions used here (they are shown to the dentist in the report):
  * - An implant is a straight cylinder with FLAT ends, from the entry point to the tip, with the chosen diameter and length. A real implant of that size
  *   (tapered, with a rounded tip) fits inside this cylinder, so a real implant is never closer to a structure than the distance reported here.
- * - The nerve canal is a tube around the chain of points the dentist marked, with the chosen diameter. Nothing here finds the canal.
+ * - The nerve canal is a tube around the chain of points the dentist marked, with the chosen diameter. A canal found by the automatic attempt (cbct2.ts) is
+ *   left out of every distance until the dentist accepts it, and each distance says whose canal it used.
  * - Other marks (sinus floor, a neighbouring root) are points or chains of points with no thickness.
  * - A distance is the shortest straight distance in 3D between the two shapes, zero when they touch or cross.
  * - The density profile is the mean grey value of the scan in a shell from 0.5 mm to 1.5 mm outside the implant surface, at steps along the implant.
  *   CBCT grey values are not calibrated Hounsfield units and differ between machines: the numbers compare places inside one scan only.
  */
+import { AUTO_NOTE, CHEEK_RULE, CURVE_POINTS, DEFAULTS, ESTIMATE, WARN_NOTE, boneLevels, boneWidths, cleanCurve, cleanLevels, crestOnAxis, curveFrame, onCurve, smoothCurve } from './cbct2';
 export type P3 = [number, number, number];
-export type Implant = { id?: string; tooth?: number | string | null; diameter: number; length: number; entry: P3; tip: P3 };
-export type Canal = { side?: string; diameter?: number; points: P3[] };
+export type Implant = { id?: string; tooth?: number | string | null; diameter: number; length: number; entry: P3; tip: P3; crest?: P3 | null };
+export type Canal = { side?: string; diameter?: number; points: P3[]; auto?: boolean; accepted?: boolean; confidence?: number[] };
 export type Mark = { kind: string; points: P3[] };
 export type Margins = { nerve: number; sinus: number; root: number; implant: number };
 export type Plan = { implants: Implant[]; canals?: Canal[]; marks?: Mark[]; margins?: Partial<Margins> };
+/** The arch curve and the bone thickness settings that may come with a plan (all optional, so plans saved before them still load). */
+export type Extra = { curve: P3[] | null; slab: number; refs: P3[]; width_levels: number[]; cheek_warn: number; bone_level: number | null };
 /** The scan as far as the density profile needs it: its grid and a way to get one slice (nx * ny values) or null when that slice was not loaded. */
 export type Grid = { nx: number; ny: number; nz: number; dx: number; dy: number; dz: number };
 export type Slices = Grid & { slice: (k: number) => ArrayLike<number> | null };
@@ -61,24 +65,32 @@ function point(v: unknown, what: string): P3 {
   return [v[0], v[1], v[2]];
 }
 /** Checks a plan as it arrives from the browser and returns a clean copy. Throws a plain sentence on bad input. */
-export function cleanPlan(raw: any): Required<Omit<Plan, 'margins'>> & { margins: Margins } {
+export function cleanPlan(raw: any): Required<Omit<Plan, 'margins'>> & { margins: Margins; extra: Extra } {
   const src = raw ?? {}, list = (v: unknown) => (Array.isArray(v) ? v : []);
   if (list(src.implants).length > LIMITS.implants) throw new Error(`A plan can hold up to ${LIMITS.implants} implants`);
   const implants: Implant[] = list(src.implants).map((im: any, n: number) => {
     const d = Number(im?.diameter), L = Number(im?.length); if (!(d >= 1.5 && d <= 10)) throw new Error('The diameter of an implant must be between 1.5 and 10 mm'); if (!(L >= 4 && L <= 60)) throw new Error('The length of an implant must be between 4 and 60 mm');
     const entry = point(im?.entry, 'The entry point'), tip0 = point(im?.tip, 'The tip'), dir = sub(tip0, entry), dl = len(dir); if (dl < 0.01) throw new Error('The entry point and the tip of an implant are the same point');
     // the tip is put exactly `length` mm from the entry, along the line the dentist drew
-    return { id: typeof im?.id === 'string' ? im.id.slice(0, 40) : String(n + 1), tooth: im?.tooth === undefined || im?.tooth === null || im?.tooth === '' ? null : String(im.tooth).slice(0, 4), diameter: d, length: L, entry, tip: add(entry, mul(dir, L / dl)) };
+    const out: Implant = { id: typeof im?.id === 'string' ? im.id.slice(0, 40) : String(n + 1), tooth: im?.tooth === undefined || im?.tooth === null || im?.tooth === '' ? null : String(im.tooth).slice(0, 4), diameter: d, length: L, entry, tip: add(entry, mul(dir, L / dl)) };
+    if (im?.crest !== undefined && im?.crest !== null) out.crest = point(im.crest, 'The crest mark'); return out;
   });
   const chain = (v: unknown, what: string): P3[] => { const pts = list(v); if (pts.length > LIMITS.points) throw new Error(`A chain of marks can hold up to ${LIMITS.points} points`); return pts.map((p) => point(p, what)); };
-  const canals: Canal[] = list(src.canals).slice(0, 4).map((c: any) => { const dia = c?.diameter === undefined || c?.diameter === null || c?.diameter === '' ? DEFAULT_CANAL_DIAMETER : Number(c.diameter); if (!(dia >= 0.5 && dia <= 8)) throw new Error('The diameter of the nerve canal must be between 0.5 and 8 mm'); return { side: String(c?.side ?? '').slice(0, 10), diameter: dia, points: chain(c?.points, 'A point of the nerve canal') }; });
+  const canals: Canal[] = list(src.canals).slice(0, 4).map((c: any) => { const dia = c?.diameter === undefined || c?.diameter === null || c?.diameter === '' ? DEFAULT_CANAL_DIAMETER : Number(c.diameter); if (!(dia >= 0.5 && dia <= 8)) throw new Error('The diameter of the nerve canal must be between 0.5 and 8 mm'); const out: Canal = { side: String(c?.side ?? '').slice(0, 10), diameter: dia, points: chain(c?.points, 'A point of the nerve canal') };
+    if (c?.auto === true) { out.auto = true; out.accepted = c?.accepted === true; out.confidence = list(c?.confidence).slice(0, LIMITS.points).map((x: unknown) => { const v = Number(x); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0; }); } return out; });
   if (list(src.marks).length > LIMITS.marks) throw new Error(`A plan can hold up to ${LIMITS.marks} marked structures`);
   const marks: Mark[] = list(src.marks).map((m: any) => { const kind = String(m?.kind ?? ''); if (kind !== 'sinus' && kind !== 'root') throw new Error('A mark must be a sinus floor or a neighbouring root'); return { kind, points: chain(m?.points, 'A point of a mark') }; });
   const margins = { ...DEFAULT_MARGINS }; for (const k of Object.keys(DEFAULT_MARGINS) as (keyof Margins)[]) { const v = src.margins?.[k]; if (v === undefined || v === null || v === '') continue; const n = Number(v); if (!(n >= 0 && n <= 20)) throw new Error('A safety margin must be between 0 and 20 mm'); margins[k] = n; }
-  return { implants, canals, marks, margins };
+  const cv = src.curve, curvePts = Array.isArray(cv?.points) ? cv.points : Array.isArray(cv) ? cv : null;
+  let curve: P3[] | null = null; if (curvePts && curvePts.length >= CURVE_POINTS.min) curve = cleanCurve(curvePts); else if (curvePts && curvePts.length > CURVE_POINTS.max) throw new Error('The arch curve needs 5 to 15 points');
+  const slab = cv?.slab === undefined || cv?.slab === null || cv?.slab === '' ? DEFAULTS.slab : Number(cv.slab); if (!(slab >= 0 && slab <= 40)) throw new Error('The slab of the panoramic picture must be between 0 and 40 mm');
+  const refsRaw = list(src.refs); if (refsRaw.length > 8) throw new Error('A plan can hold up to 8 reference lines'); const refs = refsRaw.map((r: any) => point(r?.crest ?? r, 'A reference line'));
+  const cw = src.cheek_warn === undefined || src.cheek_warn === null || src.cheek_warn === '' ? DEFAULTS.cheekWarn : Number(src.cheek_warn); if (!(cw >= 0 && cw <= 10)) throw new Error('The warning level for bone on the cheek side must be between 0 and 10 mm');
+  const bl = src.levels?.bone; if (bl !== undefined && bl !== null && bl !== '' && !(Number.isFinite(Number(bl)) && Math.abs(Number(bl)) < 1e6)) throw new Error('A level must be a number');
+  return { implants, canals, marks, margins, extra: { curve, slab, refs, width_levels: cleanLevels(src.width_levels), cheek_warn: cw, bone_level: bl === undefined || bl === null || bl === '' ? null : Number(bl) } };
 }
 
-type Check = { kind: 'nerve' | 'sinus' | 'root' | 'implant'; with: string; distance_mm: number; margin_mm: number; ok: boolean };
+type Check = { kind: 'nerve' | 'sinus' | 'root' | 'implant'; with: string; distance_mm: number; margin_mm: number; ok: boolean; source?: 'dentist' | 'automatic, accepted' };
 /** The shortest distance from an implant to a chain of points, each piece of the chain taken as a straight line. */
 function toChain(body: Shape, pts: P3[]): number { if (!pts.length) return Infinity; if (pts.length === 1) return gap(body, segment(pts[0], pts[0])).distance; let best = Infinity; for (let i = 0; i + 1 < pts.length; i++) best = Math.min(best, gap(body, segment(pts[i], pts[i + 1])).distance); return best; }
 
@@ -120,15 +132,25 @@ export function slicesNeeded(plan: { implants: Implant[] }, g: Grid): [number, n
  */
 export function checkPlan(raw: any, grid?: Grid | null, slices?: Slices | null) {
   const plan = cleanPlan(raw); if (!plan.implants.length) throw new Error('Place an implant first');
+  const curve = plan.extra.curve ? smoothCurve(plan.extra.curve) : null;
+  let bone: number | null = plan.extra.bone_level; if (bone === null && curve && slices) { const vals: number[] = []; for (let k = 0; k < slices.nz; k++) { const sl = slices.slice(k); if (sl) for (let i = 0; i < sl.length; i += 3) vals.push(Number(sl[i])); } bone = vals.length ? boneLevels(vals).bone : null; }
   const bodies = plan.implants.map((im) => cylinder(im.entry, mul(sub(im.tip, im.entry), 1 / im.length), im.length, im.diameter / 2));
   const implants = plan.implants.map((im, n) => {
-    const checks: Check[] = [], push = (kind: Check['kind'], withWhat: string, d: number) => { if (d === Infinity) return; const distance = r2(Math.max(0, d)), margin = plan.margins[kind]; checks.push({ kind, with: withWhat, distance_mm: distance, margin_mm: margin, ok: distance >= margin }); };
-    plan.canals.forEach((c, i) => push('nerve', c.side || String(i + 1), toChain(bodies[n], c.points) - (c.diameter ?? DEFAULT_CANAL_DIAMETER) / 2));
+    const checks: Check[] = [], push = (kind: Check['kind'], withWhat: string, d: number, source?: Check['source']) => { if (d === Infinity) return; const distance = r2(Math.max(0, d)), margin = plan.margins[kind]; const c: Check = { kind, with: withWhat, distance_mm: distance, margin_mm: margin, ok: distance >= margin }; if (source) c.source = source; checks.push(c); };
+    plan.canals.forEach((c, i) => { if (c.auto && !c.accepted) return; push('nerve', c.side || String(i + 1), toChain(bodies[n], c.points) - (c.diameter ?? DEFAULT_CANAL_DIAMETER) / 2, c.auto ? 'automatic, accepted' : 'dentist'); });
     plan.marks.forEach((m, i) => push(m.kind as 'sinus' | 'root', String(i + 1), toChain(bodies[n], m.points)));
     plan.implants.forEach((other, j) => { if (j !== n) push('implant', other.tooth ? String(other.tooth) : String(j + 1), gap(bodies[n], bodies[j]).distance); });
-    return { id: im.id, tooth: im.tooth, diameter: im.diameter, length: im.length, entry: im.entry.map(r2), tip: im.tip.map(r2), checks, safe: checks.every((c) => c.ok), outside_mm: grid ? outsideMm(im, grid) : null, density: slices ? densityProfile(im, slices) : null };
+    let widths: ReturnType<typeof boneWidths> & { crest_marked: boolean } | null = null;
+    if (curve && slices && bone !== null) { const top = crestOnAxis(im.entry, im.tip, im.crest), f = curveFrame(curve, onCurve(curve, top).mm); try { widths = { ...boneWidths(slices, top, sub(im.tip, im.entry), im.diameter / 2, f.cheek, bone, plan.extra.width_levels, plan.extra.cheek_warn), crest_marked: !!im.crest }; } catch { widths = null; } }
+    return { id: im.id, tooth: im.tooth, diameter: im.diameter, length: im.length, entry: im.entry.map(r2), tip: im.tip.map(r2), checks, safe: checks.every((c) => c.ok), outside_mm: grid ? outsideMm(im, grid) : null, density: slices ? densityProfile(im, slices) : null, widths };
   });
-  const marked = plan.canals.some((c) => c.points.length > 0) || plan.marks.some((m) => m.points.length > 0);
+  const used = plan.canals.filter((c) => !c.auto || c.accepted), waiting = plan.canals.filter((c) => c.auto && !c.accepted).length;
+  const marked = used.some((c) => c.points.length > 0) || plan.marks.some((m) => m.points.length > 0);
+  const refs = curve && slices && bone !== null ? plan.extra.refs.map((p) => { const f = curveFrame(curve, onCurve(curve, p).mm); return { crest: p.map(r2), ...boneWidths(slices, p, [0, 0, -1], 0, f.cheek, bone, plan.extra.width_levels, plan.extra.cheek_warn) }; }) : [];
+  const anyWidths = implants.some((i) => i.widths) || refs.length > 0;
   return { implants, margins: plan.margins, safe: implants.every((i) => i.safe), marked, shell_mm: [SHELL.inner, SHELL.outer], note: NOTE, shape_note: SHAPE_NOTE, grey_note: slices ? GREY_NOTE : null,
-    nothing_marked: marked ? null : 'No nerve canal and no other structure is marked, so only the distances between implants are measured.' };
+    nothing_marked: marked ? null : 'No nerve canal and no other structure is marked, so only the distances between implants are measured.',
+    canals_waiting: waiting, waiting_note: waiting ? AUTO_NOTE : null, refs,
+    widths: anyWidths ? { levels_mm: plan.extra.width_levels, bone_level: bone === null ? null : Math.round(bone), bone_level_by: plan.extra.bone_level !== null ? 'given' : 'rule', cheek_warn_mm: plan.extra.cheek_warn, estimate: ESTIMATE, cheek_rule: CHEEK_RULE, warn_note: WARN_NOTE }
+      : { levels_mm: plan.extra.width_levels, missing: !curve ? 'Draw the arch curve to measure bone thickness on the cheek and tongue sides.' : !slices ? 'Bone thickness needs the scan: measure with the study.' : null } };
 }

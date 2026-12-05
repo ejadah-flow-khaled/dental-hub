@@ -8,11 +8,15 @@ import type { Volume } from './volume';
 
 export type P3 = [number, number, number];
 export type View = 'axial' | 'coronal' | 'sagittal';
-export type PlanImplant = { id: string; tooth: string; diameter: number; length: number; entry: P3; tip: P3 };
-export type PlanCanal = { side: string; diameter: number; points: P3[] };   // side: "A" or "B". The scan does not say which is the patient's right, so no side is claimed
+export type PlanImplant = { id: string; tooth: string; diameter: number; length: number; entry: P3; tip: P3; crest?: P3 };   // crest: the dentist's crest mark for the bone thickness levels
+/** side: "A" or "B". The scan does not say which is the patient's right, so no side is claimed. auto: found by the automatic attempt; no distance uses it until accepted. */
+export type PlanCanal = { side: string; diameter: number; points: P3[]; auto?: boolean; accepted?: boolean; confidence?: number[] };
 export type PlanMark = { kind: 'sinus' | 'root'; points: P3[] };
 export type Margins = { nerve: number; sinus: number; root: number; implant: number };
-export type PlanData = { cbct: { study_id: string; voxel_mm: number[]; size: number[] }; implants: PlanImplant[]; canals: PlanCanal[]; marks: PlanMark[]; margins: Margins; result?: any };
+export type PlanData = { cbct: { study_id: string; voxel_mm: number[]; size: number[] }; implants: PlanImplant[]; canals: PlanCanal[]; marks: PlanMark[]; margins: Margins; result?: any;
+  /** Added with the panoramic curve (all optional, so plans saved before still open): the clicked arch points and the slab, the two foramen marks for the canal search,
+   * vertical reference lines (their crest points), the depths for bone thickness, the warning level on the cheek side, and the bone level used. */
+  curve?: { points: P3[]; slab: number; suggested?: boolean }; foramina?: P3[]; refs?: P3[]; width_levels?: number[]; cheek_warn?: number; levels?: { bone?: number; by?: string } };
 export const MARGINS: Margins = { nerve: 2, sinus: 1, root: 1.5, implant: 3 }, CANAL_DIAMETER = 3;
 
 export const sub = (a: P3, b: P3): P3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a: P3, b: P3): P3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul = (a: P3, s: number): P3 => [a[0] * s, a[1] * s, a[2] * s];

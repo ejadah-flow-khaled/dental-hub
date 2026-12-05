@@ -59,7 +59,7 @@ Password for all: `Demo@2026`
 |---|---|
 | `server/` | The server (NestJS, TypeScript) and the database scripts |
 | `web/` | The web app (React) |
-| `desktop/` | The desktop shell (Tauri) |
+| `desktop/` | The Tauri desktop shell, parked (docs/DECISIONS.md, item 3) |
 | `docs/` | One report per phase, the status page, the verification report, AI licensing, brand rules, screenshots |
 | `scripts/` | The screenshot runs, and the script that renders the tooth pictures from the 3D atlas |
 | `server/sample-media/` | The licensed sample radiographs and 3D model, and a geometric CBCT test phantom |
@@ -92,7 +92,7 @@ Run by the owner on his own machine on 5 December 2026 (file `docs/screenshots/a
 The item by item report against the specification is `docs/VERIFICATION.md`.
 
 
-`npm test` runs 242 automated tests against the sample data (it needs `npm run seed` first). They pass with or without a trained model installed.
+`npm test` runs 267 automated tests against the sample data (it needs `npm run seed` first). They pass with or without a trained model installed.
 The built in database is created with UTF8 text. If you have a `data/pg` folder from a version before 5 December 2026, delete it and run `npm run seed` again: the app refuses the old folder with a message that says the same.
 
 ## Put it on GitHub

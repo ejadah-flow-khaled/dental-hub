@@ -1,0 +1,15 @@
+{
+  "name": "Dental Hub",
+  "short_name": "Dental Hub",
+  "description": "One system for dental clinics, labs, radiology centres and teaching hospitals.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F3F6F7",
+  "theme_color": "#0F766E",
+  "icons": [
+    { "src": "/brand/app-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/brand/app-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/brand/app-icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

@@ -1,6 +1,7 @@
 """Writes a small CBCT test phantom: 64 uncompressed 16 bit DICOM slices of 128 x 128, 0.4 mm voxels.
 It is made of geometric shapes (a U shaped "jaw", ten cylinders as "teeth", a dark "canal" on each side). It is NOT a patient and is labelled TEST PHANTOM.
 Use: python3 scripts/make-phantom-cbct.py   (writes into server/sample-media/cbct-phantom/)
+     python3 scripts/make-phantom-cbct.py --canal-truth   (writes nothing; prints the true centre line of the two canals in mm, for checking the automatic canal attempt)
 Needs numpy only. The DICOM files are written by hand, with no outside DICOM library."""
 import os, struct
 import numpy as np
@@ -62,7 +63,19 @@ def write(path, pixels, k):
     ])
     with open(path, 'wb') as f: f.write(b'\0' * 128 + b'DICM' + el(2, 0, 'UL', struct.pack('<I', len(meta))) + meta + data)
 
-if __name__ == '__main__':
+def canal_truth():
+    """The true centre line of the two canals in mm of the scan's grid (after the flip in y), as volume() makes them: the legs of the arch, slices 16 to 22."""
+    import json
+    legs = [p for p in arch_points() if p[1] < 56]; out = []
+    for side, x in (('left', 64.0 - 34.0), ('right', 64.0 + 34.0)):
+        ys = [N - 1 - p[1] for p in legs if p[0] == x]
+        out.append({'side': side, 'x_mm': round(x * MM, 2), 'y_from_mm': round(min(ys) * MM, 2), 'y_to_mm': round(max(ys) * MM, 2), 'z_mm': round(19 * MM, 2),
+                    'width_mm': round(3 * MM, 2), 'height_mm': round(7 * MM, 2)})   # 3 voxels across (centres within 1.8 voxels of the leg line), 7 slices high
+    print(json.dumps({'voxel_mm': MM, 'canals': out}))
+
+if __name__ == '__main__' and '--canal-truth' in os.sys.argv:
+    canal_truth()
+elif __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True); v = volume()
     for k in range(SLICES): write(os.path.join(OUT, f'phantom-{k + 1:03d}.dcm'), v[k], k)
     print(f'{SLICES} slices written to {os.path.normpath(OUT)}, {sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT)) // 1024} KB')

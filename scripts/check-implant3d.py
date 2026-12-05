@@ -17,7 +17,7 @@ def pic(view, a, b):        # a place in mm on a view, as picture pixels: axial 
 
 with sync_playwright() as p:
     b = p.chromium.launch(args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader"]); pg = b.new_page(viewport={"width": 1500, "height": 950})
-    pg.on("pageerror", lambda e: errors.append(str(e))); pg.on("console", lambda m: errors.append(m.text) if m.type == "error" and "401" not in m.text else None)   # 401 is the session check before login
+    pg.on("pageerror", lambda e: errors.append(str(e))); pg.on("response", lambda r: errors.append(f"{r.status} {r.request.method} {r.url}") if r.status == 403 else None); pg.on("console", lambda m: errors.append(m.text) if m.type == "error" and "401" not in m.text else None)   # 401 is the session check before login
     pg.goto(BASE); pg.fill("input[type=email]", "dr.hany@smilepoint.test"); pg.fill("input[type=password]", "Demo@2026"); pg.click("button.primary"); pg.wait_for_selector(".topbar")
     if LANG == "ar": pg.click(".topbar button:has-text('العربية')"); pg.wait_for_timeout(300)
     def js(path, method="GET", body=None):
@@ -78,7 +78,7 @@ with sync_playwright() as p:
     step("the green end is dragged 2 mm sideways and the plan is measured again", drag_entry)
     def second():
         click("axial", 12, 44); fill("[data-impl=new-length]", 6); pg.click("[data-impl=tool-place]"); click("coronal", 12, 17.6); click("coronal", 12, 9)
-        assert pg.locator("[data-impl=implant-row]").count() == 2; fill("[data-impl=tooth]", 37, 1); rows = measure(); both = [r for r in rows if "(" in r]; assert len(rows) == 4 and len(both) == 2, rows
+        assert pg.locator("[data-impl=implant-row]").count() == 2; fill("[data-impl=tooth]", 37, 1); rows = measure(); both = [r for r in rows if "Another implant" in r or "زرعة تانية" in r]   # nerve rows also carry a bracket now: whose canal was used; assert len(rows) == 4 and len(both) == 2, rows
         return " | ".join(rows)
     step("a second implant 8 mm further back: canal and implant to implant distances for both", second); snap("5-two-implants")
     def cut():

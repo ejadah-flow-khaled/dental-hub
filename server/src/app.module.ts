@@ -31,12 +31,14 @@ import { AutoMsgController } from './modules/automsg.controller';
 import { SegController } from './modules/seg.controller';
 import { LabCourierController } from './modules/labcourier.controller';
 import { Implant3dController } from './modules/implant3d.controller';
+import { Cbct2Controller } from './modules/cbct2.controller';
+import { Cad4Controller } from './modules/cad4.controller';
 import { FacultyController } from './modules/faculty.controller';
 import { ClinicDayController } from './modules/clinicday.controller';
 import { OrgTypesController } from './modules/orgtypes.controller';
 
 @Module({
-  controllers: [AuthController, SettingsController, PatientsController, AppointmentsController, DashboardController, LogsController, ClinicalController, FinanceController, RecordsController, Money2Controller, CrmController, OpsController, AiController, FaceController, SegController, Implant3dController, HubController, LabLinkController, LabBillingController, LabCancelController, LabCourierController, PortalController, MessagingController, AutoMsgController, SpeechController, HealthController, RadLinkController, FacultyController, ClinicDayController, OrgTypesController, SetupController, GoLiveController, ResourceController],
+  controllers: [AuthController, SettingsController, PatientsController, AppointmentsController, DashboardController, LogsController, ClinicalController, FinanceController, RecordsController, Money2Controller, CrmController, OpsController, AiController, FaceController, SegController, Implant3dController, Cbct2Controller, HubController, LabLinkController, LabBillingController, LabCancelController, LabCourierController, PortalController, MessagingController, AutoMsgController, SpeechController, HealthController, RadLinkController, FacultyController, ClinicDayController, OrgTypesController, SetupController, GoLiveController, Cad4Controller, ResourceController],
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
 })
 export class AppModule {}

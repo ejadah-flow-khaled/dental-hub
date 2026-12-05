@@ -1,0 +1,1730 @@
+{
+ "about": "Reference points marked by hand by the build assistant on enlarged grid copies, 5 December 2026, for docs/SMILE-LANDMARKS.md. Pixels of the picture as downloaded; left and right are the sides of the picture.",
+ "pictures": {
+  "A000371.jpg": {
+   "condition": "plain smile",
+   "points": {
+    "pupil_left": [
+     141.0,
+     245.2
+    ],
+    "pupil_right": [
+     253.2,
+     245.2
+    ],
+    "between_eyes": [
+     197.7,
+     246.9
+    ],
+    "nose_tip": [
+     199.1,
+     319.5
+    ],
+    "mouth_left": [
+     143.5,
+     363.2
+    ],
+    "mouth_right": [
+     256.3,
+     365.2
+    ],
+    "upper_lip": [
+     199.1,
+     360.3
+    ],
+    "chin": [
+     196.3,
+     468.0
+    ]
+   },
+   "upper_lip_line": [
+    [
+     149.2,
+     363.8
+    ],
+    [
+     199.1,
+     367.2
+    ],
+    [
+     250.5,
+     366.0
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     149.2,
+     363.8
+    ],
+    [
+     199.1,
+     384.3
+    ],
+    [
+     250.5,
+     366.0
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/A000371.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "B000740.jpg": {
+   "condition": "plain smile",
+   "points": {
+    "pupil_left": [
+     174.1,
+     167.0
+    ],
+    "pupil_right": [
+     235.8,
+     167.0
+    ],
+    "between_eyes": [
+     204.8,
+     167.4
+    ],
+    "nose_tip": [
+     205.1,
+     206.5
+    ],
+    "mouth_left": [
+     172.3,
+     224.7
+    ],
+    "mouth_right": [
+     244.6,
+     224.0
+    ],
+    "upper_lip": [
+     205.1,
+     222.1
+    ],
+    "chin": [
+     207.0,
+     288.6
+    ]
+   },
+   "upper_lip_line": [
+    [
+     177.0,
+     225.7
+    ],
+    [
+     205.1,
+     229.1
+    ],
+    [
+     239.9,
+     224.9
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     177.0,
+     225.7
+    ],
+    [
+     205.1,
+     234.7
+    ],
+    [
+     239.9,
+     224.9
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/B000740.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "B001302.jpg": {
+   "condition": "far (small face)",
+   "points": {
+    "pupil_left": [
+     211.0,
+     116.3
+    ],
+    "pupil_right": [
+     257.5,
+     117.3
+    ],
+    "between_eyes": [
+     234.2,
+     117.6
+    ],
+    "nose_tip": [
+     235.5,
+     147.0
+    ],
+    "mouth_left": [
+     209.5,
+     158.5
+    ],
+    "mouth_right": [
+     257.0,
+     160.0
+    ],
+    "upper_lip": [
+     232.9,
+     157.2
+    ],
+    "chin": [
+     232.9,
+     225.1
+    ]
+   },
+   "upper_lip_line": [
+    [
+     211.5,
+     159.0
+    ],
+    [
+     232.9,
+     162.6
+    ],
+    [
+     255.0,
+     160.7
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     211.5,
+     159.0
+    ],
+    [
+     232.9,
+     167.6
+    ],
+    [
+     255.0,
+     160.7
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/B001302.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "C001039.jpg": {
+   "condition": "plain smile",
+   "points": {
+    "pupil_left": [
+     188.3,
+     203.7
+    ],
+    "pupil_right": [
+     257.3,
+     202.8
+    ],
+    "between_eyes": [
+     223.2,
+     206.3
+    ],
+    "nose_tip": [
+     222.0,
+     251.8
+    ],
+    "mouth_left": [
+     188.8,
+     265.5
+    ],
+    "mouth_right": [
+     258.9,
+     266.3
+    ],
+    "upper_lip": [
+     222.0,
+     263.9
+    ],
+    "chin": [
+     221.0,
+     329.2
+    ]
+   },
+   "upper_lip_line": [
+    [
+     192.9,
+     266.3
+    ],
+    [
+     223.0,
+     268.9
+    ],
+    [
+     255.2,
+     267.3
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     192.9,
+     266.3
+    ],
+    [
+     223.0,
+     279.0
+    ],
+    [
+     255.2,
+     267.3
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/C001039.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "C001080.jpg": {
+   "condition": "plain smile",
+   "points": {
+    "pupil_left": [
+     170.2,
+     260.4
+    ],
+    "pupil_right": [
+     270.8,
+     261.4
+    ],
+    "between_eyes": [
+     220.0,
+     262.4
+    ],
+    "nose_tip": [
+     222.0,
+     336.0
+    ],
+    "mouth_left": [
+     164.1,
+     360.0
+    ],
+    "mouth_right": [
+     280.0,
+     360.0
+    ],
+    "upper_lip": [
+     221.0,
+     357.0
+    ],
+    "chin": [
+     220.0,
+     450.0
+    ]
+   },
+   "upper_lip_line": [
+    [
+     170.1,
+     361.0
+    ],
+    [
+     221.0,
+     366.0
+    ],
+    [
+     273.0,
+     362.0
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     170.1,
+     361.0
+    ],
+    [
+     221.0,
+     381.0
+    ],
+    [
+     273.0,
+     362.0
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/C001080.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "C001096.jpg": {
+   "condition": "glasses",
+   "points": {
+    "pupil_left": [
+     147.0,
+     238.5
+    ],
+    "pupil_right": [
+     256.8,
+     238.5
+    ],
+    "between_eyes": [
+     200.5,
+     238.9
+    ],
+    "nose_tip": [
+     198.2,
+     309.6
+    ],
+    "mouth_left": [
+     156.3,
+     348.9
+    ],
+    "mouth_right": [
+     252.6,
+     349.5
+    ],
+    "upper_lip": [
+     201.1,
+     343.4
+    ],
+    "chin": [
+     198.2,
+     504.0
+    ]
+   },
+   "upper_lip_line": [
+    [
+     159.9,
+     349.5
+    ],
+    [
+     201.1,
+     350.9
+    ],
+    [
+     248.2,
+     350.0
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     159.9,
+     349.5
+    ],
+    [
+     201.1,
+     361.2
+    ],
+    [
+     248.2,
+     350.0
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/C001096.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "C001115.jpg": {
+   "condition": "far (small face)",
+   "points": {
+    "pupil_left": [
+     143.0,
+     188.0
+    ],
+    "pupil_right": [
+     194.4,
+     188.4
+    ],
+    "between_eyes": [
+     167.6,
+     189.2
+    ],
+    "nose_tip": [
+     171.5,
+     222.2
+    ],
+    "mouth_left": [
+     142.5,
+     236.4
+    ],
+    "mouth_right": [
+     194.6,
+     237.1
+    ],
+    "upper_lip": [
+     169.3,
+     234.9
+    ],
+    "chin": [
+     168.5,
+     285.5
+    ]
+   },
+   "upper_lip_line": [
+    [
+     144.7,
+     236.8
+    ],
+    [
+     167.0,
+     240.1
+    ],
+    [
+     192.4,
+     237.8
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     144.7,
+     236.8
+    ],
+    [
+     167.0,
+     244.2
+    ],
+    [
+     192.4,
+     237.8
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/C001115.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "E000296.jpg": {
+   "condition": "plain smile",
+   "points": {
+    "pupil_left": [
+     172.4,
+     182.9
+    ],
+    "pupil_right": [
+     261.0,
+     185.6
+    ],
+    "between_eyes": [
+     214.0,
+     186.3
+    ],
+    "nose_tip": [
+     213.4,
+     235.8
+    ],
+    "mouth_left": [
+     175.5,
+     266.8
+    ],
+    "mouth_right": [
+     258.2,
+     265.7
+    ],
+    "upper_lip": [
+     211.1,
+     258.8
+    ],
+    "chin": [
+     213.4,
+     345.1
+    ]
+   },
+   "upper_lip_line": [
+    [
+     182.4,
+     266.8
+    ],
+    [
+     213.4,
+     271.5
+    ],
+    [
+     249.0,
+     268.0
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     182.4,
+     266.8
+    ],
+    [
+     213.4,
+     279.5
+    ],
+    [
+     249.0,
+     268.0
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/E000296.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "F000450.jpg": {
+   "condition": "glasses",
+   "points": {
+    "pupil_left": [
+     180.9,
+     255.3
+    ],
+    "pupil_right": [
+     270.7,
+     241.8
+    ],
+    "between_eyes": [
+     224.0,
+     252.1
+    ],
+    "nose_tip": [
+     229.0,
+     319.2
+    ],
+    "mouth_left": [
+     190.2,
+     343.8
+    ],
+    "mouth_right": [
+     277.7,
+     334.2
+    ],
+    "upper_lip": [
+     229.0,
+     338.1
+    ],
+    "chin": [
+     239.0,
+     419.2
+    ]
+   },
+   "upper_lip_line": [
+    [
+     195.2,
+     343.8
+    ],
+    [
+     231.5,
+     344.2
+    ],
+    [
+     271.5,
+     336.2
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     195.2,
+     343.8
+    ],
+    [
+     231.5,
+     353.8
+    ],
+    [
+     271.5,
+     336.2
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/F000450.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "H001096.jpg": {
+   "condition": "glasses",
+   "points": {
+    "pupil_left": [
+     152.7,
+     245.3
+    ],
+    "pupil_right": [
+     249.7,
+     245.3
+    ],
+    "between_eyes": [
+     199.1,
+     247.9
+    ],
+    "nose_tip": [
+     199.9,
+     308.1
+    ],
+    "mouth_left": [
+     148.4,
+     345.3
+    ],
+    "mouth_right": [
+     257.8,
+     346.7
+    ],
+    "upper_lip": [
+     199.9,
+     341.2
+    ],
+    "chin": [
+     197.2,
+     437.5
+    ]
+   },
+   "upper_lip_line": [
+    [
+     154.5,
+     346.7
+    ],
+    [
+     199.9,
+     350.0
+    ],
+    [
+     252.4,
+     348.0
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     154.5,
+     346.7
+    ],
+    [
+     199.9,
+     366.5
+    ],
+    [
+     252.4,
+     348.0
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/H001096.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "J000302.jpg": {
+   "condition": "far (small face)",
+   "points": {
+    "pupil_left": [
+     166.2,
+     193.8
+    ],
+    "pupil_right": [
+     239.6,
+     195.1
+    ],
+    "between_eyes": [
+     198.5,
+     196.3
+    ],
+    "nose_tip": [
+     204.6,
+     245.2
+    ],
+    "mouth_left": [
+     171.2,
+     271.0
+    ],
+    "mouth_right": [
+     233.6,
+     267.8
+    ],
+    "upper_lip": [
+     201.3,
+     268.4
+    ],
+    "chin": [
+     207.8,
+     342.1
+    ]
+   },
+   "upper_lip_line": [
+    [
+     173.4,
+     271.5
+    ],
+    [
+     201.3,
+     272.5
+    ],
+    [
+     231.5,
+     268.4
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     173.4,
+     271.5
+    ],
+    [
+     201.3,
+     272.5
+    ],
+    [
+     231.5,
+     268.4
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/J000302.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "J000309.jpg": {
+   "condition": "plain smile",
+   "points": {
+    "pupil_left": [
+     149.2,
+     230.3
+    ],
+    "pupil_right": [
+     255.6,
+     230.3
+    ],
+    "between_eyes": [
+     199.8,
+     234.4
+    ],
+    "nose_tip": [
+     198.5,
+     296.4
+    ],
+    "mouth_left": [
+     150.8,
+     335.1
+    ],
+    "mouth_right": [
+     262.0,
+     335.1
+    ],
+    "upper_lip": [
+     201.5,
+     326.7
+    ],
+    "chin": [
+     200.0,
+     456.6
+    ]
+   },
+   "upper_lip_line": [
+    [
+     156.2,
+     337.2
+    ],
+    [
+     201.5,
+     343.3
+    ],
+    [
+     255.9,
+     338.8
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     156.2,
+     337.2
+    ],
+    [
+     201.5,
+     361.4
+    ],
+    [
+     255.9,
+     338.8
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/J000309.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "K000394.jpg": {
+   "condition": "glasses",
+   "points": {
+    "pupil_left": [
+     86.3,
+     80.2
+    ],
+    "pupil_right": [
+     119.6,
+     79.6
+    ],
+    "between_eyes": [
+     102.6,
+     80.7
+    ],
+    "nose_tip": [
+     103.1,
+     102.2
+    ],
+    "mouth_left": [
+     90.1,
+     116.7
+    ],
+    "mouth_right": [
+     117.5,
+     115.7
+    ],
+    "upper_lip": [
+     103.6,
+     114.1
+    ],
+    "chin": [
+     103.1,
+     142.5
+    ]
+   },
+   "upper_lip_line": [
+    [
+     91.7,
+     116.7
+    ],
+    [
+     103.6,
+     115.5
+    ],
+    [
+     115.9,
+     115.7
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     91.7,
+     116.7
+    ],
+    [
+     103.6,
+     118.4
+    ],
+    [
+     115.9,
+     115.7
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/K000394.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "L000491.jpg": {
+   "condition": "glasses",
+   "points": {
+    "pupil_left": [
+     121.5,
+     258.4
+    ],
+    "pupil_right": [
+     230.7,
+     252.1
+    ],
+    "between_eyes": [
+     172.1,
+     256.5
+    ],
+    "nose_tip": [
+     185.5,
+     331.2
+    ],
+    "mouth_left": [
+     140.9,
+     373.9
+    ],
+    "mouth_right": [
+     239.2,
+     363.1
+    ],
+    "upper_lip": [
+     185.5,
+     364.0
+    ],
+    "chin": [
+     191.6,
+     469.7
+    ]
+   },
+   "upper_lip_line": [
+    [
+     149.9,
+     373.0
+    ],
+    [
+     185.5,
+     370.0
+    ],
+    [
+     231.8,
+     364.9
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     149.9,
+     373.0
+    ],
+    [
+     185.5,
+     387.3
+    ],
+    [
+     231.8,
+     364.9
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/L000491.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "L000602.jpg": {
+   "condition": "plain smile",
+   "points": {
+    "pupil_left": [
+     183.9,
+     232.5
+    ],
+    "pupil_right": [
+     287.8,
+     220.9
+    ],
+    "between_eyes": [
+     236.8,
+     226.8
+    ],
+    "nose_tip": [
+     248.1,
+     288.2
+    ],
+    "mouth_left": [
+     192.0,
+     319.9
+    ],
+    "mouth_right": [
+     299.8,
+     305.5
+    ],
+    "upper_lip": [
+     248.1,
+     310.7
+    ],
+    "chin": [
+     233.6,
+     397.6
+    ]
+   },
+   "upper_lip_line": [
+    [
+     199.2,
+     321.4
+    ],
+    [
+     245.2,
+     325.7
+    ],
+    [
+     294.1,
+     311.3
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     199.2,
+     321.4
+    ],
+    [
+     245.2,
+     340.1
+    ],
+    [
+     294.1,
+     311.3
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/L000602.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "M001228.jpg": {
+   "condition": "plain smile",
+   "points": {
+    "pupil_left": [
+     170.1,
+     213.7
+    ],
+    "pupil_right": [
+     267.5,
+     220.8
+    ],
+    "between_eyes": [
+     219.5,
+     217.3
+    ],
+    "nose_tip": [
+     212.7,
+     270.6
+    ],
+    "mouth_left": [
+     167.7,
+     301.0
+    ],
+    "mouth_right": [
+     256.5,
+     310.0
+    ],
+    "upper_lip": [
+     210.3,
+     291.3
+    ],
+    "chin": [
+     212.7,
+     379.0
+    ]
+   },
+   "upper_lip_line": [
+    [
+     175.0,
+     302.3
+    ],
+    [
+     212.7,
+     302.3
+    ],
+    [
+     251.7,
+     309.1
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     175.0,
+     302.3
+    ],
+    [
+     212.7,
+     318.1
+    ],
+    [
+     251.7,
+     309.1
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/M001228.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "O000172.jpg": {
+   "condition": "plain smile",
+   "points": {
+    "pupil_left": [
+     192.6,
+     181.7
+    ],
+    "pupil_right": [
+     263.5,
+     185.8
+    ],
+    "between_eyes": [
+     229.2,
+     183.6
+    ],
+    "nose_tip": [
+     227.0,
+     226.9
+    ],
+    "mouth_left": [
+     193.4,
+     251.2
+    ],
+    "mouth_right": [
+     255.9,
+     254.9
+    ],
+    "upper_lip": [
+     223.2,
+     248.4
+    ],
+    "chin": [
+     223.2,
+     303.4
+    ]
+   },
+   "upper_lip_line": [
+    [
+     197.1,
+     251.5
+    ],
+    [
+     223.2,
+     255.8
+    ],
+    [
+     253.1,
+     254.9
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     197.1,
+     251.5
+    ],
+    [
+     223.2,
+     255.8
+    ],
+    [
+     253.1,
+     254.9
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/O000172.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "P000621.jpg": {
+   "condition": "glasses",
+   "points": {
+    "pupil_left": [
+     159.1,
+     227.5
+    ],
+    "pupil_right": [
+     272.8,
+     215.1
+    ],
+    "between_eyes": [
+     213.1,
+     221.2
+    ],
+    "nose_tip": [
+     226.3,
+     287.7
+    ],
+    "mouth_left": [
+     181.8,
+     339.9
+    ],
+    "mouth_right": [
+     278.4,
+     327.6
+    ],
+    "upper_lip": [
+     226.3,
+     323.0
+    ],
+    "chin": [
+     229.4,
+     421.1
+    ]
+   },
+   "upper_lip_line": [
+    [
+     187.9,
+     338.3
+    ],
+    [
+     229.4,
+     331.6
+    ],
+    [
+     270.8,
+     329.1
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     187.9,
+     338.3
+    ],
+    [
+     229.4,
+     345.9
+    ],
+    [
+     270.8,
+     329.1
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/P000621.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "S001195.jpg": {
+   "condition": "glasses",
+   "points": {
+    "pupil_left": [
+     149.8,
+     215.1
+    ],
+    "pupil_right": [
+     249.8,
+     213.8
+    ],
+    "between_eyes": [
+     199.8,
+     214.8
+    ],
+    "nose_tip": [
+     196.2,
+     281.8
+    ],
+    "mouth_left": [
+     158.6,
+     325.1
+    ],
+    "mouth_right": [
+     252.5,
+     322.2
+    ],
+    "upper_lip": [
+     203.4,
+     322.2
+    ],
+    "chin": [
+     200.5,
+     421.9
+    ]
+   },
+   "upper_lip_line": [
+    [
+     165.9,
+     326.5
+    ],
+    [
+     203.4,
+     330.9
+    ],
+    [
+     246.7,
+     323.6
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     165.9,
+     326.5
+    ],
+    [
+     203.4,
+     346.8
+    ],
+    [
+     246.7,
+     323.6
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/S001195.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "S001221.jpg": {
+   "condition": "glasses",
+   "points": {
+    "pupil_left": [
+     168.8,
+     197.3
+    ],
+    "pupil_right": [
+     275.3,
+     205.2
+    ],
+    "between_eyes": [
+     221.5,
+     201.4
+    ],
+    "nose_tip": [
+     223.0,
+     276.2
+    ],
+    "mouth_left": [
+     154.9,
+     313.7
+    ],
+    "mouth_right": [
+     275.5,
+     324.2
+    ],
+    "upper_lip": [
+     215.5,
+     312.2
+    ],
+    "chin": [
+     218.5,
+     426.2
+    ]
+   },
+   "upper_lip_line": [
+    [
+     163.0,
+     316.1
+    ],
+    [
+     215.5,
+     322.7
+    ],
+    [
+     269.5,
+     324.2
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     163.0,
+     316.1
+    ],
+    [
+     215.5,
+     340.1
+    ],
+    [
+     269.5,
+     324.2
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/S001221.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "S001230.jpg": {
+   "condition": "plain smile",
+   "points": {
+    "pupil_left": [
+     126.8,
+     219.8
+    ],
+    "pupil_right": [
+     239.4,
+     213.0
+    ],
+    "between_eyes": [
+     180.9,
+     216.3
+    ],
+    "nose_tip": [
+     183.6,
+     281.0
+    ],
+    "mouth_left": [
+     140.3,
+     321.1
+    ],
+    "mouth_right": [
+     246.1,
+     315.2
+    ],
+    "upper_lip": [
+     189.5,
+     312.2
+    ],
+    "chin": [
+     189.5,
+     434.3
+    ]
+   },
+   "upper_lip_line": [
+    [
+     146.3,
+     322.6
+    ],
+    [
+     189.5,
+     328.0
+    ],
+    [
+     238.6,
+     318.1
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     146.3,
+     322.6
+    ],
+    [
+     189.5,
+     349.4
+    ],
+    [
+     238.6,
+     318.1
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/S001230.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "T000487.jpg": {
+   "condition": "plain smile",
+   "points": {
+    "pupil_left": [
+     166.4,
+     232.2
+    ],
+    "pupil_right": [
+     266.9,
+     223.3
+    ],
+    "between_eyes": [
+     216.7,
+     227.8
+    ],
+    "nose_tip": [
+     221.7,
+     289.4
+    ],
+    "mouth_left": [
+     180.8,
+     339.6
+    ],
+    "mouth_right": [
+     274.4,
+     334.3
+    ],
+    "upper_lip": [
+     224.8,
+     328.1
+    ],
+    "chin": [
+     227.9,
+     428.9
+    ]
+   },
+   "upper_lip_line": [
+    [
+     186.1,
+     339.0
+    ],
+    [
+     227.9,
+     337.4
+    ],
+    [
+     269.7,
+     335.3
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     186.1,
+     339.0
+    ],
+    [
+     227.9,
+     354.5
+    ],
+    [
+     269.7,
+     335.3
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/T000487.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "U000040.jpg": {
+   "condition": "glasses",
+   "points": {
+    "pupil_left": [
+     169.3,
+     219.8
+    ],
+    "pupil_right": [
+     249.0,
+     218.9
+    ],
+    "between_eyes": [
+     209.0,
+     220.0
+    ],
+    "nose_tip": [
+     210.2,
+     273.1
+    ],
+    "mouth_left": [
+     168.8,
+     299.4
+    ],
+    "mouth_right": [
+     259.2,
+     298.2
+    ],
+    "upper_lip": [
+     209.0,
+     291.9
+    ],
+    "chin": [
+     209.0,
+     372.3
+    ]
+   },
+   "upper_lip_line": [
+    [
+     173.9,
+     300.8
+    ],
+    [
+     209.0,
+     302.0
+    ],
+    [
+     254.3,
+     299.4
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     173.9,
+     300.8
+    ],
+    [
+     209.0,
+     323.3
+    ],
+    [
+     254.3,
+     299.4
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/U000040.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "W000790.jpg": {
+   "condition": "glasses",
+   "points": {
+    "pupil_left": [
+     157.4,
+     144.0
+    ],
+    "pupil_right": [
+     242.7,
+     146.5
+    ],
+    "between_eyes": [
+     198.4,
+     145.4
+    ],
+    "nose_tip": [
+     199.5,
+     201.9
+    ],
+    "mouth_left": [
+     165.4,
+     241.6
+    ],
+    "mouth_right": [
+     232.7,
+     241.6
+    ],
+    "upper_lip": [
+     197.6,
+     233.3
+    ],
+    "chin": [
+     197.6,
+     324.6
+    ]
+   },
+   "upper_lip_line": [
+    [
+     168.2,
+     241.6
+    ],
+    [
+     197.6,
+     241.6
+    ],
+    [
+     229.0,
+     242.5
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     168.2,
+     241.6
+    ],
+    [
+     197.6,
+     260.1
+    ],
+    [
+     229.0,
+     242.5
+    ]
+   ],
+   "real": true,
+   "source": "https://raw.githubusercontent.com/unitedstates/images/gh-pages/congress/450x550/W000790.jpg",
+   "licence": "public domain (US federal government work, GPO, per the unitedstates/images README); repository CC0",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  },
+  "astronaut.jpg": {
+   "condition": "plain smile",
+   "points": {
+    "pupil_left": [
+     202.3,
+     100.7
+    ],
+    "pupil_right": [
+     244.9,
+     102.7
+    ],
+    "between_eyes": [
+     223.4,
+     101.7
+    ],
+    "nose_tip": [
+     223.5,
+     127.5
+    ],
+    "mouth_left": [
+     203.1,
+     139.7
+    ],
+    "mouth_right": [
+     243.9,
+     140.3
+    ],
+    "upper_lip": [
+     222.3,
+     138.0
+    ],
+    "chin": [
+     221.2,
+     178.8
+    ]
+   },
+   "upper_lip_line": [
+    [
+     206.0,
+     140.3
+    ],
+    [
+     222.3,
+     141.5
+    ],
+    [
+     241.0,
+     140.9
+    ]
+   ],
+   "lower_lip_line": [
+    [
+     206.0,
+     140.3
+    ],
+    [
+     222.3,
+     149.0
+    ],
+    [
+     241.0,
+     140.9
+    ]
+   ],
+   "real": true,
+   "source": "scikit-image data/astronaut.png (NASA photo), the same picture as server/sample-media/photos/portrait-astronaut.jpg in this repository",
+   "licence": "public domain (NASA)",
+   "marked_by": "by hand by the build assistant on an enlarged grid copy (reading error about 1 to 2 px)"
+  }
+ }
+}

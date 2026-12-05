@@ -4,6 +4,8 @@ export type FaceModel = { key: string; name: string; version: string | null; lic
 export type FaceInfo = { installed: boolean; max_side: number; model: FaceModel };
 type Pt = { x: number; y: number };
 export type FacePlaced = { found: boolean; message?: string; confidence?: number; ms: number; model: FaceModel;
+  /** set when the server turned the photo and ran the model again (head tilted more than 15 degrees, or no face found at first) */
+  straightened?: { angle_deg: number; reason: 'tilted' | 'not_found'; runs: number };
   /** the same points in pixels of the full size photo, ready for the drawing tool */
   px?: { p1: number[]; p2: number[]; c1: number[]; c2: number[]; mid: number[][]; upper: number[][]; lower: number[][] } };
 

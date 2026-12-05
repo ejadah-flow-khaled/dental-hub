@@ -6,6 +6,8 @@
  */
 import { readFileSync } from 'fs';
 import { dirname, join } from 'path';
+import { rotate } from './faceimage';
+import { rotatePoint } from './facescore';
 
 export const FACE_MODEL = {
   key: 'face-api-tiny-68',
@@ -20,6 +22,8 @@ export type FaceAnswer = {
   found: boolean; message?: string; confidence?: number; face?: { x: number; y: number; w: number; h: number };
   points?: Record<'pupil_left' | 'pupil_right' | 'mouth_left' | 'mouth_right' | 'between_eyes' | 'nose_tip' | 'upper_lip' | 'chin', Pt>;
   upper_lip_line?: Pt[]; lower_lip_line?: Pt[]; ms: number;
+  /** Set when the photo had to be turned and the model run again: by how many degrees (clockwise on screen), why, and how many runs it took. */
+  straightened?: { angle_deg: number; reason: 'tilted' | 'not_found'; runs: number };
 };
 
 /** Where the package sits, or null when it is not installed. Setting DH_FACE_MODEL=off switches the face model off on this server. */
@@ -66,7 +70,7 @@ export const NO_FACE = 'No face was found in this picture. Use a front photo wit
  * Finds one face in a picture given as plain RGB bytes (w * h * 3) and gives the points the smile design tool needs.
  * Every point is a fraction of the picture: x from the left edge, y from the top edge. "Left" and "right" mean the sides of the picture.
  */
-export async function findFace(rgb: Uint8Array, w: number, h: number): Promise<FaceAnswer> {
+export async function findFaceOnce(rgb: Uint8Array, w: number, h: number): Promise<FaceAnswer> {
   const faceapi = await loadFaceModel(), tf = faceapi.tf, t0 = Date.now();
   const input = tf.tensor3d(rgb, [h, w, 3], 'int32');
   let r: any;
@@ -86,4 +90,47 @@ export async function findFace(rgb: Uint8Array, w: number, h: number): Promise<F
     points: { pupil_left: f(pl), pupil_right: f(pr), mouth_left: f(ml), mouth_right: f(mr), between_eyes: f(p[27]), nose_tip: f(p[30]), upper_lip: f(p[51]), chin: f(p[8]) },
     upper_lip_line: line([60, 61, 62, 63, 64]), lower_lip_line: line([60, 67, 66, 65, 64]), ms: Date.now() - t0,
   };
+}
+
+/** Above this tilt of the line between the pupils the photo is straightened and the model run again (docs/SMILE-LANDMARKS.md). */
+export const STRAIGHTEN_ABOVE_DEG = 15;
+/** Turns tried, in this order, when no face is found on the photo as it is. */
+export const TRIAL_TURNS_DEG = [15, -15, 30, -30];
+const r1 = (v: number) => Math.round(v * 10) / 10, cl = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 10000) / 10000;
+
+/** Tilt of the line between the pupils of an answer, in degrees, in pixels of a w by h picture (positive: the right pupil is lower). */
+export function pupilTilt(a: FaceAnswer, w: number, h: number): number | null {
+  const L = a.points?.pupil_left, R = a.points?.pupil_right; if (!L || !R) return null;
+  return (Math.atan2((R.y - L.y) * h, (R.x - L.x) * w) * 180) / Math.PI;
+}
+
+/** An answer found on a copy turned by deg degrees, moved back onto the photo as it is. */
+export function turnBack(a: FaceAnswer, deg: number, w: number, h: number): FaceAnswer {
+  const back = (q: Pt): Pt => { const [x, y] = rotatePoint([q.x * w, q.y * h], -deg, w, h); return { x: cl(x / w), y: cl(y / h) }; };
+  const pts = a.points ? (Object.fromEntries(Object.entries(a.points).map(([k, v]) => [k, back(v)])) as FaceAnswer['points']) : undefined;
+  const line = (l?: Pt[]) => { if (!l) return l; const m = l.map(back); if (m.length > 1 && m[0].x > m[m.length - 1].x) m.reverse(); return m; };
+  let face = a.face;
+  if (face) { const c = [[face.x, face.y], [face.x + face.w, face.y], [face.x, face.y + face.h], [face.x + face.w, face.y + face.h]].map(([x, y]) => back({ x, y })), xs = c.map((q) => q.x), ys = c.map((q) => q.y);
+    face = { x: Math.min(...xs), y: Math.min(...ys), w: cl(Math.max(...xs) - Math.min(...xs)), h: cl(Math.max(...ys) - Math.min(...ys)) }; }
+  return { ...a, points: pts, face, upper_lip_line: line(a.upper_lip_line), lower_lip_line: line(a.lower_lip_line) };
+}
+
+/**
+ * What the smile design tool uses. Runs the model on the photo; when the head is tilted more than 15 degrees it turns the photo so
+ * the pupils are level, runs the model again and moves the points back onto the photo as it is. When no face is found at all it tries
+ * the photo turned 15 and 30 degrees each way. The answer says when a straightened retry was used. Measured in docs/SMILE-LANDMARKS.md.
+ */
+export async function findFace(rgb: Uint8Array, w: number, h: number): Promise<FaceAnswer> {
+  const t0 = Date.now(), pic = { w, h, rgb }; let runs = 1;
+  const first = await findFaceOnce(rgb, w, h);
+  const onTurned = async (deg: number) => { runs++; const t = rotate(pic, deg), a = await findFaceOnce(t.rgb, w, h); return a.found ? turnBack(a, deg, w, h) : null; };
+  let best: FaceAnswer = first, reason: 'tilted' | 'not_found' | null = null, angle = 0;
+  if (!first.found) {
+    for (const deg of TRIAL_TURNS_DEG) { const a = await onTurned(deg); if (a) { best = a; reason = 'not_found'; angle = deg; break; } }
+  }
+  // straighten by the measured tilt (also after a trial turn found the face, when what is left of the tilt is still large)
+  const tilt = best.found ? pupilTilt(best, w, h) : null;
+  if (tilt !== null && Math.abs(tilt) > STRAIGHTEN_ABOVE_DEG) { const a = await onTurned(-tilt); if (a) { best = a; reason = reason ?? 'tilted'; angle = -tilt; } }
+  if (!reason) return first;
+  return { ...best, straightened: { angle_deg: r1(angle), reason, runs }, ms: Date.now() - t0 };
 }

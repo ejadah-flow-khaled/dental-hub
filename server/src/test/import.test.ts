@@ -56,21 +56,24 @@ test('import: patients: every kind of error is reported with its row, the dry ru
     `${s}1;سارة محمود;01012345678;17/05/1990;أنثى;sara@example.test;`,          // line 2: add
     `;Omar Adel;0112 345 6789;1985-12-01;male;;Main`,                           // line 3: add, file number given by the system
     `${s}3;;01022223333;;;;`,                                                    // line 4: no name
-    `${s}4;رنا;0102;;;;`,                                                        // line 5: bad phone
-    `${s}5;هدى;01033334444;31/02/2001;;;`,                                       // line 6: bad date
-    `${s}6;نهى;01044445555;01/01/2090;;;`,                                       // line 7: birth in the future
-    `${s}7;كريم;01055556666;;maybe;;`,                                            // line 8: bad gender
-    `${s}8;ياسر;01066667777;;;not-an-email;`,                                    // line 9: bad email
+    `${s}4;رنا;0102;;;;`,                                                        // line 5: bad phone: kept without it, with a warning
+    `${s}5;هدى;01033334444;31/02/2001;;;`,                                       // line 6: bad date: kept without it, with a warning
+    `${s}6;نهى;01044445555;01/01/2090;;;`,                                       // line 7: birth in the future: kept without it, with a warning
+    `${s}7;كريم;01055556666;;maybe;;`,                                            // line 8: bad gender: kept without it, with a warning
+    `${s}8;ياسر;01066667777;;;not-an-email;`,                                    // line 9: bad email: kept without it, with a warning
     `${s}9;دينا;01077778888;;;;Nowhere`,                                         // line 10: unknown branch
     `${s}1;سارة تانية;01088889999;;;;`,                                          // line 11: same file number as line 2
-    `${s}12;المريض الموجود;01009998887;;;;`,                                     // line 12: already a patient: skip, or update
+    `${s}12;مريض موجود;01009998887;;;;`,                                         // line 12: already a patient (same mobile and same name): skip, or update
     `12.5x;فلان;;;;;`,                                                           // line 13: file number not a whole number
   ].join('\n'));
   const opts = { mapping: { file_no: 0, name: 1, phone: 2, birth_date: 3, gender: 4, email: 5, branch: 6 }, on_existing: 'skip' };
   const dry = await upload(c.it, '/api/import/patients/check', file, opts); assert.equal(dry.status, 201, JSON.stringify(dry.data));
-  assert.deepEqual([dry.data.add, dry.data.update, dry.data.skip, dry.data.error], [2, 0, 1, 9]);
-  assert.deepEqual(reasons(dry.data.rows), [`4:${REASONS.noName}`, `5:${REASONS.badPhone}`, `6:${REASONS.badDate}`, `7:${REASONS.futureBirth}`, `8:${REASONS.badGender}`, `9:${REASONS.badEmail}`, `10:${REASONS.unknownBranch}`, `11:${REASONS.dupInFile}`, `12:${REASONS.existsSkip}`, `13:${REASONS.badFileNo}`]);
-  assert.equal(dry.data.rows.find((r: any) => r.line === 5).value, '0102', 'the wrong value is shown with the reason');
+  // a value that cannot be used no longer loses the whole patient: the row is kept without it and says so (5 such rows)
+  assert.deepEqual([dry.data.add, dry.data.update, dry.data.skip, dry.data.error], [7, 0, 1, 4]);
+  const warned = (n: number) => dry.data.rows.find((r: any) => r.line === n).warnings;
+  assert.deepEqual([warned(5), warned(6), warned(7), warned(8), warned(9)], [[REASONS.warnPhone], [REASONS.warnBirth], [REASONS.warnBirth], [REASONS.warnGender], [REASONS.warnEmail]]);
+  assert.deepEqual(reasons(dry.data.rows), [`4:${REASONS.noName}`, `10:${REASONS.unknownBranch}`, `11:${REASONS.dupInFile}`, `12:${REASONS.existsSkip}`, `13:${REASONS.badFileNo}`]);
+  assert.equal(dry.data.rows.find((r: any) => r.line === 5).value, '0102', 'the wrong value is shown with the warning');
   assert.equal((await sql((q) => q('select count(*)::int as n from patients')))[0].n, 1, 'the dry run wrote nothing');
   const run = await upload(c.it, '/api/import/patients/run', file, opts, 'old-system.csv'); assert.equal(run.status, 201, JSON.stringify(run.data));
   assert.deepEqual([run.data.add, run.data.update, run.data.skip, run.data.error], [dry.data.add, dry.data.update, dry.data.skip, dry.data.error], 'the import does what the dry run said');
@@ -80,15 +83,21 @@ test('import: patients: every kind of error is reported with its row, the dry ru
   const kept = (await sql((q) => q('select pe.full_name from patients p join persons pe on pe.id = p.person_id where p.id = $1', [existing.id])))[0]; assert.equal(kept.full_name, 'مريض موجود', 'skip left the existing patient as it was');
   // the audit line carries counts, never names or phones
   const log = (await sql((q) => q("select summary from audit_log where entity = 'import_patients' and entity_id = $1", [run.data.batch_id])))[0];
-  assert.match(log.summary, /12 rows: 2 added, 0 updated, 1 skipped, 9 with errors/); assert.doesNotMatch(log.summary, /سارة|0101|\+20/);
+  assert.match(log.summary, /12 rows: 7 added, 0 updated, 1 skipped, 4 with errors/);
+  // the number that could not be read is kept in the patient's notes as it was written
+  const rana = (await sql((q) => q("select pe.phone, p.notes from patients p join persons pe on pe.id = p.person_id where pe.full_name = 'رنا' and p.file_no = $1", [Number(`${s}4`)])))[0];
+  assert.equal(rana.phone, null); assert.match(rana.notes, /Mobile as written in the old system: 0102/); assert.doesNotMatch(log.summary, /سارة|0101|\+20/);
   // update instead of skip: the existing patient takes the file's values
-  const upd = await upload(c.it, '/api/import/patients/run', csvText(`الاسم;الموبايل;الإيميل\nالاسم الجديد;01009998887;new@example.test\n`), { mapping: { name: 0, phone: 1, email: 2 }, on_existing: 'update' });
+  const upd = await upload(c.it, '/api/import/patients/run', csvText(`الاسم;الموبايل;الإيميل\nمريض موجود;01009998887;new@example.test\n`), { mapping: { name: 0, phone: 1, email: 2 }, on_existing: 'update' });
   assert.deepEqual([upd.data.add, upd.data.update], [0, 1]);
-  const after1 = (await sql((q) => q('select pe.full_name, p.email from patients p join persons pe on pe.id = p.person_id where p.id = $1', [existing.id])))[0]; assert.deepEqual([after1.full_name, after1.email], ['الاسم الجديد', 'new@example.test']);
+  const after1 = (await sql((q) => q('select pe.full_name, p.email from patients p join persons pe on pe.id = p.person_id where p.id = $1', [existing.id])))[0]; assert.deepEqual([after1.full_name, after1.email], ['مريض موجود', 'new@example.test']);
   // undo the update: the patient is as before
   assert.equal((await upload(c.reception, '/api/import/patients/run', file, opts)).status, 403, 'reception may not import');
   const u = await fetch(`${base}/api/import/batches/${upd.data.batch_id}/undo`, { method: 'POST', headers: { cookie: await login(c.it) } }); assert.equal(u.status, 201, await u.text());
   const back = (await sql((q) => q('select pe.full_name, p.email from patients p join persons pe on pe.id = p.person_id where p.id = $1', [existing.id])))[0]; assert.deepEqual([back.full_name, back.email], ['مريض موجود', existing.email]);
+  // a family number: a different name on the same mobile is a new patient, never an update of the first one
+  const fam = await upload(c.it, '/api/import/patients/check', csvText(`الاسم;الموبايل\nابن المريض الموجود;01009998887\n`), { mapping: { name: 0, phone: 1 }, on_existing: 'update' });
+  assert.deepEqual([fam.data.add, fam.data.update], [1, 0]);
   const again = await fetch(`${base}/api/import/batches/${upd.data.batch_id}/undo`, { method: 'POST', headers: { cookie: await login(c.it) } }); assert.equal(again.status, 400); assert.match((await again.json()).message, /already undone/);
 });
 
@@ -148,7 +157,7 @@ test('import: staff get a temporary password shown once, appointments only in th
 test('import: limits, permissions and the wall between organisations', async () => {
   const big = csvText('Name\n' + Array.from({ length: 50001 }, (_, i) => `P${i}`).join('\n'));
   const r = await upload(c.it, '/api/import/patients/check', big, { mapping: { name: 0 } }); assert.equal(r.status, 400); assert.match(r.data.message, /more than 50,000 rows/);
-  assert.equal((await upload(c.it, '/api/import/patients/check', csvText('Mobile\n0100\n'), { mapping: { phone: 0 } })).data.message.includes('Name'), true, 'a required column must be chosen');
+  assert.equal((await upload(c.it, '/api/import/patients/check', csvText('Mobile\n0100\n'), { mapping: { phone: 0 } })).data.message, REASONS.noNameColumn, 'a column for the name must be chosen');
   assert.equal((await upload(c.viewer, '/api/import/patients/read', csvText('Name\nX\n'))).status, 403);
   // what one clinic imports never reaches another
   const before = (await other.sql((q) => q('select count(*)::int as n from patients')))[0].n;
