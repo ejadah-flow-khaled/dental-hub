@@ -8,6 +8,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { api, cairoDay, srv, useApp } from '../lib';
 import { Err, Field } from '../ui/bits';
 import type { Marks, Spot } from './Viewer3D';
+import { takeFocus } from '../tour';
 const Viewer3D = lazy(() => import('./Viewer3D'));
 const MIME: Record<string, string> = { stl: 'model/stl', ply: 'model/ply', obj: 'model/obj', glb: 'model/gltf-binary' };
 const TEETH = [1, 2, 3, 4].flatMap((q) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `${q}${n}`));
@@ -36,6 +37,11 @@ const n3 = (v: any) => (v === null || v === undefined ? '' : Number(Number(v).to
 
 export function CadStudio({ design, onClose }: { design: any; onClose: (saved: boolean) => void }) {
   const { t, can, me } = useApp() as any, [m, setM] = useState<Marks>({ margin: design.data?.margin ?? [], direction: design.data?.direction }), [title, setTitle] = useState(design.title ?? ''), [notes, setNotes] = useState(design.data?.notes ?? ''), [id, setId] = useState<string | null>(design.id ?? null);
+  // opened by the demo tour (tour.ts): once the scan and the crown are drawn, zoom on the crown and bring the saved check into view
+  const tourZoom = useRef(takeFocus('cadZoom'));
+  useEffect(() => { if (!tourZoom.current) return; let n = 0; const id = window.setInterval(() => { n++; const z = document.querySelector<HTMLButtonElement>('button[data-tool="Zoom to the crown"]');
+    if (z) { window.clearInterval(id); document.querySelector('[data-act=check-section]')?.scrollIntoView({ block: 'start' }); for (const ms of [0, 1200, 2500, 4500]) window.setTimeout(() => document.querySelector<HTMLButtonElement>('button[data-tool="Zoom to the crown"]')?.click(), ms); } else if (n > 60) window.clearInterval(id); }, 250);
+    return () => window.clearInterval(id); }, []);
   const [versions, setVersions] = useState<any[]>(design.data?.versions ?? []), [exportsLog, setExportsLog] = useState<any[]>(design.data?.exports ?? []), [view, setView] = useState<any>(null), [vnote, setVnote] = useState(''), [err, setErr] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
   // stage 3: the crown proposal, the adjustments of the user on top of it, and the margin it was made for
   const saved = design.data?.crown, markKey = (x: Marks) => JSON.stringify([x.margin, x.direction ?? null]);

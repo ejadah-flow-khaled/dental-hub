@@ -1,8 +1,9 @@
 import { PatientHubBar } from './Hub2';
 import { PatientMessaging } from './Messaging';
 import { PatientAutoBits } from './AutoMsg';
-import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { takeFocus } from '../tour';
 import { api, cairoDay, fmtDateTime, hm, money, nm, useApp, useLoad } from '../lib';
 import { Col, DataList } from '../ui/DataList';
 import { ChartTab } from './Chart';
@@ -90,6 +91,8 @@ export function PatientFile() {
   const nav = useNavigate();
   const { data: p, error, reload } = useLoad<any>(`/api/patients/${id}`);
   const [tab, setTab] = useState('Profile'), [editing, setEditing] = useState(false), [err, setErr] = useState(''), [qr, setQr] = useState(false), [mk, setMk] = useState(0);
+  // the demo tour opens a tab of the file (tour.ts); a normal visit has nothing to take and starts on the profile
+  const loc = useLocation(); useEffect(() => { const f = takeFocus('patientTab'); if (f) setTab(f); }, [id, loc.search]);
   const moneyChanged = () => { setMk((x) => x + 1); reload(); };
   if (error) return <div className="page"><Err msg={error} /></div>;
   if (!p) return <div className="page muted">{t('Loading')}</div>;

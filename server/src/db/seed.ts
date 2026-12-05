@@ -9,6 +9,7 @@ import { seedRest } from './seed2';
 import { seedHub } from './seed3';
 import { seedRadiologyCentre } from './seed4_rad';
 import { seedDentalLab } from './seed4_lab';
+import { seedTour } from './seed5_tour';
 import { FILES_DIR } from '../modules/records.controller';
 import * as fs from 'fs';
 
@@ -184,12 +185,15 @@ export async function seed() {
     await c.query('truncate organisations, users, persons, audit_log cascade');
     fs.rmSync(FILES_DIR, { recursive: true, force: true });   // sample pictures are drawn again below
     await c.query('select setseed(0.42)');
-    await seedOrg(c, { type: 'clinic_chain', name: 'Smile Point Clinics', name_ar: 'عيادات سمايل بوينت', domain: 'smilepoint.test', patients: PATIENTS, invoices: INVOICES, branches: [['Maadi branch', 'فرع المعادي', 'MAA'], ['Nasr City branch', 'فرع مدينة نصر', 'NSR']] });
+    const smilePoint = await seedOrg(c, { type: 'clinic_chain', name: 'Smile Point Clinics', name_ar: 'عيادات سمايل بوينت', domain: 'smilepoint.test', patients: PATIENTS, invoices: INVOICES, branches: [['Maadi branch', 'فرع المعادي', 'MAA'], ['Nasr City branch', 'فرع مدينة نصر', 'NSR']] });
     // A second, small organisation proves that one organisation can never read another's data.
     await seedOrg(c, { type: 'clinic', name: 'Delta Dental Clinic', name_ar: 'عيادة دلتا للأسنان', domain: 'deltadental.test', patients: 60, invoices: 90, branches: [['Tanta branch', 'فرع طنطا', 'TNT']] });
     await seedDentalLab(c, DEMO_PASSWORD);   // a dental lab as its own organisation, with its own logins (seed4_lab.ts); Delta stays a clinic
     await seedRadiologyCentre(c, DEMO_PASSWORD);   // a radiology centre as its own organisation, with its own logins (seed4_rad.ts)
     await seedFaculty(c, DEMO_PASSWORD);   // a dental faculty as its own organisation (seed4_fac.ts)
+    // the demo tour: one patient of the sample clinic with every record the seven steps of the Tour button open (seed5_tour.ts, docs/DEMO-TOUR.md)
+    const tour = await seedTour(c, smilePoint, DEMO_PASSWORD);
+    if (tour) { const left = Object.entries(tour.parts).filter(([, ok]) => !ok).map(([k]) => k); console.log(`Demo tour ready${left.length ? `, without: ${left.join(', ')} (their sample files are not installed)` : ''}.`); }
     await c.query('commit');
     console.log(`Seeded. Log in as it@smilepoint.test with password ${DEMO_PASSWORD}`);
   } catch (e) { await c.query('rollback'); throw e; } finally { c.release(); }

@@ -5,6 +5,7 @@ import { Err, Field, Modal } from '../ui/bits';
 import { teethText } from '../ui/Crud';
 import { LOW } from '../ai';
 import { Finding, FindingsPanel } from './Findings';
+import { takeFocus } from '../tour';
 
 /** Viewer tools. angle: three clicks. mark: drag a box around a finding. bone: three clicks (enamel edge, bone crest, root tip) to measure bone level. */
 export type Tool = 'pan' | 'ruler' | 'window' | 'angle' | 'mark' | 'bone' | 'boneauto' | 'number';
@@ -142,6 +143,7 @@ export function ImagingTab({ patientId, group }: { patientId: string; group: 'xr
   const { t, lang, lookups, can } = useApp();
   const list = useLoad<any>(`/api/r/studies?f_patient=${patientId}&f_group=${group}&pageSize=100`), [open, setOpen] = useState<string | null>(null), [add, setAdd] = useState<any>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const study = useLoad<any>(open ? `/api/studies/${open}` : null), [link, setLink] = useState(''), [mpr, setMpr] = useState(false);
+  useEffect(() => { const f = takeFocus('openStudy'); if (f) setOpen(f); }, []);   // the demo tour opens one study (tour.ts)
   const kinds = group === 'xray' ? KINDS.slice(0, 5) : KINDS.slice(5);
   const upload = async (studyId: string, files: FileList | File[]) => { for (const f of Array.from(files)) { const r = await fetch(`/api/studies/${studyId}/files`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': f.type || (/\.dcm$/i.test(f.name) ? 'application/dicom' : /\.stl$/i.test(f.name) ? 'model/stl' : /\.glb$/i.test(f.name) ? 'model/gltf-binary' : /\.obj$/i.test(f.name) ? 'model/obj' : /\.ply$/i.test(f.name) ? 'model/ply' : 'application/octet-stream'), 'x-file-name': encodeURIComponent(f.name) }, body: f }); if (!r.ok) throw new Error(srv((await r.json().catch(() => ({}))).message || 'Upload failed')); } };
   const run = async (fn: () => Promise<any>) => { setBusy(true); try { await fn(); setErr(''); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };

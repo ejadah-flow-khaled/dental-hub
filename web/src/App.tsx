@@ -24,6 +24,7 @@ import { SharePage } from './pages/Imaging';
 import { useLoad } from './lib';
 import { pageOf, useOrgRules } from './orgtypes';
 import { orgT } from './ar_org';
+import { TourBar, TourButton } from './pages/Tour';
 
 const Icon = ({ d }: { d: string }) => <svg aria-hidden="true" width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
 const MENU: { to?: string; label: string; icon: string; perm?: string; phase?: number; badge?: string }[] = [
@@ -83,6 +84,7 @@ function Shell() {
   const loc = useLocation(), badges = useLoad<any>(`/api/badges?branch=${branch}`, [loc.pathname, panel]).data ?? {};
   const alertCount = (badges.lab ?? 0) + (badges.inventory ?? 0) + (badges.finances ?? 0) + (badges.insurance ?? 0);
   const [account, setAccount] = useState(false);
+  const [tour, setTourState] = useState(() => sessionStorage.getItem('dh-tour-on') === '1'), setTour = (on: boolean) => { setTourState(on); if (on) sessionStorage.setItem('dh-tour-on', '1'); else sessionStorage.removeItem('dh-tour-on'); };
   const logout = async () => { await api('/api/auth/logout', { method: 'POST' }); location.href = '/'; };
   return (
     <div className="shell">
@@ -110,12 +112,14 @@ function Shell() {
           </div>}
           {can('tasks.view') && <button className="btn" aria-expanded={panel === 'tasks'} onClick={() => setPanel(panel === 'tasks' ? '' : 'tasks')}>{t('Tasks')}{badges.tasks > 0 && <b className="badge num" style={{ marginInlineStart: 6 }}>{badges.tasks}</b>}</button>}
           <button className="btn" aria-expanded={panel === 'alerts'} onClick={() => setPanel(panel === 'alerts' ? '' : 'alerts')}>{t('Alerts')}{alertCount > 0 && <b className="badge num" style={{ marginInlineStart: 6 }}>{alertCount > 99 ? '99+' : alertCount}</b>}</button>
+          {open('/patients') && <TourButton on={tour} onClick={() => setTour(!tour)} />}
           <ClockButton />
           <button className="btn" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} aria-label={t('Language')}>{lang === 'ar' ? 'English' : 'العربية'}</button>
           <div style={{ lineHeight: 1.2 }}><b>{nm(me.user, lang)}</b><div className="muted" style={{ fontSize: 12 }}>{nm(me.org, lang)}</div></div>
           <button className="btn" data-act="account" onClick={() => setAccount(true)}>{secT(lang, t)('My account')}</button>
           <button className="btn" onClick={logout}>{t('Log out')}</button>
         </header>
+        {tour && <TourBar onEnd={() => setTour(false)} />}
         <TwoFactorBanner state={(me as any).two_factor} lang={lang} onOpen={() => setAccount(true)} />
         {account && <AccountModal onClose={() => setAccount(false)} />}
         <Routes>

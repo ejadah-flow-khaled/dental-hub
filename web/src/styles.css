@@ -269,3 +269,7 @@ table.mini tr.invlines>td{background:var(--surface-2,#F8FAFB);padding:8px 10px 1
 .invtotals .cn{color:var(--muted);font-size:13px}.invtotals .due{border-bottom:0;border-top:2px solid var(--ink);font-size:16px;padding-top:8px}
 .invnote{margin:0;font-size:13px;color:var(--muted)}
 @media print{.invsheet{border:0;padding:0}.invsheet .chip{border:1px solid #000;background:none;color:#000}}
+
+/* the demo tour bar (pages/Tour.tsx): floats at the bottom, above the viewers and studios it opens, so Next is always in reach */
+.tourbar { position: fixed; z-index: 2147483000; inset-inline: 16px; bottom: 14px; margin-inline: auto; max-width: 1180px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px; background: var(--surface); color: var(--ink); border: 1px solid var(--accent); border-radius: 12px; box-shadow: 0 6px 24px rgba(15, 23, 42, 0.28); font-size: 13px; }
+.tourbar .grow { min-width: 220px; }

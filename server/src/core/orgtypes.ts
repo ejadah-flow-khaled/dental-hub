@@ -70,6 +70,8 @@ export const ROUTE_RULES: RouteRule[] = [
   { p: /^\/api\/(plans\/.*|designs\/.*|ceph\/.*|cad\/.*|implant\/check|cases\/.*|notes\/structure|ai\/(transcribe.*|face-landmarks)|studies\/:id\/implant-plans)$/, types: TREAT, area: 'Plans, designs, cases, notes and dictation' },
 
   // ---- organisations with patient files: patients, calendar, money from patients, pictures, reports, messages
+  // the demo tour walks through a clinic's screens on one sample patient: only a clinic has it (docs/DEMO-TOUR.md)
+  { p: /^\/api\/tour(\/visit)?$/, types: CLINIC, area: 'Demo tour' },
   { p: /^\/api\/(patients.*|appointments.*)$/, types: PATIENTS, area: 'Patients and calendar' },
   { p: /^\/api\/(procedures.*|price-lists.*|conditions)$/, types: PATIENTS, area: 'Procedures and prices' },
   { p: /^\/api\/(invoices.*|payments.*)$/, types: PATIENTS, area: 'Patient invoices and payments' },

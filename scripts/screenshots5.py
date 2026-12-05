@@ -38,7 +38,8 @@ with sync_playwright() as p:
     # ---------- data
     appts = js(it, "/api/dashboard/today")["appointments"]; open_ids = [a["patient_id"] for a in appts if a["status"] in ("checked_in", "in_progress")]
     per = [r["patient_id"] for r in js(it, "/api/r/studies?pageSize=100&f_kind=periapical")["rows"]]; scan = [r["patient_id"] for r in js(it, "/api/r/studies?pageSize=100&f_kind=scan")["rows"]]
-    pid = next(x for x in open_ids if x in per and x in scan); pics = js(it, f"/api/patients/{pid}/pictures"); img = next(f for f in pics if f["mime"].startswith("image/") and f["kind"] == "periapical"); mesh = next(f for f in pics if f["mime"].startswith("model/"))
+    tour = it.evaluate("async () => { const r = await fetch('/api/tour'); return r.ok ? (await r.json()).patient.id : null; }")   # the demo tour patient has its own pictures (docs/DEMO-TOUR.md): these steps use another patient
+    pid = next(x for x in open_ids if x in per and x in scan and x != tour); pics = js(it, f"/api/patients/{pid}/pictures"); img = next(f for f in pics if f["mime"].startswith("image/") and f["kind"] == "periapical"); mesh = next(f for f in pics if f["mime"].startswith("model/"))
     procs = js(it, "/api/catalog")["procedures"][:2]; study = js(it, f"/api/r/studies?f_patient={pid}&f_kind=periapical")["rows"][0]["id"]
     stamp = time.strftime("%H%M%S")
     # ---------- 15 plans, with the patient's link

@@ -1,0 +1,21 @@
+/** Egyptian Arabic for the demo tour bar (pages/Tour.tsx, docs/DEMO-TOUR.md). */
+export const ar_tour: Record<string, string> = {
+  'Tour': 'جولة', 'End the tour': 'إنهاء الجولة',
+  'Reception and the appointment': 'الاستقبال والميعاد', 'Patient file and X-rays': 'ملف المريض والأشعة', 'Implant plan on the CBCT': 'خطة الزرعة على الـ CBCT',
+  'Smile design': 'تصميم الابتسامة', 'Crown check': 'فحص التاج', 'Lab order': 'أوردر المعمل', 'Patient portal': 'بوابة المريض',
+  'Open the appointment on the calendar.': 'افتح الميعاد على الأجندة.',
+  'This patient has no visit today.': 'المريض ده مالوش زيارة النهارده.', "Book today's visit": 'احجز زيارة النهارده',
+  'The X-rays of the patient open in the viewer: zoom, measure, and run the analysis.': 'أشعة المريض بتفتح في العارض: كبّر وقيس وشغّل التحليل.',
+  'This patient has no X-rays.': 'المريض ده مالوش أشعة.',
+  'The saved plan on the CBCT: the distances, the bone thickness and the canal are measured by the server when it opens.': 'الخطة المحفوظة على الـ CBCT: المسافات وسُمك العضم والقناة بيتقاسوا على السيرفر أول ما تفتح.',
+  'The CBCT sample is not installed on this computer, so this step is empty.': 'عينة الـ CBCT مش متسطبة على الجهاز ده، فالخطوة دي فاضية.',
+  'The face points come from the face model; the dentist checks and moves them.': 'نقط الوش جاية من موديل الوش، والدكتور بيراجعها ويحركها.',
+  'No smile design yet for this patient.': 'لسه مفيش تصميم ابتسامة للمريض ده.',
+  'The crown for tooth 36 with its saved check: contacts, bite, room for the material and undercut, measured on the scan.': 'تاج سنة 36 بالفحص المحفوظ بتاعه: التلامس والعضة ومساحة الخامة والأندركت، متقاسين على السكان.',
+  'The 3D scan sample is not installed on this computer, so this step is empty.': 'عينة السكان التلاتي الأبعاد مش متسطبة على الجهاز ده، فالخطوة دي فاضية.',
+  'Search the list for the patient to open it.': 'دوّر في القايمة على اسم المريض عشان تفتحه.',
+  'No lab order yet for this patient.': 'لسه مفيش أوردر معمل للمريض ده.',
+  'The portal opened in a new tab. Log in with the mobile number': 'البوابة اتفتحت في تاب جديدة. ادخل برقم الموبايل',
+  'and the password': 'والباسورد', 'the sample password was changed': 'الباسورد التجريبي اتغير', 'Open the portal again': 'افتح البوابة تاني',
+  'The patient has no portal login.': 'المريض مالوش دخول على البوابة.',
+};

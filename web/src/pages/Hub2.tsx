@@ -23,6 +23,8 @@ import { FaceMark, FaceWarnings, Loupe } from './FaceMark';
 import { PortalAccountButton, PortalAccounts } from './PortalLogin';
 import { tabsFor, useOrgRules } from '../orgtypes';
 import { orgT } from '../ar_org';
+import { useLocation } from 'react-router-dom';
+import { takeFocus } from '../tour';
 const Viewer3D = lazy(() => import('./Viewer3D'));
 
 const LANDMARKS: [string, string][] = [['S', 'Sella: centre of the pituitary fossa'], ['N', 'Nasion: front of the nose and forehead suture'], ['A', 'A point: deepest point of the upper jaw front'], ['B', 'B point: deepest point of the lower jaw front'], ['Go', 'Gonion: angle of the lower jaw'], ['Gn', 'Gnathion: front lower point of the chin'], ['U1T', 'Upper incisor tip'], ['U1A', 'Upper incisor root tip'], ['L1T', 'Lower incisor tip'], ['L1A', 'Lower incisor root tip']];
@@ -135,6 +137,10 @@ function Studio({ design, onClose }: { design: any; onClose: (saved: boolean) =>
 }
 export function DesignPage() {
   const { t, can } = useApp(), [tab, setTab] = useState('Designs'), [key, setKey] = useState(0), [add, setAdd] = useState<any>(null), [open, setOpen] = useState<any>(null);
+  // the demo tour opens one design (tour.ts): it is read through the same list the table shows, so the studio gets the same row as a click
+  const loc = useLocation();
+  useEffect(() => { const id = takeFocus('design'), pid = takeFocus('designPatient'), kind = takeFocus('designKind'); if (!id || !pid || !kind) return;
+    api<any>(`/api/r/designs?f_patient=${pid}&f_kind=${kind}&pageSize=100`).then((r) => { const row = (r?.rows ?? []).find((x: any) => x.id === id); if (row) { setTab('Designs'); setOpen(row); } }).catch(() => undefined); }, [loc.search]);
   const pics = useLoad<any[]>(add?.patient ? `/api/patients/${add.patient.id}/pictures` : null);
   const cols: Col[] = [{ key: 'patient', label: t('Patient') }, { key: 'kind', label: t('Type'), render: (r) => t(r.kind) }, { key: 'title', label: t('Title') }, { key: 'summary', label: t('Result') }, { key: 'status', label: t('Status'), render: (r) => <span className={`chip ${r.status === 'approved' ? 'green' : r.status === 'changes_requested' ? 'red' : ''}`}>{t(r.status)}</span> }, { key: 'reviewer', label: t('Consultant') }, { key: 'version', label: t('Version'), end: true }, { key: 'created_at', label: t('Created'), render: (r) => cairoDay(r.created_at) }];
   const usable = (pics.data ?? []).filter((f) => (add?.kind === 'cad' ? f.mime.startsWith('model/') : f.mime.startsWith('image/')));

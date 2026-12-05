@@ -36,9 +36,10 @@ import { Cad4Controller } from './modules/cad4.controller';
 import { FacultyController } from './modules/faculty.controller';
 import { ClinicDayController } from './modules/clinicday.controller';
 import { OrgTypesController } from './modules/orgtypes.controller';
+import { TourController } from './modules/tour.controller';
 
 @Module({
-  controllers: [AuthController, SettingsController, PatientsController, AppointmentsController, DashboardController, LogsController, ClinicalController, FinanceController, RecordsController, Money2Controller, CrmController, OpsController, AiController, FaceController, SegController, Implant3dController, Cbct2Controller, HubController, LabLinkController, LabBillingController, LabCancelController, LabCourierController, PortalController, MessagingController, AutoMsgController, SpeechController, HealthController, RadLinkController, FacultyController, ClinicDayController, OrgTypesController, SetupController, GoLiveController, Cad4Controller, ResourceController],
+  controllers: [AuthController, SettingsController, PatientsController, AppointmentsController, DashboardController, LogsController, ClinicalController, FinanceController, RecordsController, Money2Controller, CrmController, OpsController, AiController, FaceController, SegController, Implant3dController, Cbct2Controller, HubController, LabLinkController, LabBillingController, LabCancelController, LabCourierController, PortalController, MessagingController, AutoMsgController, SpeechController, HealthController, RadLinkController, FacultyController, ClinicDayController, OrgTypesController, SetupController, GoLiveController, Cad4Controller, ResourceController, TourController],
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
 })
 export class AppModule {}
