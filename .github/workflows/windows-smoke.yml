@@ -28,8 +28,8 @@ jobs:
           "asset bytes: $($f.Length)"
           $h = (Get-FileHash $f.FullName -Algorithm MD5).Hash.ToLower()
           "asset md5: $h"
-          if ($f.Length -ne 341587977) { throw "wrong size: $($f.Length)" }
-          if ($h -ne "1ccf5d4b05ad95d28fb25b872e545fdc") { throw "wrong md5: $h" }
+          if ($f.Length -ne 341588565) { throw "wrong size: $($f.Length)" }
+          if ($h -ne "72427127ebb50e1c6bc30eb6254c8467") { throw "wrong md5: $h" }
 
       - name: Extract it the way JOIN.bat does
         shell: pwsh
@@ -67,6 +67,7 @@ jobs:
           $env:PORT = "8080"
           $env:HOST = "127.0.0.1"
           $env:DH_SEED_ON_EMPTY = "1"
+          $env:DH_PG_DEBUG = "1"
           $p = Start-Process -FilePath "C:\dh\app\node.exe" -ArgumentList "launcher.js" `
                -WorkingDirectory "C:\dh\app" -PassThru `
                -RedirectStandardOutput C:\dh\stdout.log -RedirectStandardError C:\dh\stderr.log

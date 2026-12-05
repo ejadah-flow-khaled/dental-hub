@@ -12,7 +12,11 @@ export async function ensureDatabase(): Promise<(() => Promise<void>) | null> {
   const EmbeddedPostgres = (await import('embedded-postgres')).default;
   // Text must be stored as UTF8, otherwise Arabic names are cut by bytes instead of letters. The locale names differ between systems, so several are tried in order.
   const LOCALES: string[][] = [['--encoding=UTF8', '--locale=C.utf8'], ['--encoding=UTF8', '--locale=C.UTF-8'], ['--encoding=UTF8', '--locale-provider=icu', '--icu-locale=und', '--locale=C'], ['--encoding=UTF8', '--no-locale']];
-  const make = (flags: string[]) => new EmbeddedPostgres({ databaseDir: dir, user: 'postgres', password: 'dh_local_admin', port, persistent: true, initdbFlags: flags, onLog: () => undefined, onError: () => undefined });
+  // PostgreSQL writes the reason it refuses to start to stderr, and the library hides it unless we listen.
+  // Keeping the last lines means a failed start reports something a person can act on instead of "undefined".
+  const said: string[] = [];
+  const note = (m: unknown) => { const line = String(m ?? '').trim(); if (line) { said.push(line); if (said.length > 40) said.shift(); } };
+  const make = (flags: string[]) => new EmbeddedPostgres({ databaseDir: dir, user: 'postgres', password: 'dh_local_admin', port, persistent: true, initdbFlags: flags, onLog: (m: string) => { note(m); if (process.env.DH_PG_DEBUG === '1') console.error(`[postgres] ${String(m).trim()}`); }, onError: (e: unknown) => { note(e); console.error('[postgres] error', e); } });
   const fresh = !fs.existsSync(path.join(dir, 'PG_VERSION'));
   let pg = make(LOCALES[0]);
   if (fresh) {
@@ -22,7 +26,11 @@ export async function ensureDatabase(): Promise<(() => Promise<void>) | null> {
     }
     if (!made) throw new Error(`The built in database could not be created with UTF8 text: ${last?.message ?? last}`);
   }
-  await pg.start();
+  try {
+    await pg.start();
+  } catch (e: any) {
+    throw new Error(`The built in database did not start. PostgreSQL said: ${said.slice(-12).join(' | ') || (e && e.message) || '(it printed nothing)'}`);
+  }
   const c = pg.getPgClient(); await c.connect();
   if (fresh) {
     // The application logs in as a normal user, never as the database owner, so the organisation wall always applies.
