@@ -126,6 +126,14 @@ jobs:
           Copy-Item -Path "$env:TEMP\dental-hub-*.log" -Destination "$env:RUNNER_TEMP\dh-logs" -ErrorAction SilentlyContinue
           Copy-Item -Path 'C:\ProgramData\DentalHub\run\*.json' -Destination "$env:RUNNER_TEMP\dh-logs" -ErrorAction SilentlyContinue
           Get-ChildItem "$env:RUNNER_TEMP\dh-logs" | Format-Table Name, Length | Out-String | Write-Host
+          Get-ChildItem "$env:RUNNER_TEMP\dh-logs" | ForEach-Object { Write-Host "===== $($_.Name)"; Get-Content $_.FullName -Tail 200 | Write-Host }
+          Write-Host '===== scheduled task state'
+          try { Get-ScheduledTask -TaskName DentalHub | Format-List | Out-String | Write-Host } catch { Write-Host "no task: $_" }
+          try { Get-ScheduledTaskInfo -TaskName DentalHub | Format-List LastRunTime, LastTaskResult, NumberOfMissedRuns | Out-String | Write-Host } catch { Write-Host "no task info: $_" }
+          Write-Host '===== processes'
+          Get-CimInstance Win32_Process -Filter "Name='node.exe' or Name='postgres.exe'" | Select-Object Name, ProcessId, CommandLine | Format-List | Out-String -Width 300 | Write-Host
+          Write-Host '===== service log on disk'
+          if (Test-Path 'C:\ProgramData\DentalHub\logs') { Get-ChildItem 'C:\ProgramData\DentalHub\logs' | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Tail 200 | Write-Host } } else { Write-Host 'no logs folder' }
 
       - name: Upload the logs
         if: always()
