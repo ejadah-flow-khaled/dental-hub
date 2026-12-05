@@ -32,18 +32,24 @@ export async function createApp() {
   return app;
 }
 
+// Starting the server is exported as well as run directly, because the portable Windows build starts it through
+// launcher.js (which records the process id first, so STOP.bat can end it). Requiring this file must therefore
+// start the server too, not just define it.
+export async function start() {
+  const stopDb = await ensureDatabase();
+  if (stopDb) for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => stopDb().finally(() => process.exit(0)));
+  await migrate();
+  // The desktop app loads the fake sample data by itself on its first start, so a new user never meets an empty screen.
+  if (process.env.DH_SEED_ON_EMPTY === '1' && !(await pool.query('select 1 from organisations limit 1')).rows.length) { console.log('First start: loading sample data. This takes a few minutes.'); await (await import('./db/seed.js')).seed(); }
+  const app = await createApp();
+  const port = Number(process.env.PORT || 4300);
+  await app.listen(port, process.env.HOST || '0.0.0.0');
+  console.log(`Dental Hub is running on http://localhost:${port}`);
+  startMessagingWorker();   // sends what waits in the outbox (email, and WhatsApp when the clinic switched it on)
+  if (scheduleDaily()) console.log(`A backup is made every day in hour ${process.env.DH_BACKUP_HOUR} (clinic time), in the folder backups. The last 14 are kept.`);
+  return app;
+}
+
 if (require.main === module) {
-  (async () => {
-    const stopDb = await ensureDatabase();
-    if (stopDb) for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => stopDb().finally(() => process.exit(0)));
-    await migrate();
-    // The desktop app loads the fake sample data by itself on its first start, so a new user never meets an empty screen.
-    if (process.env.DH_SEED_ON_EMPTY === '1' && !(await pool.query('select 1 from organisations limit 1')).rows.length) { console.log('First start: loading sample data. This takes a few minutes.'); await (await import('./db/seed.js')).seed(); }
-    const app = await createApp();
-    const port = Number(process.env.PORT || 4300);
-    await app.listen(port, process.env.HOST || '0.0.0.0');
-    console.log(`Dental Hub is running on http://localhost:${port}`);
-    startMessagingWorker();   // sends what waits in the outbox (email, and WhatsApp when the clinic switched it on)
-    if (scheduleDaily()) console.log(`A backup is made every day in hour ${process.env.DH_BACKUP_HOUR} (clinic time), in the folder backups. The last 14 are kept.`);
-  })().catch((e) => { console.error(e); process.exit(1); });
+  start().catch((e) => { console.error(e); process.exit(1); });
 }
