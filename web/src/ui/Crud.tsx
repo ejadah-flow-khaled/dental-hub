@@ -3,8 +3,9 @@ import { api, cairoDay, qs, useApp, useLoad } from '../lib';
 import { Col, DataList, Filter } from './DataList';
 import { Err, Field, Modal, PatientPicker } from './bits';
 
-export type FieldDef = { n: string; label: string; type?: 'text' | 'number' | 'date' | 'select' | 'textarea' | 'patient' | 'teeth' | 'check'; options?: { value: string; label: string }[]; req?: boolean; rtl?: boolean; full?: boolean; show?: (v: any) => boolean; hint?: string };
+export type FieldDef = { n: string; label: string; type?: 'text' | 'number' | 'date' | 'select' | 'textarea' | 'patient' | 'teeth' | 'check'; options?: { value: string; label: string }[] | ((v: any) => { value: string; label: string }[]); onPick?: (value: any, v: any) => Record<string, any> | void; req?: boolean; rtl?: boolean; full?: boolean; show?: (v: any) => boolean; hint?: string };
 export const opts = (xs: readonly string[], t: (k: string) => string) => xs.map((x) => ({ value: x, label: t(x) }));
+// A select can build its options from the other values of the form (options as a function), and can fill other fields when a choice is made (onPick).
 /** Rows of a shared list, for dropdowns (labs, categories, boxes). */
 export function useRows(res: string | null, query: Record<string, any> = {}, deps: any[] = []) { const { data } = useLoad<any>(res ? `/api/r/${res}?${qs({ pageSize: 100, ...query })}` : null, deps); return (data?.rows ?? []) as any[]; }
 export const teethText = (v: any) => (Array.isArray(v) ? v.join(', ') : v ?? '');
@@ -23,7 +24,7 @@ export function FormModal({ title, fields, initial, onClose, onSave, onDelete, c
           <div key={f.n} style={f.full || f.type === 'textarea' ? { gridColumn: '1 / -1' } : undefined}>
             {f.type === 'check' ? <label className="row" style={{ minHeight: 36, marginTop: 18 }}><input type="checkbox" checked={!!v[f.n]} onChange={(e) => set(f.n, e.target.checked)} /> {f.label}</label>
               : <Field label={f.label + (f.req ? ' *' : '')}>
-                {f.type === 'select' ? <select className="input" value={v[f.n] ?? ''} onChange={(e) => set(f.n, e.target.value)}>{!f.req && <option value="">·</option>}{f.req && !v[f.n] && <option value="">·</option>}{f.options!.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
+                {f.type === 'select' ? <select className="input" value={v[f.n] ?? ''} onChange={(e) => { const x = e.target.value; setV((o: any) => ({ ...o, [f.n]: x, ...(f.onPick?.(x, { ...o, [f.n]: x }) ?? {}) })); }}>{!f.req && <option value="">·</option>}{f.req && !v[f.n] && <option value="">·</option>}{(typeof f.options === 'function' ? f.options(v) : f.options!).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
                   : f.type === 'textarea' ? <textarea className="input" style={{ height: 76, padding: 8 }} dir={f.rtl ? 'rtl' : undefined} value={v[f.n] ?? ''} onChange={(e) => set(f.n, e.target.value)} />
                   : f.type === 'patient' ? (v[f.n] ? <div className="row"><b className="grow">{v.patient ?? v._patient}</b>{!initial.id && <button className="btn small" type="button" onClick={() => set(f.n, '')}>×</button>}</div> : <PatientPicker onPick={(p) => setV((o: any) => ({ ...o, [f.n]: p.id, _patient: p.name }))} />)
                   : <input className={`input ${f.type === 'number' || f.type === 'teeth' || f.type === 'date' ? 'num' : ''}`} type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'} dir={f.rtl ? 'rtl' : undefined} placeholder={f.hint} value={v[f.n] ?? ''} onChange={(e) => set(f.n, e.target.value)} />}

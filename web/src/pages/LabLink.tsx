@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { api, cairoDay, useApp, useLoad } from '../lib';
 import { Err } from '../ui/bits';
+import { CancelAtLab, ClinicLabInvoices, LabPriceListBox } from './LabBilling';
 
 /** Inside a lab order (clinic side): send it to production in this organisation, or to the linked lab on the hub, and see where the lab is with it. */
 export function LabOrderExtra({ row, reload }: { row: any; reload: () => void }) {
@@ -9,11 +10,12 @@ export function LabOrderExtra({ row, reload }: { row: any; reload: () => void })
   if (!row.id) return null;
   const run = async (path: string, done: string) => { setErr(''); try { const c = await api(path, { method: 'POST' }); setMsg(`${t(done)} #${c.number}`); } catch (e: any) { setErr(e.message); } };
   return <div className="lablink">
-    {row.hub_case_id ? <div className="banner ok">{t('At the lab on the hub')}: {t('case')} #{row.hub_case_number} · {t('Stage')}: <b>{t(row.hub_stage)}</b>{row.hub_stage_at ? ` · ${cairoDay(row.hub_stage_at)}` : ''}<br /><small>{t('The lab sees the file number and the order number, not the patient name.')}</small></div>
+    {row.hub_case_id ? <div className={`banner ${row.hub_stage === 'cancelled' ? 'warn' : 'ok'}`}>{t('At the lab on the hub')}: {t('case')} #{row.hub_case_number} · {t('Stage')}: <b>{t(row.hub_stage === 'cancelled' ? 'Cancelled' : row.hub_stage)}</b>{row.hub_stage_at ? ` · ${cairoDay(row.hub_stage_at)}` : ''}<br /><small>{t('The lab sees the file number and the order number, not the patient name.')}</small></div>
       : row.lab_on_hub ? can('lab.manage') && !msg && <button type="button" className="btn primary" onClick={() => run(`/api/lab-orders/${row.id}/send-to-hub`, 'Sent to the lab on the hub, their case')}>{t('Send to the lab on the hub')}</button>
       : <small className="muted">{t('This lab is not linked on the hub. To send orders to it directly, type its link code on the lab card in Associates.')}</small>}
     {!row.hub_case_id && !row.lab_case_id && can('lab.manage') && !msg && <button type="button" className="btn" onClick={() => run(`/api/lab-orders/${row.id}/produce`, 'Sent to lab production')}>{t('Send to lab production')}</button>}
-    {msg && <div className="banner ok">{msg} <button type="button" className="btn" onClick={reload}>{t('Close')}</button></div>}<Err msg={err} /></div>;
+    {msg && <div className="banner ok">{msg} <button type="button" className="btn" onClick={reload}>{t('Close')}</button></div>}<Err msg={err} />
+    <CancelAtLab row={row} reload={reload} /></div>;
 }
 /** Inside a lab card (clinic side): type the code the lab gave, or end the link. */
 export function LabLinkExtra({ row, reload }: { row: any; reload: () => void }) {
@@ -23,7 +25,8 @@ export function LabLinkExtra({ row, reload }: { row: any; reload: () => void }) 
   return <div className="lablink"><b>{t('Lab on the hub')}</b>
     {row.hub_linked ? <div className="banner ok">{t('Linked on the hub to')} <b>{row.hub_lab}</b>. {t('Lab orders for this lab can be sent to it directly, and its stages show on the order.')}{can('associates.manage') && <> <button type="button" className="btn" onClick={() => run(() => api(`/api/associates/${row.id}/hub-link`, { method: 'DELETE' }))}>{t('End the link')}</button></>}</div>
       : can('associates.manage') ? <><small className="muted">{t('If this lab uses Dental Hub, ask it for its link code (Lab production, Linked clinics) and type it here.')}</small><div className="row"><input className="input" dir="ltr" placeholder="ABCD-EFGH" aria-label={t('Link code of the lab')} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} /><button type="button" className="btn primary" disabled={code.trim().length < 6} onClick={() => run(() => api(`/api/associates/${row.id}/hub-link`, { method: 'POST', body: { code } }))}>{t('Link this lab')}</button></div></>
-      : <small className="muted">{t('Not linked on the hub')}</small>}<Err msg={err} /></div>;
+      : <small className="muted">{t('Not linked on the hub')}</small>}<Err msg={err} />
+    {row.hub_linked && <LabPriceListBox associateId={row.id} />}{can('expenses.view') && <ClinicLabInvoices associateId={row.id} />}</div>;
 }
 /** In Lab production (lab side): the link code to give to clinics, and the clinics linked so far. */
 export function LinkedClinicsTab() {

@@ -31,7 +31,7 @@ function ExpensePayments({ id }: { id: string }) {
   const { t, lang } = useApp(); const { data } = useLoad<any[]>(`/api/expenses/${id}/payments`);
   return data?.length ? <div><h3>{t('Payments')}</h3>{data.map((p) => <div key={p.id} className="row"><span className="num muted">{cairoDay(p.paid_on)}</span><span>{nm(p, lang, 'treasury')}</span><span className="muted">{p.by}</span><span className="grow" /><b className="num">{money(p.amount)}</b></div>)}</div> : null;
 }
-function PayExpense({ expense, onClose, onDone }: { expense: any; onClose: () => void; onDone: () => void }) {
+export function PayExpense({ expense, onClose, onDone }: { expense: any; onClose: () => void; onDone: () => void }) {
   const { t, lang } = useApp(); const boxes = useLoad<any[]>('/api/treasury/boxes');
   const [amount, setAmount] = useState(Number(expense.remaining)), [box, setBox] = useState(''), [err, setErr] = useState('');
   const save = async () => { try { await api(`/api/expenses/${expense.id}/pay`, { method: 'POST', body: { amount, treasury_id: box } }); onDone(); } catch (e: any) { setErr(e.message); } };

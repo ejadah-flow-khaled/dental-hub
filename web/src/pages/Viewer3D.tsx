@@ -7,15 +7,20 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
 
 /** 3D viewer for intraoral scans and models: STL, PLY, OBJ and glTF. Uses three.js (free, MIT licence). Loaded only when a 3D file is opened. */
 /** Optional marking mode (restoration design, stage 1): double click the scan to drop points of the margin line; the insertion direction is taken from the current view. */
 export type Marks = { margin: number[][]; direction?: number[] };
-export default function Viewer3D({ url, mime, name, t, marks, onMarks }: { url: string; mime: string; name: string; t: (k: string) => string; marks?: Marks; onMarks?: (m: Marks) => void }) {
-  const mk = useRef({ marks, onMarks }); mk.current = { marks, onMarks };
-  const host = useRef<HTMLDivElement>(null), api = useRef<{ view: (v: string) => void; wire: (on: boolean) => void; draw: (m?: Marks) => void; dir: () => number[] } | null>(null);
+/** Optional crown (restoration design, stage 3): a library crown file shown in another colour, placed by a 4 by 4 matrix (column order) in the coordinates of the scan. `stlOut` receives a function that returns the placed crown as a binary STL. */
+export type Crown = { url: string; matrix: number[] };
+export default function Viewer3D({ url, mime, name, t, marks, onMarks, crown, stlOut }: { url: string; mime: string; name: string; t: (k: string) => string; marks?: Marks; onMarks?: (m: Marks) => void; crown?: Crown | null; stlOut?: { current: (() => ArrayBuffer | null) | null } }) {
+  const mk = useRef({ marks, onMarks, crown }); mk.current = { marks, onMarks, crown };
+  const host = useRef<HTMLDivElement>(null), api = useRef<{ view: (v: string) => void; wire: (on: boolean) => void; draw: (m?: Marks) => void; dir: () => number[]; crown: (c?: Crown | null) => void; stl: () => ArrayBuffer | null; zoom: () => void } | null>(null);
   const [info, setInfo] = useState(''), [err, setErr] = useState(''), [wire, setWire] = useState(false);
   useEffect(() => { api.current?.draw(marks); }, [marks]);
+  useEffect(() => { api.current?.crown(crown); }, [crown?.url, crown?.matrix.join(',')]);
+  useEffect(() => { if (stlOut) stlOut.current = () => api.current?.stl() ?? null; return () => { if (stlOut) stlOut.current = null; }; }, [stlOut]);
   useEffect(() => {
     const el = host.current!; let live = true, frame = 0;
     let renderer: THREE.WebGLRenderer; try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch { setErr('This computer cannot show 3D here. Download the file instead'); return; } renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); renderer.outputColorSpace = THREE.SRGBColorSpace; el.appendChild(renderer.domElement);
@@ -33,7 +38,15 @@ export default function Viewer3D({ url, mime, name, t, marks, onMarks }: { url: 
     const ray = new THREE.Raycaster(), onDbl = (e: MouseEvent) => { const { marks: m, onMarks: cb } = mk.current; if (!cb) return; const r = renderer.domElement.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), cam);
       const hit = ray.intersectObject(root, true)[0]; if (hit) cb({ ...(m ?? { margin: [] }), margin: [...(m?.margin ?? []), [hit.point.x, hit.point.y, hit.point.z].map((v) => Math.round(v * 1000) / 1000)] }); };
     renderer.domElement.addEventListener('dblclick', onDbl);
-    api.current = { view, wire: (on) => root.traverse((o: any) => { if (o.isMesh) o.material.wireframe = on; }), draw, dir: () => { const d = new THREE.Vector3().subVectors(cam.position, controls.target).normalize(); return [d.x, d.y, d.z].map((v) => Math.round(v * 1000) / 1000); } };
+    // the proposed crown: its own group, so that double clicks still land on the scan and not on the crown
+    const crownGroup = new THREE.Group(); scene.add(crownGroup); const shapes = new Map<string, Promise<THREE.BufferGeometry>>(); let crownMesh: THREE.Mesh | null = null, crownUrl = '', want: Crown | null = null;
+    const place = () => { if (crownMesh && want) { crownMesh.matrix.fromArray(want.matrix); crownMesh.updateMatrixWorld(true); } };
+    const setCrown = (c?: Crown | null) => { want = c ?? null; if (!c) { crownGroup.clear(); crownMesh = null; crownUrl = ''; return; } if (c.url === crownUrl) { place(); return; } crownUrl = c.url; const u = c.url;
+      if (!shapes.has(u)) shapes.set(u, fetch(u, { credentials: 'same-origin' }).then((r) => { if (!r.ok) throw new Error('The crown file could not be loaded'); return r.arrayBuffer(); }).then((b) => { let g: THREE.BufferGeometry = new STLLoader().parse(b); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-4); g.computeVertexNormals(); return g; }));
+      shapes.get(u)!.then((g) => { if (!live || crownUrl !== u) return; crownGroup.clear(); crownMesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x2f7fe0, roughness: 0.4, metalness: 0.05, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })); crownMesh.matrixAutoUpdate = false; crownGroup.add(crownMesh); place(); }).catch((e) => { shapes.delete(u); crownUrl = ''; if (live) setErr(e.message); }); };
+    const crownStl = () => { if (!crownMesh) return null; place(); const out = new STLExporter().parse(crownMesh, { binary: true }) as unknown as DataView; return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer; };
+    const zoom = () => { if (!crownMesh) return; const b = new THREE.Box3().setFromObject(crownMesh), c = b.getCenter(new THREE.Vector3()), d = new THREE.Vector3().subVectors(cam.position, controls.target).normalize(); controls.target.copy(c); cam.position.copy(c).addScaledVector(d, b.getSize(new THREE.Vector3()).length() * 2.4); controls.update(); };
+    api.current = { view, wire: (on) => root.traverse((o: any) => { if (o.isMesh) o.material.wireframe = on; }), draw, dir: () => { const d = new THREE.Vector3().subVectors(cam.position, controls.target).normalize(); return [d.x, d.y, d.z].map((v) => Math.round(v * 1000) / 1000); }, crown: setCrown, stl: crownStl, zoom };
     const ro = new ResizeObserver(size); ro.observe(el); size();
     (async () => {
       try {
@@ -45,7 +58,7 @@ export default function Viewer3D({ url, mime, name, t, marks, onMarks }: { url: 
         else { const g: any = await new Promise((ok, bad) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', ok, bad)); g.scene.traverse((m: any) => { if (m.isMesh) m.material = mat(false); }); root.add(g.scene); }
         let tris = 0; root.traverse((o: any) => { if (o.isMesh) { if (!o.geometry.getAttribute('normal')) o.geometry.computeVertexNormals(); tris += (o.geometry.index ? o.geometry.index.count : o.geometry.getAttribute('position').count) / 3; } });
         const box = new THREE.Box3().setFromObject(root), dim = box.getSize(new THREE.Vector3()); box.getCenter(centre); radius = Math.max(dim.x, dim.y, dim.z) / 2 || 1; cam.near = radius / 100; cam.far = radius * 100; cam.updateProjectionMatrix(); view('front');
-        draw(mk.current.marks);
+        draw(mk.current.marks); setCrown(mk.current.crown);
         setInfo(`${Math.round(tris).toLocaleString('en-US')} ${t('triangles')} · ${dim.x.toFixed(1)} × ${dim.y.toFixed(1)} × ${dim.z.toFixed(1)}`);
       } catch (e: any) { if (live) setErr(e.message || 'This 3D file could not be opened'); }
     })();
@@ -55,7 +68,7 @@ export default function Viewer3D({ url, mime, name, t, marks, onMarks }: { url: 
   const B = ({ k, on, active }: { k: string; on: () => void; active?: boolean }) => <button className="vbtn wide" aria-pressed={active} onClick={on}>{t(k)}</button>;
   return (
     <div className="vpane">
-      <div className="vtools">{onMarks && <><B k="Set insertion direction from this view" on={() => onMarks({ ...(marks ?? { margin: [] }), direction: api.current?.dir() })} /><B k="Undo last point" on={() => onMarks({ ...(marks ?? { margin: [] }), margin: (marks?.margin ?? []).slice(0, -1) })} /></>}<B k="Front" on={() => api.current?.view('front')} /><B k="Top" on={() => api.current?.view('top')} /><B k="Side" on={() => api.current?.view('side')} /><B k="Mesh lines" active={wire} on={() => { api.current?.wire(!wire); setWire(!wire); }} /><span className="vslider">{t('Drag to turn, scroll to zoom, right button to move')}</span></div>
+      <div className="vtools">{onMarks && <><B k="Set insertion direction from this view" on={() => onMarks({ ...(marks ?? { margin: [] }), direction: api.current?.dir() })} /><B k="Undo last point" on={() => onMarks({ ...(marks ?? { margin: [] }), margin: (marks?.margin ?? []).slice(0, -1) })} /></>}{crown && <B k="Zoom to the crown" on={() => api.current?.zoom()} />}<B k="Front" on={() => api.current?.view('front')} /><B k="Top" on={() => api.current?.view('top')} /><B k="Side" on={() => api.current?.view('side')} /><B k="Mesh lines" active={wire} on={() => { api.current?.wire(!wire); setWire(!wire); }} /><span className="vslider">{t('Drag to turn, scroll to zoom, right button to move')}</span></div>
       <div className="vstage" ref={host} style={{ cursor: 'grab' }}>{err && <div className="vmsg">{t(err)}</div>}</div>
       <div className="vcaption"><span>{name}</span><span>{info || t('Loading')}</span></div>
     </div>

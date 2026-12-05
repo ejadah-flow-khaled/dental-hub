@@ -82,14 +82,14 @@ Beside the 11 clinic modules, the menu has first working versions of: Treatment 
 
 ### Result with the chosen model
 
-Run by the owner on his own machine on 5 December 2026 (file `docs/screenshots/ai/proof-oralxrays9-yolo26m-pano-05.png` with its JSON, made with `scripts/ai-proof.py`): model `oralxrays9-yolo26m` (EuricoGVP/YOLO26_Dental_Detection, 1280 px, threshold 0.35) on the sample panoramic pano-05.jpg gave 9 suggestions in 2,305 ms on the processor: Filling 5, Missing tooth 2, Porcelain crown 2, confidence 0.69 to 0.91, none low. The same model is now installed on the build machine and has been run inside the app: the screenshot with its boxes is `docs/screenshots/ai/app-proof-numbering-en.png` and `docs/screenshots/ai/app-proof-bone-auto-en.png`.
+Run by the owner on his own machine on 5 December 2026 (file `docs/screenshots/ai/proof-oralxrays9-yolo26m-pano-05.png` with its JSON, made with `scripts/ai-proof.py`): model `oralxrays9-yolo26m` (EuricoGVP/YOLO26_Dental_Detection, 1280 px, threshold 0.35) on the sample panoramic pano-05.jpg gave 9 suggestions in 2,305 ms on the processor: Filling 5, Missing tooth 2, Porcelain crown 2, confidence 0.69 to 0.91, none low. The same model is now installed on the build machine and has been run inside the app: `docs/screenshots/ai/app-proof-numbering-en.png` and `app-proof-bone-auto-en.png`.
 
 ## Check it yourself
 
 The item by item report against the specification is `docs/VERIFICATION.md`.
 
 
-`npm test` runs 66 automated tests against the sample data (it needs `npm run seed` first). They pass with or without a trained model installed.
+`npm test` runs 84 automated tests against the sample data (it needs `npm run seed` first). They pass with or without a trained model installed.
 The built in database is created with UTF8 text. If you have a `data/pg` folder from a version before 5 December 2026, delete it and run `npm run seed` again: the app refuses the old folder with a message that says the same.
 
 ## Put it on GitHub

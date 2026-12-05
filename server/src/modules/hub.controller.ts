@@ -8,6 +8,7 @@ import { Auth, CurrentAuth, Perm, Public, audit } from '../core/auth';
 import { FILES_DIR, storeFile } from './records.controller';
 import { planTotals } from './resources';
 import { downs, mcnamara, superimpose } from '../core/ceph';
+import { proposeForTooth } from '../core/cad3';
 
 type Q = (sql: string, params?: any[]) => Promise<any[]>;
 const hash = (t: string) => crypto.createHash('sha256').update(t).digest('hex');
@@ -80,6 +81,7 @@ export function structureNote(text: string, procedures: { id: string; name: stri
   const low = text.toLowerCase(); return { fields: out, procedures: procedures.filter((p) => low.includes(p.name.toLowerCase()) || (p.name_ar && text.includes(p.name_ar))).slice(0, 10) };
 }
 
+import { clinicStatement } from './labbilling';
 @Controller('api')
 export class HubController {
   // ---------- 15. treatment plans
@@ -188,6 +190,16 @@ export class HubController {
       const next = versions.map((v) => ({ ...v, approved: v.version === Number(n), approved_by: v.version === Number(n) ? a.name : undefined, approved_at: v.version === Number(n) ? new Date().toISOString() : undefined }));
       await q('update designs set data = $2 where id = $1', [id, JSON.stringify({ ...(d.data ?? {}), versions: next })]); await audit(q, a, 'approve', 'design_version', id, `version ${n} approved`); return { versions: next }; });
   }
+  /**
+   * 19, stage 3. A crown shape from the tooth library, placed on the margin line by fixed rules (server/src/core/cad3.ts). Not AI.
+   * It reads the saved margin points and insertion direction of a design, or takes them from the request. Contacts, bite and thickness are not checked.
+   */
+  @Perm('designs.view') @Post('cad/propose')
+  cadPropose(@CurrentAuth() a: Auth, @Body() b: any) {
+    if (!b?.design_id) return proposeForTooth(b?.margin, b?.direction, b?.tooth);
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(b.design_id))) throw new NotFoundException();
+    return tx(a, async (q) => { const [d] = await q(`select data from designs where id = $1 and kind = 'cad' and deleted_at is null`, [b.design_id]); if (!d) throw new NotFoundException(); return proposeForTooth(d.data?.margin, d.data?.direction, b.tooth); });
+  }
   @Perm('designs.view') @Post('implant/check') implant(@Body() b: any) { return implantCheck(b); }
 
   /** Pictures of a patient that a design can be drawn on, and 3D scans for the restoration tool. */
@@ -250,9 +262,10 @@ export class HubController {
   @Perm('labprod.view') @Get('labprod/stats')
   labStats(@CurrentAuth() a: Auth) {
     return tx(a, async (q) => ({
-      clients: await q(`select client, count(*)::int as cases, sum(price) as billed, sum(paid) as paid, sum(price - paid) as balance from lab_cases where deleted_at is null group by 1 order by 3 desc`),
-      technicians: await q(`select coalesce(u.name, 'Unassigned') as technician, count(*)::int as cases, count(*) filter (where c.stage <> 'delivered')::int as open from lab_cases c left join users u on u.id = c.technician_id where c.deleted_at is null group by 1 order by 2 desc`),
-      totals: (await q(`select count(*)::int as cases, count(*) filter (where is_remake)::int as remakes, count(*) filter (where stage = 'delivered')::int as delivered, count(*) filter (where stage = 'delivered' and delivered_at::date <= due_on)::int as on_time, count(*) filter (where due_on < current_date and stage <> 'delivered')::int as late from lab_cases where deleted_at is null`))[0] }));
+      clients: await q(`select client, count(*)::int as cases, sum(price) as billed, sum(paid) as paid, sum(price - paid) as balance from lab_cases where deleted_at is null and cancelled_at is null group by 1 order by 3 desc`),
+      clinics: await clinicStatement(q, a),   // linked clinics: invoiced, credited, paid, still owed, and delivered work not invoiced yet
+      technicians: await q(`select coalesce(u.name, 'Unassigned') as technician, count(*)::int as cases, count(*) filter (where c.stage <> 'delivered')::int as open from lab_cases c left join users u on u.id = c.technician_id where c.deleted_at is null and c.cancelled_at is null group by 1 order by 2 desc`),
+      totals: (await q(`select count(*)::int as cases, count(*) filter (where is_remake)::int as remakes, count(*) filter (where stage = 'delivered')::int as delivered, count(*) filter (where stage = 'delivered' and delivered_at::date <= due_on)::int as on_time, count(*) filter (where due_on < current_date and stage <> 'delivered')::int as late from lab_cases where deleted_at is null and cancelled_at is null`))[0] }));
   }
 
   // ---------- 22. faculty: supervisor sign off, progress, dean report

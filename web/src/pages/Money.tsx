@@ -6,6 +6,7 @@ import { api, cairoDay, fmtDateTime, money, nm, useApp, useLoad } from '../lib';
 import { Col, DataList } from '../ui/DataList';
 import { Err, Field, Modal } from '../ui/bits';
 import { ApprovalsTab, ExpensesTab, TreasuryTab } from './Money2';
+import { ClinicLabInvoices } from './LabBilling';
 import { useRows } from '../ui/Crud';
 
 const METHODS = ['cash', 'card', 'bank_transfer', 'wallet', 'insurance'];
@@ -84,7 +85,7 @@ export function PatientMoney({ patientId, tab, reloadKey, onChange }: { patientI
 export function FinancePage() {
   const { t, lang, branch, lookups, can } = useApp();
   const nav = useNavigate();
-  const tabs = [['Invoices', 'invoices.view'], ['Payments', 'payments.view'], ['Expenses', 'expenses.view'], ['Income', 'treasury.view'], ['Treasury', 'treasury.view'], ['Insurance approvals', 'insurance.view']].filter(([, p]) => can(p));
+  const tabs = [['Invoices', 'invoices.view'], ['Payments', 'payments.view'], ['Expenses', 'expenses.view'], ['Lab invoices', 'expenses.view'], ['Income', 'treasury.view'], ['Treasury', 'treasury.view'], ['Insurance approvals', 'insurance.view']].filter(([, p]) => can(p));
   const [tab, setTab] = useState(tabs[0]?.[0] ?? '');
   const patient = (r: any) => <Link to={`/patients/${r.patient_id}`} onClick={(e) => e.stopPropagation()}>{r.patient}</Link>;
   const invCols: Col[] = [{ key: 'number', label: '#', end: true }, { key: 'issued_at', label: t('Day'), render: (r) => <span className="num">{cairoDay(r.issued_at)}</span> }, { key: 'patient', label: t('Patient'), render: patient }, { key: 'file_no', label: t('File no.'), end: true },
@@ -100,7 +101,7 @@ export function FinancePage() {
       {tab === 'Invoices' && <DataList id="invoices" endpoint="/api/invoices" columns={invCols} extra={{ branch }} onRow={(r) => nav(`/invoices/${r.id}`)} exportUrl={can('invoices.export') ? '/api/invoices/export.csv' : undefined}
         filters={[{ name: 'status', label: t('Status'), options: ['paid', 'part_paid', 'unpaid'].map((s) => ({ value: s, label: t(s) })) }, { name: 'doctor', label: t('Doctor'), options: lookups.doctors.map((d: any) => ({ value: d.id, label: nm(d, lang) })) }, { name: 'insurance_company', label: t('Insurance'), options: ['Nile Care', 'Delta Health', 'Pyramid Assurance'].map((x) => ({ value: x, label: x })) }]}
         totals={(x, n) => <><span>{t('Invoices')} <b className="num">{n.toLocaleString('en-US')}</b></span><span>{t('Total')} <b className="num">{money(x.total)}</b></span><span style={{ color: 'var(--ok)' }}>{t('Paid')} <b className="num">{money(x.paid)}</b></span><span style={{ color: 'var(--danger)' }}>{t('Remaining')} <b className="num">{money(x.remaining)}</b></span><span className="muted">EGP</span></>} />}
-      {tab === 'Expenses' && <ExpensesTab />}{tab === 'Income' && <TreasuryTab incomeOnly />}{tab === 'Treasury' && <TreasuryTab />}{tab === 'Insurance approvals' && <ApprovalsTab />}
+      {tab === 'Expenses' && <ExpensesTab />}{tab === 'Lab invoices' && <ClinicLabInvoices />}{tab === 'Income' && <TreasuryTab incomeOnly />}{tab === 'Treasury' && <TreasuryTab />}{tab === 'Insurance approvals' && <ApprovalsTab />}
       {tab === 'Payments' && <DataList id="payments" endpoint="/api/payments" columns={payCols} extra={{ branch }} exportUrl={can('invoices.export') ? '/api/payments/export.csv' : undefined}
         filters={[{ name: 'method', label: t('Method'), options: METHODS.map((s) => ({ value: s, label: t(s) })) }, { name: 'received_by', label: t('User'), options: lookups.staff.map((s: any) => ({ value: s.id, label: s.name })) }]}
         totals={(x, n) => <><span>{t('Payments')} <b className="num">{n.toLocaleString('en-US')}</b></span><span>{t('Total')} <b className="num">{money(x.amount)}</b></span><span>{t('cash')} <b className="num">{money(x.cash)}</b></span><span>{t('card')} <b className="num">{money(x.card)}</b></span><span className="muted">EGP</span></>} />}

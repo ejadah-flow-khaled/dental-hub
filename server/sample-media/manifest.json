@@ -262,5 +262,11 @@
   "kind": "cbct",
   "source": "own-test-phantom",
   "original": "made by scripts/make-phantom-cbct.py: geometric shapes, not a patient"
+ },
+ {
+  "file": "photos/portrait-astronaut.jpg",
+  "kind": "photo",
+  "source": "nasa-astronaut-skimage",
+  "original": "astronaut.png from the scikit-image package 0.26.0 (NASA portrait of Eileen Collins, public domain), saved as JPEG, 512 x 512"
  }
 ]

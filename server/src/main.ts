@@ -18,6 +18,7 @@ export async function createApp() {
   app.use('/api/studies/:id/files', express.raw({ type: () => true, limit: '300mb' }));
   app.use('/api/pub/portal/:token/photo', express.raw({ type: () => true, limit: '15mb' }));   // a photo sent by a patient from the portal
   app.use('/api/files/:id/analyse', express.raw({ type: () => true, limit: '20mb' }));          // the picture to analyse, sent by the viewer as plain RGB bytes
+  app.use('/api/ai/face-landmarks', express.raw({ type: () => true, limit: '2mb' }));            // a face photo for the smile design tool, plain RGB bytes, at most 640 pixels a side
   // The same server hands out the web app, so the browser and the desktop shell load one address.
   const web = path.join(__dirname, '../../web/dist');
   if (fs.existsSync(web)) {

@@ -84,7 +84,8 @@ test('unlink: either side can end the link, and then no new order can be sent', 
   assert.ok((await api(LAB, 'GET', '/api/labprod/link')).data.clinics.some((c: any) => c.unlinked_at && c.unlinked_by === 'the clinic'));
   // link again, then the lab ends it
   assert.equal((await api(CLINIC, 'POST', `/api/associates/${labAssoc.id}/hub-link`, { code })).status, 201);
-  const live = (await api(LAB, 'GET', '/api/labprod/link')).data.clinics.find((c: any) => !c.unlinked_at && /Smile/.test(c.clinic_name));
+  const mine = (await pool.query('select id from lab_links where associate_id = $1 and unlinked_at is null', [labAssoc.id])).rows[0].id;   // this test's own link: other test files link the same two organisations at the same time
+  const live = (await api(LAB, 'GET', '/api/labprod/link')).data.clinics.find((c: any) => c.id === mine);
   assert.equal((await api(CLINIC, 'POST', `/api/labprod/links/${live.id}/unlink`)).status, 404, 'a clinic cannot end the link from the lab side address');
   assert.equal((await api(LAB, 'POST', `/api/labprod/links/${live.id}/unlink`)).status, 201);
   assert.equal((await api(CLINIC, 'POST', `/api/lab-orders/${o2.id}/send-to-hub`)).status, 400, 'ended by the lab: sending is refused');

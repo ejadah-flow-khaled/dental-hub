@@ -15,11 +15,13 @@ import { Money2Controller } from './modules/money2.controller';
 import { CrmController } from './modules/crm.controller';
 import { OpsController } from './modules/ops.controller';
 import { AiController } from './modules/ai.controller';
+import { FaceController } from './modules/face.controller';
 import { HubController } from './modules/hub.controller';
 import { LabLinkController } from './modules/lablink.controller';
+import { LabBillingController } from './modules/labbilling.controller';
 
 @Module({
-  controllers: [AuthController, SettingsController, PatientsController, AppointmentsController, DashboardController, LogsController, ClinicalController, FinanceController, RecordsController, Money2Controller, CrmController, OpsController, AiController, HubController, LabLinkController, ResourceController],
+  controllers: [AuthController, SettingsController, PatientsController, AppointmentsController, DashboardController, LogsController, ClinicalController, FinanceController, RecordsController, Money2Controller, CrmController, OpsController, AiController, FaceController, HubController, LabLinkController, LabBillingController, ResourceController],
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
 })
 export class AppModule {}

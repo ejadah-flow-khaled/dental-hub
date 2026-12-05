@@ -6,6 +6,7 @@
  */
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import * as crypto from 'crypto';
+import { hubCaseProduct } from './labbilling';
 
 type Q = (sql: string, params?: any[]) => Promise<any[]>;
 type Who = { orgId: string; userId?: string | null; name?: string };
@@ -42,9 +43,11 @@ async function createHubCase(q: Q, who: Who, o: any, remakeReason?: string) {
   if (!(await activeLink(q, o.hub_org_id, who.orgId))) throw new BadRequestException('The link with this lab was ended. Link the lab again before sending orders to it.');
   const c = await asOrg(q, who.orgId, o.hub_org_id, async () => {
     await q('select pg_advisory_xact_lock(hashtext($1))', [`lab_cases:${o.hub_org_id}`]);
-    const [c] = await q(`insert into lab_cases(org_id, number, client, patient_ref, teeth, shade, due_on, note, is_remake, remake_reason, source_org_id, source_order_id, stage_log)
-      values ($1, (select coalesce(max(number), 0) + 1 from lab_cases), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, jsonb_build_array(jsonb_build_object('stage', 'received', 'at', now(), 'by', $2::text))) returning id, number`,
-      [o.hub_org_id, o.clinic, `File ${o.file_no} · order ${o.number}`, o.teeth, o.shade, o.due_on, o.item, !!remakeReason, remakeReason ?? null, who.orgId, o.id]);
+    // a product the clinic chose from this lab's price list travels with the order; a remake is not charged again
+    const prod = await hubCaseProduct(q, who.orgId, o.lab_product_id);
+    const [c] = await q(`insert into lab_cases(org_id, number, client, patient_ref, teeth, shade, due_on, note, is_remake, remake_reason, source_org_id, source_order_id, product_id, price, stage_log)
+      values ($1, (select coalesce(max(number), 0) + 1 from lab_cases), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, jsonb_build_array(jsonb_build_object('stage', 'received', 'at', now(), 'by', $2::text))) returning id, number`,
+      [o.hub_org_id, o.clinic, `File ${o.file_no} · order ${o.number}`, o.teeth, o.shade, o.due_on, o.item, !!remakeReason, remakeReason ?? null, who.orgId, o.id, prod?.id ?? null, prod && !remakeReason ? Number(prod.price) : 0]);
     await log(q, o.hub_org_id, null, 'create', 'lab_case', c.id, `${remakeReason ? 'Remake' : 'Order'} received from ${o.clinic}, their order ${o.number}`);
     return c;
   });
@@ -68,7 +71,7 @@ export async function remakeOnHub(q: Q, who: Who, orderId: string, reason?: stri
 }
 /** The lab moved a case to another stage: the clinic's order shows it. On delivery the clinic's order is received through the usual path, so the bill is created once. */
 export async function labCaseStageChanged(q: Q, lab: Who, caseId: string) {
-  const [c] = await q('select id, number, stage, price, source_org_id, source_order_id from lab_cases where id = $1', [caseId]); if (!c?.source_org_id) return;
+  const [c] = await q('select id, number, stage, price, source_org_id, source_order_id, cancelled_at from lab_cases where id = $1', [caseId]); if (!c?.source_org_id || c.cancelled_at) return;
   const [me] = await q('select name from organisations where id = $1', [lab.orgId]);
   await asOrg(q, lab.orgId, c.source_org_id, async () => {
     const [o] = await q('select id, status, cost, number from lab_orders where id = $1 and hub_case_id = $2 and deleted_at is null', [c.source_order_id, c.id]); if (!o) return;   // an older case replaced by a remake no longer drives the order

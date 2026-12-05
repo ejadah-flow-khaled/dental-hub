@@ -7,7 +7,8 @@ import { FILES_DIR } from '../modules/records.controller';
 // ---------- sample pictures: real, licensed radiographs and a real 3D anatomy model. Every file is listed in SOURCES.md with its source and licence.
 export const MEDIA_DIR = path.resolve(__dirname, '..', '..', 'sample-media');
 const list = (dir: string) => (fs.existsSync(path.join(MEDIA_DIR, dir)) ? fs.readdirSync(path.join(MEDIA_DIR, dir)).filter((f) => !f.startsWith('.')).sort().map((f) => path.join(dir, f)) : []);
-const CREDIT = { pano: 'Sample radiograph, CC BY 4.0: Annotated OPG Dataset, Khurshid et al., Mendeley Data 2025', pa: 'Sample radiograph, CC BY 4.0: Intraoral Radiographic Database, Torres Mendez et al., Mendeley Data', atlas: 'Reference 3D model from the BodyParts3D atlas, CC BY 4.0. Not a scan of a patient' };
+export const PORTRAIT = 'photos/portrait-astronaut.jpg';
+const CREDIT = { pano: 'Sample radiograph, CC BY 4.0: Annotated OPG Dataset, Khurshid et al., Mendeley Data 2025', pa: 'Sample radiograph, CC BY 4.0: Intraoral Radiographic Database, Torres Mendez et al., Mendeley Data', atlas: 'Reference 3D model from the BodyParts3D atlas, CC BY 4.0. Not a scan of a patient', portrait: 'Sample portrait, public domain: NASA portrait of astronaut Eileen Collins, taken from the scikit-image package (astronaut.png). Not a patient' };
 
 const TEMPLATES: [string, string, string, string][] = [
   ['تذكير بالميعاد', 'appointment_reminder', 'ar', 'أهلاً {first_name}، بنفكرك بميعادك في {clinic} ({branch}) يوم {day} {date} الساعة {time} مع {doctor}. لو محتاج تغير الميعاد رد علينا هنا.'],
@@ -135,6 +136,8 @@ export async function seedRest(c: any, orgId: string, branchIds: string[], docto
     if (n < 8 && dcms.length) await attach(await study('periapical', 'Sensor image (DICOM)', 3, CREDIT.pa, [46]), dcms[n % dcms.length]);
     // one CBCT stack to try the slice viewer: a phantom of geometric shapes made by scripts/make-phantom-cbct.py, not a patient
     if (n === 0 && phantom.length) { const s4 = await study('cbct', 'CBCT test phantom (geometric shapes, not a patient)', 1, 'Test phantom made by this project (scripts/make-phantom-cbct.py). Geometric shapes, not a patient.'); for (const f of phantom) await attach(s4, f); }
+    // one face photo in the Gallery to try the smile design tool and its face landmark button: a public domain NASA portrait, not a patient
+    if (n === 0 && fs.existsSync(path.join(MEDIA_DIR, PORTRAIT))) await attach(await study('photo', 'Sample portrait for the smile design tool (NASA, public domain, not a patient)', 2, CREDIT.portrait), PORTRAIT);
     if (n < 6 && fs.existsSync(path.join(MEDIA_DIR, '3d', 'teeth-atlas.stl'))) { const s3 = await study('scan', '3D model viewer sample', 12, CREDIT.atlas); await attach(s3, '3d/teeth-atlas.stl'); await attach(s3, '3d/teeth-atlas.glb'); }
     await run(`insert into encounters(org_id, branch_id, patient_id, doctor_id, visit_on, complaint, findings, diagnosis, treatment, next_plan, created_by) values ($1,$2,$3,$4,current_date - 30,$5,$6,$7,$8,$9,$10)`,
       [orgId, p.branch_id, p.id, p.doctor_id, 'Pain on biting, lower left', 'Deep caries on 36, tender to percussion', 'Irreversible pulpitis 36', 'Access opening and dressing', 'Complete root canal, then crown', itId]);

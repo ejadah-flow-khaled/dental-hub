@@ -1,0 +1,21 @@
+/** Arabic for the face landmark button in the smile design tool. Egyptian Arabic. */
+export const ar_face: Record<string, string> = {
+  'Find the face landmarks': 'حدد نقط الوش أوتوماتيك',
+  'Finding the face...': 'بندور على الوش...',
+  'Landmarks placed by a face model. Check and drag them if needed.': 'النقط دي حطها موديل للوش. راجعها واسحب أي نقطة لو محتاجة تتعدل.',
+  'Move the points': 'حرك النقط',
+  'Drag any point to move it. The two buttons above let you click the pupils or the mouth corners again.': 'اسحب أي نقطة عشان تحركها. والزرارين اللي فوق يخلوك تدوس على بؤبؤ العينين أو زاويتين الفم من الأول.',
+  'Pink dots: midline points (between the eyes, nose tip, upper lip, chin). Green: upper lip line. Orange: lower lip line, which the smile line should follow.': 'النقط البمبي: نقط خط النص (بين العينين، طرف الأنف، الشفة اللي فوق، الدقن). الأخضر: خط الشفة اللي فوق. البرتقالي: خط الشفة اللي تحت، وخط الابتسامة المفروض يمشي معاه.',
+  'Remove the model lines': 'شيل خطوط الموديل',
+  'Face model': 'موديل الوش',
+  'Version': 'الإصدار',
+  'Licence': 'الترخيص',
+  'Confidence': 'نسبة الثقة',
+  'Time taken': 'الوقت',
+  'seconds': 'ثانية',
+  'Runs on this server only. The photo is not stored by this step and is not sent anywhere else. A suggestion, not a diagnosis.': 'شغال على السيرفر بتاعنا بس. الصورة مش بتتخزن في الخطوة دي ومش بتتبعت لأي مكان تاني. ده اقتراح مش تشخيص.',
+  'No face was found in this picture. Use a front photo with the whole face in view, or place the points by hand.': 'مفيش وش ظاهر في الصورة دي. استخدم صورة من قدام والوش كله باين، أو حط النقط بإيدك.',
+  'The face model is not installed on this server. Place the points by hand.': 'موديل الوش مش متسطب على السيرفر ده. حط النقط بإيدك.',
+  'The photo is still loading. Try again in a moment.': 'الصورة لسه بتحمل. جرب تاني بعد لحظة.',
+  'Sample portrait for the smile design tool (NASA, public domain, not a patient)': 'صورة وش تجريبية لأداة تصميم الابتسامة (ناسا، ملكية عامة، مش مريض)',
+};

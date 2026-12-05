@@ -18,6 +18,7 @@ const STOCK: ListSpec = {
   filters: { item: 'm.item_id = $v', kind: 'm.kind = $v', patient: 'm.patient_id = $v' }, totals: { purchases: `coalesce(sum(m.qty * coalesce(m.unit_cost, i.cost)) filter (where m.kind = 'purchase'), 0)`, usage: `coalesce(sum(-m.qty * coalesce(m.unit_cost, i.cost)) filter (where m.kind = 'usage'), 0)` },
 };
 
+import { labBillPaymentChanged } from './labbilling';
 @Controller('api')
 export class Money2Controller {
   // ---------- treasury: one or more boxes per branch
@@ -82,7 +83,9 @@ export class Money2Controller {
       const [p] = await q('insert into expense_payments(org_id, branch_id, expense_id, treasury_id, amount, paid_on, note, created_by) values ($1,$2,$3,$4,$5,coalesce($6::date, current_date),$7,$8) returning id', [a.orgId, e.branch_id, id, b.treasury_id, amount, b.paid_on || null, b.note ?? null, a.userId]);
       await moveMoney(q, a, { treasury_id: b.treasury_id, amount: -amount, kind: e.source === 'salary' ? 'salary' : 'expense_payment', ref_id: p.id, note: `Expense ${e.number}: ${e.title}`, guard: true });
       await q('update expenses set paid = paid + $2, updated_at = now() where id = $1', [id, amount]);
-      await audit(q, a, 'create', 'expense_payment', p.id, `expense ${e.number} amount ${amount}`); return p;
+      await audit(q, a, 'create', 'expense_payment', p.id, `expense ${e.number} amount ${amount}`);
+      await labBillPaymentChanged(q, a, id);   // a bill from a lab invoice: the lab's invoice shows the payment
+      return p;
     });
   }
   @Perm('expenses.view') @Get('expenses/:id/payments')
@@ -93,7 +96,7 @@ export class Money2Controller {
       const [p] = await q('update expense_payments set deleted_at = now() where id = $1 and deleted_at is null returning expense_id, treasury_id, amount', [id]); if (!p) throw new NotFoundException();
       await q('update expenses set paid = paid - $2, updated_at = now() where id = $1', [p.expense_id, p.amount]);
       if (p.treasury_id) await moveMoney(q, a, { treasury_id: p.treasury_id, amount: Number(p.amount), kind: 'adjustment', ref_id: id, note: 'Expense payment deleted' });
-      await audit(q, a, 'delete', 'expense_payment', id, `amount ${p.amount}`); return { ok: true };
+      await audit(q, a, 'delete', 'expense_payment', id, `amount ${p.amount}`); await labBillPaymentChanged(q, a, p.expense_id); return { ok: true };
     });
   }
   @Perm('associates.view') @Get('associates/:id/statement')

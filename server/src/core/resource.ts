@@ -13,6 +13,7 @@ export type Resource = {
   scope?: (a: Auth, params: any[]) => string;                       // extra visibility rule
   check?: (q: Q, a: Auth, b: any, old?: any) => Promise<void> | void;
   after?: (q: Q, a: Auth, id: string, b: any, old?: any) => Promise<void> | void;
+  guard?: (q: Q, a: Auth, id: string, restore: boolean) => Promise<void> | void;   // may refuse a delete or a restore
 };
 const CAST: Record<FieldType, string> = { text: 'text', num: 'numeric', int: 'int', date: 'date', ts: 'timestamptz', bool: 'boolean', uuid: 'uuid', json: 'jsonb', texts: 'text[]', ints: 'int[]' };
 export const need = (a: Auth, keys: string[]) => { if (!keys.some((k) => a.perms.has(k))) throw new ForbiddenException(`Missing permission: ${keys.join(' or ')}`); };
@@ -63,6 +64,7 @@ export async function saveResource(q: Q, a: Auth, r: Resource, body: any, id?: s
 
 export async function removeResource(q: Q, a: Auth, r: Resource, id: string, restore = false) {
   need(a, r.del ?? r.manage);
+  await r.guard?.(q, a, id, restore);
   const rows = await q(`update ${r.table} x set deleted_at = ${restore ? 'null' : 'now()'} where id = $1 and deleted_at is ${restore ? 'not null' : 'null'} returning ${r.label} as label${r.branch ? ', branch_id' : ''}`, [id]);
   if (!rows.length) throw new NotFoundException();
   if (r.branch && !allowedBranch(a, rows[0].branch_id)) throw new ForbiddenException('No access to this branch');

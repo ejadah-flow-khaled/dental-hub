@@ -253,3 +253,19 @@ a:focus-visible,button:focus-visible,select:focus-visible,textarea:focus-visible
 
 /* My account and two factor login */
 h3.acct{margin:14px 0 6px;font-size:15px;border-top:1px solid var(--line-soft);padding-top:12px}h3.acct:first-of-type{border-top:0;padding-top:0;margin-top:0}pre.codes{columns:2;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;font-size:15px;line-height:1.7;margin:6px 0}
+
+/* ---- Lab billing: price list per clinic, lab invoices, credit notes, cancel at the lab (one block) */
+.priceinput{width:120px;height:30px}
+table.mini tfoot td{border-bottom:0;border-top:2px solid var(--line);padding-top:8px}
+table.mini tr.rowlink{cursor:pointer}table.mini tr.rowlink:hover td{background:var(--accent-soft)}table.mini tr.rowlink:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+table.mini tr.invlines>td{background:var(--surface-2,#F8FAFB);padding:8px 10px 10px}
+.invsheet{display:flex;flex-direction:column;gap:14px;border:1px solid var(--line);border-radius:12px;padding:20px 22px;background:var(--surface);color:var(--ink)}
+.invsheet header{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;border-bottom:2px solid var(--ink);padding-bottom:14px}
+.invsheet header h2{margin:0 0 4px;font-size:22px;line-height:1.2}.invsheet header img{display:block;border:1px solid var(--line);border-radius:8px;flex:none}
+.invkind{display:flex;gap:8px;align-items:center;font-size:15px}.invkind b{font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.invsheet dl{margin:10px 0 0;display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px}.invsheet dt{color:var(--muted)}.invsheet dd{margin:0;text-align:start}
+.invtotals{align-self:flex-end;min-width:min(100%,340px);display:flex;flex-direction:column;font-size:14px}
+.invtotals>div{display:flex;justify-content:space-between;gap:24px;padding:5px 0;border-bottom:1px solid var(--line)}.invtotals b{font-variant-numeric:tabular-nums}
+.invtotals .cn{color:var(--muted);font-size:13px}.invtotals .due{border-bottom:0;border-top:2px solid var(--ink);font-size:16px;padding-top:8px}
+.invnote{margin:0;font-size:13px;color:var(--muted)}
+@media print{.invsheet{border:0;padding:0}.invsheet .chip{border:1px solid #000;background:none;color:#000}}
