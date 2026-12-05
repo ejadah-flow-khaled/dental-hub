@@ -1,0 +1,122 @@
+name: Windows package (rebuild and publish)
+
+# Rebuilds the zip that the one-click installer installs from, from the code of this commit, tries a real unattended install
+# with it on a Windows machine, and only then replaces the published file. Free: GitHub gives public repositories these
+# machines, and the upload uses the token the workflow already has, so no secret is stored anywhere.
+#
+# What is carried forward from the package already published, and why: the AI model files (pinned by server/models/manifest.json
+# and too large to download again here), node.exe, the Visual C++ runtime, and the runtime packages in node_modules. Those are
+# third party binaries that do not change with our code; package.json and package-lock.json are copied from the commit, so a
+# dependency change makes this run fail loudly instead of shipping a package that cannot start.
+#
+# Start it by hand: Actions -> "Windows package (rebuild and publish)" -> Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag the package is published under
+        default: v0.1.0
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: powershell
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      DH_URL: 'http://127.0.0.1:4300'
+      SEVENZIP: 'C:\Program Files\7-Zip\7z.exe'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install and build this commit
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { throw 'the build failed' }
+          Write-Host "server files built: $((Get-ChildItem server\dist -Recurse -Filter *.js).Count)"
+
+      - name: Take the published package as the base
+        run: |
+          New-Item -ItemType Directory -Force -Path base, pkg, out, check | Out-Null
+          gh release download $env:TAG --pattern dental-hub-windows.zip --dir base
+          if ($LASTEXITCODE -ne 0) { throw 'the published package could not be downloaded' }
+          & $env:SEVENZIP x base\dental-hub-windows.zip "-opkg" -y | Select-Object -Last 3 | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw 'the published package could not be unpacked' }
+          Get-ChildItem pkg\app | Format-Table Name | Out-String | Write-Host
+
+      - name: Put this commit's files and the fresh build in it
+        run: |
+          git archive --format=zip --output src.zip HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'git archive failed' }
+          Expand-Archive src.zip -DestinationPath pkg\app -Force
+          Remove-Item pkg\app\.github -Recurse -Force -ErrorAction SilentlyContinue
+          robocopy web\dist pkg\app\web\dist /MIR /NFL /NDL /NJH /NJS | Out-Null
+          if ($LASTEXITCODE -ge 8) { throw "the web build was not copied ($LASTEXITCODE)" }
+          robocopy server\dist pkg\app\server\dist /MIR /NFL /NDL /NJH /NJS | Out-Null
+          if ($LASTEXITCODE -ge 8) { throw "the server build was not copied ($LASTEXITCODE)" }
+          Write-Host "server files packaged: $((Get-ChildItem pkg\app\server\dist -Recurse -Filter *.js).Count)"
+          Get-ChildItem pkg\app\server\models | Format-Table Name, Length | Out-String | Write-Host
+          if (-not (Test-Path pkg\app\server\models\oralxrays9-yolo26m.onnx)) { throw 'the model file is missing from the package' }
+          if (-not (Test-Path 'pkg\app\node_modules\@embedded-postgres\windows-x64\native\bin\pg_ctl.exe')) { throw 'the Windows database binaries are missing from the package' }
+          if (-not (Select-String -Path pkg\app\scripts\install.mjs -Pattern 'database asked to close first' -Quiet)) { throw 'the package does not carry this commit installer' }
+
+      - name: A real unattended install from the package, then the sample login
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File pkg\app\scripts\install-windows.ps1 -Unattended -SampleData -NoFirewall
+          if ($LASTEXITCODE -ne 0) { throw "the installer ended with code $LASTEXITCODE" }
+          $h = Invoke-RestMethod "$env:DH_URL/api/health"
+          $h | ConvertTo-Json -Depth 4 | Write-Host
+          if (-not $h.ok) { throw 'health says not ok' }
+          $r = Invoke-WebRequest -UseBasicParsing -Method Post -ContentType 'application/json' -Body '{"email":"it@smilepoint.test","password":"Demo@2026"}' "$env:DH_URL/api/auth/login"
+          Write-Host "login answered $($r.StatusCode)"
+          if ($r.StatusCode -ne 200 -and $r.StatusCode -ne 201) { throw 'the sample login was refused' }
+
+      - name: Clean stop with the installed copy (the database must say "shut down")
+        run: |
+          $script = 'C:\Program Files\DentalHub\current\scripts\install.mjs'
+          node $script stop
+          if ($LASTEXITCODE -ne 0) { throw 'stop failed' }
+          $state = node $script dbstate
+          Write-Host "database state on disk: $state"
+          Get-Content 'C:\ProgramData\DentalHub\run\last-stop.json' | Write-Host
+          if ($state -ne 'shut down') { Get-Content 'C:\ProgramData\DentalHub\logs\service.log' -Tail 40 | Write-Host; throw "the database was not closed cleanly: $state" }
+
+      - name: Zip the package
+        run: |
+          Push-Location pkg
+          & $env:SEVENZIP a -tzip -mx5 ..\out\dental-hub-windows.zip app | Select-Object -Last 3 | Write-Host
+          if ($LASTEXITCODE -ne 0) { Pop-Location; throw 'the zip failed' }
+          Pop-Location
+          $zip = Get-Item out\dental-hub-windows.zip
+          Write-Host "new package: $($zip.Length) bytes"
+          if ($zip.Length -lt 200MB) { throw "the package is too small: $($zip.Length) bytes" }
+
+      - name: Publish it, then read it back from the release
+        run: |
+          gh release upload $env:TAG out\dental-hub-windows.zip --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'the upload failed' }
+          (gh release view $env:TAG --json assets | ConvertFrom-Json).assets | Format-Table name, size, state | Out-String | Write-Host
+          gh release download $env:TAG --pattern dental-hub-windows.zip --dir check --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'the published package could not be downloaded back' }
+          $listing = & $env:SEVENZIP l check\dental-hub-windows.zip
+          $published = ($listing | Select-String -Pattern 'app\\server\\dist\\.*\.js$').Count
+          $built = (Get-ChildItem server\dist -Recurse -Filter *.js).Count
+          Write-Host "server files in the published package: $published of $built built"
+          if ($published -ne $built) { throw "the published package does not carry this build ($published of $built)" }
+          $text = & $env:SEVENZIP e -so check\dental-hub-windows.zip 'app\scripts\install.mjs'
+          if (-not ($text -match 'database asked to close first')) { throw 'the published installer is not this commit' }
+          Write-Host 'the published package carries this commit'
