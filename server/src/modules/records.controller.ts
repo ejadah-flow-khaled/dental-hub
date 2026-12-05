@@ -178,7 +178,7 @@ export class RecordsController {
         union all select r.issued_on::timestamptz, 'prescription', r.id, 'Prescription ' || r.number, null, (select string_agg(l->>'drug', ', ') from jsonb_array_elements(r.lines) l), null from prescriptions r where r.patient_id = $1 and r.deleted_at is null
         union all select pe.exam_on::timestamptz, 'perio_exam', pe.id, 'Gum chart', null, pe.note, null from perio_exams pe where pe.patient_id = $1 and pe.deleted_at is null
         union all select l.created_at, 'lab_order', l.id, 'Lab order ' || l.number, null, l.item || ' · ' || l.status, null from lab_orders l where l.patient_id = $1 and l.deleted_at is null
-        union all select fd.reviewed_at, 'ai_finding', fd.id, fd.label, null, 'Confirmed by ' || coalesce(ru.name, '') || coalesce(' · tooth ' || fd.tooth, ''), null from findings fd left join users ru on ru.id = fd.reviewed_by where fd.patient_id = $1 and fd.deleted_at is null and fd.status in ('accepted','edited')
+        union all select fd.reviewed_at, 'ai_finding', fd.id, fd.label, null, 'Confirmed by ' || coalesce(ru.name, '') || coalesce(' · tooth ' || fd.tooth, ''), null from findings fd left join users ru on ru.id = fd.reviewed_by where fd.patient_id = $1 and fd.deleted_at is null and fd.kind <> 'tooth_map' and fd.status in ('accepted','edited')
         union all select m.sent_at, 'message', m.id, m.kind, null, m.channel, null from message_log m where m.patient_id = $1
       ) t order by at desc limit 300`, [id, money]);
     });

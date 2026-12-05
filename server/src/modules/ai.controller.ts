@@ -1,4 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpException, NotFoundException, Param, Patch, Post, Query, Req, ServiceUnavailableException } from '@nestjs/common';
+import { guessTooth, validMap } from '../core/toothmap';
 import { Request } from 'express';
 import { existsSync, readFileSync, statSync } from 'fs';
 import * as os from 'os';
@@ -53,7 +54,15 @@ async function storeRun(q: Q, a: Auth, f: any, fileId: string, m: any, items: an
   await q(`update findings set deleted_at = now() where file_id = $1 and model_key = $2 and status = 'suggested' and deleted_at is null`, [fileId, m.key]);
   for (const i of items) await q(`insert into findings(org_id, branch_id, patient_id, study_id, file_id, model_key, model_version, kind, label, x, y, w, h, confidence, created_by, note) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
     [a.orgId, f.branch_id, f.patient_id, f.study_id, fileId, m.key, m.version, String(i.kind).slice(0, 60), String(i.label).slice(0, 120), i.x, i.y, i.w, i.h, i.confidence, a.userId, i.note ? String(i.note).slice(0, 200) : null]);
+  await applyToothGuide(q, fileId);
   await audit(q, a, 'create', 'ai_run', fileId, `${m.key} ${m.version}: ${items.length} suggestions`);
+}
+/** Writes an estimated tooth number on every unreviewed suggestion of a file that has a tooth numbering guide. The estimate is kept apart from the confirmed tooth. */
+async function applyToothGuide(q: Q, fileId: string) {
+  const [g] = await q(`select data from findings where file_id = $1 and kind = 'tooth_map' and deleted_at is null order by created_at desc limit 1`, [fileId]); if (!g || !validMap(g.data)) return 0;
+  const rows = await q(`select id, x, y, w, h from findings where file_id = $1 and deleted_at is null and status = 'suggested' and tooth is null`, [fileId]); let n = 0;
+  for (const r of rows) { const tooth = guessTooth(g.data, Number(r.x) + Number(r.w) / 2, Number(r.y) + Number(r.h) / 2); await q(`update findings set data = coalesce(data, '{}'::jsonb) || jsonb_build_object('tooth_guess', $2::int) where id = $1`, [r.id, tooth]); if (tooth) n++; }
+  return n;
 }
 const FILE_SQL = 'select f.id, f.study_id, s.patient_id, s.branch_id, s.kind as study_kind from study_files f join studies s on s.id = f.study_id where f.id = $1 and f.deleted_at is null and s.deleted_at is null';
 const num = (v: any) => Number(v), frac = (v: any) => Number.isFinite(num(v)) && num(v) >= 0 && num(v) <= 1;
@@ -70,7 +79,7 @@ export class AiController {
   engines() { return engines(); }
   @Perm('imaging.view') @Get('files/:id/findings')
   list(@CurrentAuth() a: Auth, @Param('id') id: string) {
-    return tx(a, (q) => q(`select f.id, f.kind, f.label, f.tooth, f.x, f.y, f.w, f.h, f.confidence, f.status, f.note, f.model_key, f.model_version, f.reviewed_at, f.tooth_condition_id, u.name as reviewed_by
+    return tx(a, (q) => q(`select f.id, f.kind, f.label, f.tooth, f.x, f.y, f.w, f.h, f.confidence, f.status, f.note, f.data, f.model_key, f.model_version, f.reviewed_at, f.tooth_condition_id, u.name as reviewed_by
       from findings f left join users u on u.id = f.reviewed_by where f.file_id = $1 and f.deleted_at is null order by f.y, f.x`, [id]));
   }
   /** Stores the suggestions of one run. Suggestions of the same engine that nobody reviewed yet are replaced; reviewed ones are kept. */
@@ -159,6 +168,20 @@ export class AiController {
       return { status, tooth_condition_id: cond };
     });
   }
+  /** The dentist marks three points on the tooth row of a panoramic picture; suggestions on that picture then carry an estimated tooth number. */
+  @Perm('ai.review') @Post('files/:id/tooth-map')
+  toothMap(@CurrentAuth() a: Auth, @Param('id') id: string, @Body() b: any) {
+    if (!a.isDoctor) throw new ForbiddenException('Only a dentist can set the tooth numbering guide');
+    if (!validMap(b)) throw new BadRequestException('Mark three points on the tooth row: the right end, the midline and the left end');
+    return tx(a, async (q) => {
+      const [f] = await q(FILE_SQL, [id]); if (!f) throw new NotFoundException(); if (!allowedBranch(a, f.branch_id)) throw new ForbiddenException('No access to this branch');
+      await q(`update findings set deleted_at = now() where file_id = $1 and kind = 'tooth_map' and deleted_at is null`, [id]);
+      const xs = [b.right[0], b.mid[0], b.left[0]].map(Number), ys = [b.right[1], b.mid[1], b.left[1]].map(Number), map = { right: b.right.map(Number), mid: b.mid.map(Number), left: b.left.map(Number), last: b.last ?? {} };
+      await q(`insert into findings(org_id, branch_id, patient_id, study_id, file_id, model_key, model_version, kind, label, x, y, w, h, confidence, status, data, reviewed_by, reviewed_at, created_by)
+        values ($1,$2,$3,$4,$5,'dentist','1','tooth_map','Tooth numbering guide',$6,$7,$8,$9,1,'accepted',$10,$11, now(), $11)`, [a.orgId, f.branch_id, f.patient_id, f.study_id, id, Math.min(...xs), Math.min(...ys), Math.max(0.001, Math.max(...xs) - Math.min(...xs)), Math.max(0.001, Math.max(...ys) - Math.min(...ys)), JSON.stringify(map), a.userId]);
+      const n = await applyToothGuide(q, id); await audit(q, a, 'create', 'tooth_numbering_guide', id, `${n} suggestions got an estimated tooth number`); return { estimated: n };
+    });
+  }
   /** A finding drawn or measured by the dentist: a box with a label, or a bone level measurement. It is confirmed from the start, because a dentist made it. */
   @Perm('ai.review') @Post('files/:id/findings/manual')
   manual(@CurrentAuth() a: Auth, @Param('id') id: string, @Body() b: any) {
@@ -184,7 +207,7 @@ export class AiController {
   score(@CurrentAuth() a: Auth, @Param('id') id: string) {
     return tx(a, async (q) => {
       const cond = await q(`select c.name, count(*)::int as n from tooth_conditions tc join conditions c on c.id = tc.condition_id where tc.patient_id = $1 and tc.deleted_at is null and tc.tooth not in (18,28,38,48) group by 1`, [id]);
-      const found = await q(`select kind, label, count(*)::int as n from findings where patient_id = $1 and deleted_at is null and status in ('accepted','edited') and tooth_condition_id is null group by 1, 2`, [id]);
+      const found = await q(`select kind, label, count(*)::int as n from findings where patient_id = $1 and deleted_at is null and kind <> 'tooth_map' and status in ('accepted','edited') and tooth_condition_id is null group by 1, 2`, [id]);
       const rules: Record<string, [number, number]> = { Caries: [6, 36], Missing: [3, 24], Abscess: [8, 24], 'Root remnant': [5, 20], Fracture: [4, 16], Mobility: [5, 20], Erosion: [2, 8] };
       const fr: Record<string, [number, number]> = { 'Bone loss': [6, 18], 'Lesion around the root': [8, 24], Caries: [6, 36], 'Root remnant': [5, 20] };
       let score = 100; const why: { reason: string; count: number; points: number }[] = [];
@@ -197,7 +220,7 @@ export class AiController {
   /** Reviewed findings as a training set (boxes with labels, no patient names). This is the clinic's own data for training its own model later. */
   @Perm('ai.review') @Get('ai/training-set')
   training(@CurrentAuth() a: Auth) {
-    return tx(a, async (q) => { const rows = await q(`select f.id, f.file_id, sf.name as file_name, s.kind as picture_type, f.label, f.kind, f.x, f.y, f.w, f.h, f.status, f.model_key, f.confidence from findings f join study_files sf on sf.id = f.file_id join studies s on s.id = f.study_id where f.deleted_at is null and f.status <> 'suggested' order by f.file_id`);
+    return tx(a, async (q) => { const rows = await q(`select f.id, f.file_id, sf.name as file_name, s.kind as picture_type, f.label, f.kind, f.x, f.y, f.w, f.h, f.status, f.model_key, f.confidence from findings f join study_files sf on sf.id = f.file_id join studies s on s.id = f.study_id where f.deleted_at is null and f.kind <> 'tooth_map' and f.status <> 'suggested' order by f.file_id`);
       await audit(q, a, 'export', 'ai_training_set', null as any, `${rows.length} reviewed findings`);
       return { note: 'Positive examples: accepted and edited. Negative examples: rejected. Boxes are fractions of the picture (0 to 1). Fetch each picture from /api/files/<file_id>.', positives: rows.filter((r) => r.status !== 'rejected'), negatives: rows.filter((r) => r.status === 'rejected') }; });
   }

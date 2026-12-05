@@ -23,8 +23,17 @@ with sync_playwright() as p:
     pg.screenshot(path=f"{OUT}/app-proof-suggestions-{LANG}.png")
     if LANG == "en" and n >= 2:
         first = pg.locator(".vitems li.suggested >> nth=0"); first.locator("input[aria-label=Tooth]").fill("36"); first.locator("button.ok").click(); pg.wait_for_selector(".vitems li.accepted"); pg.locator(".vitems li.suggested >> nth=0").locator("button.danger").click(); pg.wait_for_selector(".vitems li.rejected"); pg.wait_for_timeout(500); pg.screenshot(path=f"{OUT}/app-proof-reviewed-{LANG}.png")
+    # the panel must name the model, its version, its licence and its source
+    panel = pg.inner_text(".vfacts"); identity = {"version": str(eng["version"]) in panel, "licence": eng["licence"][:25] in panel or LANG == "ar", "source": (eng.get("source") or "") in panel}
+    # tooth numbering guide: three marks on the tooth row, then suggestions carry an estimated tooth number
+    numbered = None
+    if pg.locator(".vbar button").count() >= 7:
+        pg.click(".vbar button >> nth=6"); c = pg.locator(".vstage canvas").bounding_box(); cx, cy = c["x"] + c["width"] / 2, c["y"] + c["height"] / 2
+        for dx in (-c["width"] * 0.24, 0, c["width"] * 0.24): pg.mouse.click(cx + dx, cy + c["height"] * 0.05)
+        pg.wait_for_selector(".vdraft select"); pg.click(".vdraft button.ok"); pg.wait_for_timeout(900); numbered = pg.locator(".vitems .vsugg:has-text('36'), .vitems input[aria-label]").count(); guesses = [v for v in pg.locator(".vitems li.suggested input >> nth=0").all() ]
+        est = pg.evaluate("[...document.querySelectorAll('.vitems li.suggested input')].map(i => i.value).filter(v => /^[1-4][1-8]$/.test(v))"); numbered = est; pg.screenshot(path=f"{OUT}/app-proof-numbering-{LANG}.png")
     if LANG == "ar": missing.update(pg.evaluate("[...(globalThis.__missingArabic || [])]"))
-    out = {"engine": eng["key"], "picture": study_file, "seconds_including_upload": secs, "suggestions": n, "classes": dict(labels), "confidence_percent_min_max": [conf[0], conf[-1]] if conf else None, "low_confidence": pg.locator(".vconf.low").count()}
+    out = {"engine": eng["key"], "picture": study_file, "seconds_including_upload": secs, "suggestions": n, "classes": dict(labels), "confidence_percent_min_max": [conf[0], conf[-1]] if conf else None, "low_confidence": pg.locator(".vconf.low").count(), "model_identity_on_screen": identity, "estimated_tooth_numbers": numbered}
     print(json.dumps(out, ensure_ascii=False)); json.dump(out, open(f"{OUT}/app-proof-{LANG}.json", "w"), ensure_ascii=False, indent=1); b.close()
 if missing: print("NO ARABIC YET:", sorted(missing)[:30])
 if errors: print("BROWSER ERRORS:", errors[:6]); sys.exit(1)

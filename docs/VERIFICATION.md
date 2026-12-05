@@ -10,11 +10,11 @@ This report is meant to be checked, not believed. Every "Works" row names the te
 | Works | Built, saves to the database, and proven by a test |
 | Partly | The main job works, named parts of the spec item are missing |
 | Not built | Nothing exists. There is no empty screen pretending to be it |
-| Auto test | One of the 48 automated tests in `server/src/test/` (run with `npm test`) |
+| Auto test | One of the 49 automated tests in `server/src/test/` (run with `npm test`) |
 | Browser run, new modules | `scripts/screenshots5.py`. A real browser, signed in as a dentist, as an IT user and as an outside guest with no login, carries out the main action of every module from 12 to 27 in 14 steps. It fails on any failed step, any browser error, and (in Arabic) any text with no Arabic |
 | Browser run, modules 1 to 11 | `scripts/screenshots.py`, `screenshots2.py`, `screenshots3.py`. A real browser opens each screen in English and in Arabic and the script fails on any browser error or any text with no Arabic |
 
-Totals: 48 automated tests pass, 0 fail (phase1 10, phase2 8, phase3to7 11, ai 8, hub 11). From a clean unzip of the delivered zip on an empty database: 48 of 48 passed on 5 December 2026: the delivered dental-hub-code.zip unzipped into an empty folder, run as a normal user with the built in database created as UTF8 (npm install, npm run build, npm run seed, npm test).
+Totals: 49 automated tests pass, 0 fail (phase1 10, phase2 8, phase3to7 11, ai 9, hub 11). From a clean unzip of the delivered zip on an empty database: 48 of 48 passed (the count before the tooth numbering test was added; the newest zip is checked the same way before upload and its result is in the delivery message) on 5 December 2026: the delivered dental-hub-code.zip unzipped into an empty folder, run as a normal user with the built in database created as UTF8 (npm install, npm run build, npm run seed, npm test).
 Browser runs: `screenshots5.py` in English: 14 of 14 steps pass with no browser errors. In Arabic: 14 of 14 steps pass, and no screen text is left without Arabic (the first Arabic run passed 13 of 14; the one failure was the test script not finding the dictation button by its Arabic label, and four texts had no Arabic: one measured bone level sentence and three doctor names that were passed through the translator). `screenshots4.py` is the proof from the app itself for the trained model (section 5). `screenshots.py`, `screenshots2.py` and `screenshots3.py` last passed in both languages before the screens of this round were added and have not been rerun since.
 A bug found by the owner, now fixed: the built in database was being created with the text encoding SQL_ASCII instead of UTF8. Arabic names were then cut by bytes instead of letters, which broke the shared study link and the report shown on it. My earlier clean run used a separate PostgreSQL server, which was UTF8, and therefore missed it. The built in database is now created as UTF8 (`server/src/db/embedded.ts` tries the locale C.utf8, then C.UTF-8, then ICU, then no locale, and logs which one it used), an old data folder with the wrong encoding is refused with a clear message that says to delete it and seed again, and a test checks the encoding (`phase1.test.ts`).
 Honest size of the job: the 11 clinic modules work with the gaps listed below. Modules 12 to 27 now all have a first working version on the database, each proven by a server test, and each with large parts of its spec item still missing. None of the 16 is complete. Section 4 says what is missing, module by module.
@@ -199,7 +199,7 @@ Proof from the app itself (`scripts/screenshots4.py`: signed in as a dentist, a 
 
 Offline check with the same decoding rules (`scripts/ai-proof.py`, same engine): `pano-11.jpg` gave 8 suggestions (Caries 4, Root remnant 2, Filling 1, Root canal filling 1; confidence 0.27 to 0.88); `pano-04.jpg` gave 15 (Root canal filling 8, Crown or bridge 5, Filling 2; 0.30 to 0.87). On `pano-04.jpg` the four implants are not marked, because this model has no implant class.
 
-No proof exists with the owner's chosen model. It could not be downloaded to the build machine, so every number about it below is its author's, from the model card.
+Run by the owner on his own machine on 5 December 2026 (file `docs/screenshots/ai/proof-oralxrays9-yolo26m-pano-05.png` with its JSON, made with `scripts/ai-proof.py`): model `oralxrays9-yolo26m` (EuricoGVP/YOLO26_Dental_Detection, 1280 px, threshold 0.35) on the sample panoramic pano-05.jpg gave 9 suggestions in 2,305 ms on the processor: Filling 5, Missing tooth 2, Porcelain crown 2, confidence 0.69 to 0.91, none low. The same model has not run on the build machine, because its file cannot reach it (Hugging Face is closed there, and the Drive connector cannot download files over 10 MB), so the screenshot from inside the app with this model is still missing.
 
 What was asked for and what covers it:
 
@@ -216,7 +216,7 @@ What was asked for and what covers it:
 | Root remnants | Yes (0.54) | No class | The dentist marks it |
 | Bone loss | No | No | Bone level measurement with three clicks |
 | Nerve canal | No | No | In implant planning the dentist draws the canal line |
-| Tooth numbering | No | No | The dentist writes the tooth number |
+| Tooth numbering | No model | No model | Estimated by the tooth numbering guide (three marks by the dentist, geometry), confirmed by the dentist |
 
 What the screen says: "Assistive detection. Not a diagnosis. A dentist must review every finding. Nothing is saved to the patient file until a dentist accepts it." For a research model it adds: "Research model, not a medical device. Its author says it must not decide anything about a patient. You decide from the picture." Low confidence is written in words on each suggestion. The card of the owner's chosen model is headed "Research and education only" and says it must not be used for diagnosis, screening, triage or any patient related decision; that warning is repeated in `docs/AI-LICENSING.md`.
 
@@ -329,6 +329,13 @@ A clean check, as I ran it: unzip the delivered zip into an empty folder, then `
 | Git bundle (`dental-hub.bundle`, the full history in one file) | Handed over in the chat |
 | Zips on Google Drive, folder `delivery-dental-hub` | Three files, because one upload from the build workspace is limited to about 7.5 MB. `dental-hub-code.zip`: the code with enough sample media for the tests to pass alone. `dental-hub-media.zip` and `dental-hub-media-2.zip`: the rest of the sample media and the screenshots. Unzip all three over the same folder |
 | Secrets | None in the repository. Sample logins are demo accounts on invented data. The session secret is created on the machine and ignored by git |
+
+## Update, 5 December 2026, after the owner's own run
+
+1. Run by the owner on his own machine on 5 December 2026 (file `docs/screenshots/ai/proof-oralxrays9-yolo26m-pano-05.png` with its JSON, made with `scripts/ai-proof.py`): model `oralxrays9-yolo26m` (EuricoGVP/YOLO26_Dental_Detection, 1280 px, threshold 0.35) on the sample panoramic pano-05.jpg gave 9 suggestions in 2,305 ms on the processor: Filling 5, Missing tooth 2, Porcelain crown 2, confidence 0.69 to 0.91, none low. The same model has not run on the build machine, because its file cannot reach it (Hugging Face is closed there, and the Drive connector cannot download files over 10 MB), so the screenshot from inside the app with this model is still missing.
+2. Tooth numbering guide (built 5 December 2026): on a panoramic picture the dentist marks three points on the tooth row (right end, midline, left end) and chooses the last tooth of each quadrant; every suggestion on that picture then carries an estimated FDI tooth number from average tooth widths, shown as an estimate until the dentist confirms it. It is geometry, not detection: it can be off by one tooth with crowding, spaces or drifted teeth. Automatic numbering by a model is not installed: ToothmapNet (PolyForm Noncommercial) is only a GitHub release asset that the build machine cannot fetch, and PXseg has no public weights. Bone loss stays a manual measurement (three clicks: enamel edge, bone crest, root tip): no downloadable bone loss model was found.
+3. The analysis panel now names the model, its version, its licence and its source for the chosen engine, checked in the browser run (`scripts/screenshots4.py` reports `model_identity_on_screen`).
+4. Security fix: two files holding the session signing secret of the build machine (`.session-secret` and `server/.session-secret`) had been tracked since the first commit and travelled inside every zip. They are removed from the repository and from its history. The owner's public repository never contained them. Any copy unzipped before this fix should delete both files; the server writes a fresh secret on its next start.
 
 ## Assumptions
 

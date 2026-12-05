@@ -15,7 +15,7 @@
 
 All 11 menu modules work with fake sample data: Dashboard, Calendar, Patients, Lab Orders, CRM, Finances, Inventory, Associates, Settings, Logs, Analytics.
 
-48 automated tests pass. From a clean unzip of the delivered zip on an empty database: 48 of 48 passed on 5 December 2026: the delivered dental-hub-code.zip unzipped into an empty folder, run as a normal user with the built in database created as UTF8 (npm install, npm run build, npm run seed, npm test). The screens of the 11 clinic modules were opened in English and Arabic by a test browser with no errors (docs/screenshots). The main action of every module from 12 to 27 is carried out by `scripts/screenshots5.py`: English 14 of 14 steps pass; Arabic: 14 of 14 steps pass, and no screen text is left without Arabic.
+49 automated tests pass. From a clean unzip of the delivered zip on an empty database: 48 of 48 passed on 5 December 2026: the delivered dental-hub-code.zip unzipped into an empty folder, run as a normal user with the built in database created as UTF8 (npm install, npm run build, npm run seed, npm test). The screens of the 11 clinic modules were opened in English and Arabic by a test browser with no errors (docs/screenshots). The main action of every module from 12 to 27 is carried out by `scripts/screenshots5.py`: English 14 of 14 steps pass; Arabic: 14 of 14 steps pass, and no screen text is left without Arabic.
 
 Analysis of radiographs runs on the server (onnxruntime-node, on the processor). The owner's chosen model (EuricoGVP/YOLO26_Dental_Detection, 9 classes, AGPL 3.0) installs with `node scripts/fetch-models.mjs`; it is not installed on the build machine and was never run by us. A second model (6 classes) was installed and run there: the proof from the app is in docs/VERIFICATION.md section 5. Models are for internal use only: docs/AI-LICENSING.md.
 
@@ -27,7 +27,7 @@ No paid service, paid API or paid library is used anywhere. Every library in the
 
 The full list, module by module, is in docs/VERIFICATION.md. The largest items:
 
-1. Tooth numbering. Automatic bone loss or lesion detection beyond what an installed model gives (bone level is measured by the dentist).
+1. Automatic tooth numbering by a model (a geometric numbering guide exists, see below). Automatic bone loss or lesion detection beyond what an installed model gives (bone level is measured by the dentist).
 2. CBCT: the slice viewer exists (tested on a test phantom), but segmentation is not running (the optional engine is not installed and its wrapper is untested), and there is no 3D volume view, no virtual patient and no implant planning on CBCT.
 3. No automatic face landmarks for smile design. Cephalometric tracing is clicked by the dentist, Steiner only, no superimposition.
 4. Restoration design stops at stage 1 (margin line and prescription). Stages 2 and 3 are not built.
@@ -38,3 +38,9 @@ The full list, module by module, is in docs/VERIFICATION.md. The largest items:
 9. Dictation uses the browser's speech recognition; there is no offline speech recognition.
 10. Two factor login, encryption of files on disk, automatic backups.
 11. Windows and Mac installers (the recipe is ready, it was never built here).
+
+## Update, 5 December 2026
+
+- Run by the owner on his own machine on 5 December 2026 (file `docs/screenshots/ai/proof-oralxrays9-yolo26m-pano-05.png` with its JSON, made with `scripts/ai-proof.py`): model `oralxrays9-yolo26m` (EuricoGVP/YOLO26_Dental_Detection, 1280 px, threshold 0.35) on the sample panoramic pano-05.jpg gave 9 suggestions in 2,305 ms on the processor: Filling 5, Missing tooth 2, Porcelain crown 2, confidence 0.69 to 0.91, none low. The same model has not run on the build machine, because its file cannot reach it (Hugging Face is closed there, and the Drive connector cannot download files over 10 MB), so the screenshot from inside the app with this model is still missing.
+- Tooth numbering guide (built 5 December 2026): on a panoramic picture the dentist marks three points on the tooth row (right end, midline, left end) and chooses the last tooth of each quadrant; every suggestion on that picture then carries an estimated FDI tooth number from average tooth widths, shown as an estimate until the dentist confirms it. It is geometry, not detection: it can be off by one tooth with crowding, spaces or drifted teeth. Automatic numbering by a model is not installed: ToothmapNet (PolyForm Noncommercial) is only a GitHub release asset that the build machine cannot fetch, and PXseg has no public weights. Bone loss stays a manual measurement (three clicks: enamel edge, bone crest, root tip): no downloadable bone loss model was found.
+- 49 automated tests.

@@ -3,6 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 process.env.DATABASE_URL ||= 'postgres://dh_app:dh_app@localhost:5432/dental_hub';
 import { createApp } from '../main';
+import { guessTooth, validMap } from '../core/toothmap';
 import { pool, tx } from '../db/db';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -130,4 +131,21 @@ test('fields added from the spec are saved: lead deal size, score, tags and stag
   const e = await api(DOCTOR, 'POST', '/api/r/encounters', { patient_id: live.patient_id, complaint: 'Pain lower left', symptoms: 'Pain on biting', tests_ordered: 'Panoramic', test_results: 'See X-rays', measurements: 'BP 120/80' }); assert.equal(e.status, 201);
   const row = (await api(DOCTOR, 'GET', `/api/r/encounters?f_patient=${live.patient_id}&pageSize=50`)).data.rows.find((r: any) => r.id === e.data.id); assert.equal(row.symptoms, 'Pain on biting'); assert.equal(row.measurements, 'BP 120/80');
   await api(DOCTOR, 'DELETE', `/api/r/encounters/${e.data.id}`);
+});
+
+test('tooth numbering guide: three marks give an estimated tooth number by geometry, only a dentist sets it, and suggestions carry the estimate without it becoming the confirmed tooth', async () => {
+  const map = { right: [0.2, 0.5], mid: [0.5, 0.5], left: [0.8, 0.5] } as any;
+  assert.deepEqual([guessTooth(map, 0.49, 0.4), guessTooth(map, 0.51, 0.4), guessTooth(map, 0.51, 0.6), guessTooth(map, 0.49, 0.6)], [11, 21, 31, 41], 'the four central incisors sit around the midline');
+  assert.equal(guessTooth(map, 0.21, 0.4), 18); assert.equal(guessTooth({ ...map, last: { q1: 7 } }, 0.21, 0.4), 17, 'when the last tooth is a second molar the row ends at 17');
+  assert.equal(guessTooth(map, 0.79, 0.6), 38); assert.equal(guessTooth(map, 0.05, 0.4), null, 'a point outside the tooth row gets no number');
+  const order = [0.48, 0.44, 0.40, 0.36, 0.32, 0.27, 0.23].map((x) => guessTooth(map, x, 0.4)); assert.deepEqual(order, [...order].sort((a, b) => a! - b!), 'numbers rise from the midline to the back');
+  assert.equal(validMap({ right: [0.2, 0.5], mid: [0.5, 0.5], left: [0.4, 0.5] }), false, 'both ends on the same side of the midline is refused');
+  await api(DOCTOR, 'POST', `/api/files/${fileLocked}/findings`, { model: MODEL, items: [{ kind: 'caries', label: 'Caries', x: 0.46, y: 0.3, w: 0.04, h: 0.1, confidence: 0.7 }] });
+  assert.equal((await api(IT, 'POST', `/api/files/${fileLocked}/tooth-map`, map)).status, 403, 'IT is not a dentist');
+  assert.equal((await api(DOCTOR, 'POST', `/api/files/${fileLocked}/tooth-map`, { right: [0.2, 0.5] })).status, 400);
+  const saved = await api(DOCTOR, 'POST', `/api/files/${fileLocked}/tooth-map`, map); assert.equal(saved.status, 201); assert.ok(saved.data.estimated >= 1);
+  const rows = (await api(DOCTOR, 'GET', `/api/files/${fileLocked}/findings`)).data, f = rows.find((x: any) => x.model_key === 'test-engine' && x.status === 'suggested');
+  assert.equal(f.data.tooth_guess, 11); assert.equal(f.tooth, null, 'the estimate is not written as the confirmed tooth'); assert.equal(rows.filter((x: any) => x.kind === 'tooth_map').length, 1);
+  assert.ok(!(await api(DOCTOR, 'GET', `/api/patients/${locked.patient_id}/timeline`)).data.some((x: any) => x.title === 'Tooth numbering guide'), 'the guide is not shown as a clinical finding');
+  await tx({ orgId } as any, (run) => run(`delete from findings where file_id = $1 and kind = 'tooth_map'`, [fileLocked]));
 });

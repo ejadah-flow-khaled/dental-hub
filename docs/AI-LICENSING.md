@@ -112,7 +112,7 @@ The owner's decision to use a research model on real patients' pictures goes bey
 5. Confirmed findings appear in the patient timeline and feed the oral health score, a plain sum with its reasons listed.
 6. Reviewed findings can be exported as a training set (boxes and labels, no patient names): the clinic's own data for a model of its own later.
 
-Missing from the pipeline today: automatic tooth numbering, bone loss detection, segmentation of teeth or the nerve canal on 2D pictures, and any measurement of the model's accuracy on the clinic's own patients.
+Missing from the pipeline today: automatic tooth numbering by a model (the dentist's three mark numbering guide gives estimated numbers by geometry), bone loss detection, segmentation of teeth or the nerve canal on 2D pictures, and any measurement of the model's accuracy on the clinic's own patients.
 
 For CBCT: the slice viewer shows the scan. Segmentation is the optional add on of section 6.
 
@@ -142,3 +142,9 @@ The wrapper turns the DICOM slices into one volume, calls `nnUNetv2_predict`, an
 6. Whether the Egyptian Drug Authority requires registration for this kind of software.
 7. The checksum of the Hugging Face `best.pt`: the fetch script prints it at the first download. Write it down and compare it on later downloads.
 8. Speed and accuracy of the first choice model on a clinic computer and on the clinic's own pictures: not measured by us.
+
+## Update, 5 December 2026
+
+- Run by the owner on his own machine on 5 December 2026 (file `docs/screenshots/ai/proof-oralxrays9-yolo26m-pano-05.png` with its JSON, made with `scripts/ai-proof.py`): model `oralxrays9-yolo26m` (EuricoGVP/YOLO26_Dental_Detection, 1280 px, threshold 0.35) on the sample panoramic pano-05.jpg gave 9 suggestions in 2,305 ms on the processor: Filling 5, Missing tooth 2, Porcelain crown 2, confidence 0.69 to 0.91, none low. The same model has not run on the build machine, because its file cannot reach it (Hugging Face is closed there, and the Drive connector cannot download files over 10 MB), so the screenshot from inside the app with this model is still missing.
+- Tooth numbering guide (built 5 December 2026): on a panoramic picture the dentist marks three points on the tooth row (right end, midline, left end) and chooses the last tooth of each quadrant; every suggestion on that picture then carries an estimated FDI tooth number from average tooth widths, shown as an estimate until the dentist confirms it. It is geometry, not detection: it can be off by one tooth with crowding, spaces or drifted teeth. Automatic numbering by a model is not installed: ToothmapNet (PolyForm Noncommercial) is only a GitHub release asset that the build machine cannot fetch, and PXseg has no public weights. Bone loss stays a manual measurement (three clicks: enamel edge, bone crest, root tip): no downloadable bone loss model was found.
+- Teeth masks for the Abdi panoramic set exist in git in SerdarHelli/Segmentation-of-Teeth-in-Panoramic-X-ray-Image-Using-U-Net (`Custom_Masks/splitted_masks.zip`, `Original_Masks/Orig_Masks.zip`), licence GPL 3, pictures non commercial and not in that repository. For internal use this could be the start of a tooth numbering model, after downloading the pictures from Mendeley and training. Nothing was done with it.

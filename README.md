@@ -80,12 +80,16 @@ Every finding is accepted, corrected or rejected by a dentist, and nothing is wr
 
 Beside the 11 clinic modules, the menu has first working versions of: Treatment plans, Design and planning, Cases, Radiology centre, Lab production, Faculty, Portal and campaigns. Each one saves to the database and has a server test. Each one also has large parts still missing, listed module by module in `docs/VERIFICATION.md` section 4.
 
+### Result with the chosen model
+
+Run by the owner on his own machine on 5 December 2026 (file `docs/screenshots/ai/proof-oralxrays9-yolo26m-pano-05.png` with its JSON, made with `scripts/ai-proof.py`): model `oralxrays9-yolo26m` (EuricoGVP/YOLO26_Dental_Detection, 1280 px, threshold 0.35) on the sample panoramic pano-05.jpg gave 9 suggestions in 2,305 ms on the processor: Filling 5, Missing tooth 2, Porcelain crown 2, confidence 0.69 to 0.91, none low. The same model has not run on the build machine, because its file cannot reach it (Hugging Face is closed there, and the Drive connector cannot download files over 10 MB), so the screenshot from inside the app with this model is still missing.
+
 ## Check it yourself
 
 The item by item report against the specification is `docs/VERIFICATION.md`.
 
 
-`npm test` runs 48 automated tests against the sample data (it needs `npm run seed` first). They pass with or without a trained model installed.
+`npm test` runs 49 automated tests against the sample data (it needs `npm run seed` first). They pass with or without a trained model installed.
 The built in database is created with UTF8 text. If you have a `data/pg` folder from a version before 5 December 2026, delete it and run `npm run seed` again: the app refuses the old folder with a message that says the same.
 
 ## Put it on GitHub

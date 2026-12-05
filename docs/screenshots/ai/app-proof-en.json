@@ -2,13 +2,26 @@
  "engine": "pano-findings",
  "picture": "pano-05.jpg",
  "seconds_including_upload": 1.7,
- "suggestions": 8,
+ "suggestions": 10,
  "classes": {
-  "Filling": 8
+  "Filling": 10
  },
  "confidence_percent_min_max": [
   26,
   70
  ],
- "low_confidence": 3
+ "low_confidence": 4,
+ "model_identity_on_screen": {
+  "version": true,
+  "licence": true,
+  "source": true
+ },
+ "estimated_tooth_numbers": [
+  "22",
+  "13",
+  "48",
+  "45",
+  "46",
+  "35"
+ ]
 }
