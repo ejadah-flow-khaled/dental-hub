@@ -72,3 +72,15 @@ test('packaging: when the built in database refuses to start, the error carries 
   assert.match(src, /DH_PG_DEBUG/, 'DH_PG_DEBUG=1 prints PostgreSQL\'s own lines');
   assert.match(src, /onLog: \(m: string\) =>/, 'the library\'s log lines are kept, not thrown away');
 });
+
+test('packaging: the two Windows faults found on a real machine stay fixed', () => {
+  // Both were found by the Windows install check on 5 December 2026, and a later code zip brought back the old text without a word,
+  // with the matching test assertions reverted too, so the suite stayed green. These lines fail loudly if that happens again.
+  const installer = fs.readFileSync(path.join(ROOT, 'scripts', 'install.mjs'), 'utf8');
+  assert.match(installer, /database asked to close first/, 'on Windows the database is asked to close before the app is ended');
+  assert.match(installer, /not in the pid file/, 'pg_ctl is asked even when the pid file looks empty');
+  assert.match(installer, /databaseStopExit/, 'the stop record says what the database tool answered');
+  const embedded = fs.readFileSync(path.join(ROOT, 'server', 'src', 'db', 'embedded.ts'), 'utf8');
+  assert.match(embedded, /letChmodFailQuietlyOnWindows/, 'a refused chmod on Windows does not stop the database from starting');
+  assert.match(embedded, /EPERM/, 'EPERM is what Program Files produces for Local Service');
+});

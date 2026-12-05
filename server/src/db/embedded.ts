@@ -5,8 +5,27 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
+/**
+ * Windows: the embedded database package calls chmod on its own postgres.exe before every start, to mark it executable.
+ * When the program sits in Program Files, the account that runs the service (Local Service) may read and run that file
+ * but may not change its permissions, so the call fails with EPERM and the server dies before the database is up. That
+ * is exactly what stopped the one click install on Windows. Windows has no execute bit to set, so the call means
+ * nothing there: let a refused chmod pass instead of stopping the app.
+ */
+function letChmodFailQuietlyOnWindows(): void {
+  if (process.platform !== 'win32') return;
+  const p = require('fs/promises') as { chmod: (f: string, m: number) => Promise<void>; __dhQuietChmod?: boolean };
+  if (p.__dhQuietChmod) return;
+  const original = p.chmod.bind(p);
+  p.chmod = async (file: string, mode: number) => {
+    try { await original(file, mode); } catch (e: any) { if (!e || (e.code !== 'EPERM' && e.code !== 'EACCES')) throw e; }
+  };
+  p.__dhQuietChmod = true;
+}
+
 export async function ensureDatabase(): Promise<(() => Promise<void>) | null> {
   if (process.env.DATABASE_URL) return null;
+  letChmodFailQuietlyOnWindows();
   const dir = path.resolve(process.env.DH_DATA_DIR || path.join(process.cwd(), 'data', 'pg'));
   const port = Number(process.env.DH_PG_PORT || 54329);
   const EmbeddedPostgres = (await import('embedded-postgres')).default;
