@@ -28,8 +28,8 @@ jobs:
           "asset bytes: $($f.Length)"
           $h = (Get-FileHash $f.FullName -Algorithm MD5).Hash.ToLower()
           "asset md5: $h"
-          if ($f.Length -ne 320270933) { throw "wrong size: $($f.Length)" }
-          if ($h -ne "c85998f3d36d8a5e80d210a449ac6e4e") { throw "wrong md5: $h" }
+          if ($f.Length -ne 341587589) { throw "wrong size: $($f.Length)" }
+          if ($h -ne "f5ab0070c94cd904d7f6bb309f676499") { throw "wrong md5: $h" }
 
       - name: Extract it the way JOIN.bat does
         shell: pwsh
