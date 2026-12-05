@@ -132,7 +132,7 @@ export class HubController {
 
   /** Pictures of a patient that a design can be drawn on, and 3D scans for the restoration tool. */
   @Perm('imaging.view') @Get('patients/:id/pictures')
-  pictures(@CurrentAuth() a: Auth, @Param('id') id: string) { return tx(a, (q) => q(`select f.id, f.name, f.mime, s.kind, s.taken_on, s.title from study_files f join studies s on s.id = f.study_id where s.patient_id = $1 and s.deleted_at is null and f.deleted_at is null and (f.mime like 'image/%' or f.mime like 'model/%') order by s.taken_on desc, f.created_at`, [id])); }
+  pictures(@CurrentAuth() a: Auth, @Param('id') id: string) { return tx(a, (q) => q(`select f.id, f.name, f.mime, s.id as study_id, s.kind, s.taken_on, s.title from study_files f join studies s on s.id = f.study_id where s.patient_id = $1 and s.deleted_at is null and f.deleted_at is null and (f.mime like 'image/%' or f.mime like 'model/%') order by s.taken_on desc, f.created_at`, [id])); }
 
   // ---------- 20. case collaboration
   @Perm('cases.view') @Get('cases/:id')

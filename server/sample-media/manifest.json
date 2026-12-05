@@ -1,0 +1,266 @@
+[
+ {
+  "file": "panoramic/pano-01.jpg",
+  "kind": "panoramic",
+  "source": "opg-khurshid-2025",
+  "original": "test-775_JPG_rf_6d9e8adea246957fce06e2f1dd89c314.webp"
+ },
+ {
+  "file": "panoramic/pano-02.jpg",
+  "kind": "panoramic",
+  "source": "opg-khurshid-2025",
+  "original": "test-109_JPG_rf_432e7d17cfaee76ccf0a9049259f1171.webp"
+ },
+ {
+  "file": "panoramic/pano-03.jpg",
+  "kind": "panoramic",
+  "source": "opg-khurshid-2025",
+  "original": "test-198_JPG_rf_643dfac412aab6eb988a9331842d107d.webp"
+ },
+ {
+  "file": "panoramic/pano-04.jpg",
+  "kind": "panoramic",
+  "source": "opg-khurshid-2025",
+  "original": "test-124_JPG_rf_d15339f640af7d5b1674d487775b91f4.webp"
+ },
+ {
+  "file": "panoramic/pano-05.jpg",
+  "kind": "panoramic",
+  "source": "opg-khurshid-2025",
+  "original": "test-233_JPG_rf_8365fdaf114fff6d48957fc10f803383.webp"
+ },
+ {
+  "file": "panoramic/pano-06.jpg",
+  "kind": "panoramic",
+  "source": "opg-khurshid-2025",
+  "original": "test-284_JPG_rf_5be7a9bf655320456b612b8da0b3430f.webp"
+ },
+ {
+  "file": "panoramic/pano-07.jpg",
+  "kind": "panoramic",
+  "source": "opg-khurshid-2025",
+  "original": "test-33_JPG_rf_0c78a76637cac94a58f669e33536d53e.webp"
+ },
+ {
+  "file": "panoramic/pano-08.jpg",
+  "kind": "panoramic",
+  "source": "opg-khurshid-2025",
+  "original": "test-288_JPG_rf_93fe04cfecab587a4e0b8e06fa3c4ece.webp"
+ },
+ {
+  "file": "panoramic/pano-09.jpg",
+  "kind": "panoramic",
+  "source": "opg-khurshid-2025",
+  "original": "test-241_JPG_rf_02939c8afc14fda639e341c5da9a8d97.webp"
+ },
+ {
+  "file": "panoramic/pano-10.jpg",
+  "kind": "panoramic",
+  "source": "opg-khurshid-2025",
+  "original": "test-1035_JPG_rf_464d2c6e3256c0649dd6c546831a5b14.webp"
+ },
+ {
+  "file": "panoramic/pano-11.jpg",
+  "kind": "panoramic",
+  "source": "opg-khurshid-2025",
+  "original": "test-59_jpg_rf_0b5d25ea243fccaeb0b18355191a3ffc.webp"
+ },
+ {
+  "file": "panoramic/pano-12.jpg",
+  "kind": "panoramic",
+  "source": "opg-khurshid-2025",
+  "original": "test-51_jpg_rf_147445dc802ecebb5fc2e90e23948ccb.webp"
+ },
+ {
+  "file": "periapical/pa-01.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0001.webp"
+ },
+ {
+  "file": "periapical/pa-02.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0039.webp"
+ },
+ {
+  "file": "periapical/pa-03.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0077.webp"
+ },
+ {
+  "file": "periapical/pa-04.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0115.webp"
+ },
+ {
+  "file": "periapical/pa-05.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0153.webp"
+ },
+ {
+  "file": "periapical/pa-06.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0191.webp"
+ },
+ {
+  "file": "periapical/pa-07.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0229.webp"
+ },
+ {
+  "file": "periapical/pa-08.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0267.webp"
+ },
+ {
+  "file": "periapical/pa-09.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0305.webp"
+ },
+ {
+  "file": "periapical/pa-10.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0343.webp"
+ },
+ {
+  "file": "periapical/pa-11.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0381.webp"
+ },
+ {
+  "file": "periapical/pa-12.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0419.webp"
+ },
+ {
+  "file": "periapical/pa-13.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0457.webp"
+ },
+ {
+  "file": "periapical/pa-14.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0495.webp"
+ },
+ {
+  "file": "periapical/pa-15.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0533.webp"
+ },
+ {
+  "file": "periapical/pa-16.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0571.webp"
+ },
+ {
+  "file": "periapical/pa-17.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0609.webp"
+ },
+ {
+  "file": "periapical/pa-18.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0647.webp"
+ },
+ {
+  "file": "periapical/pa-19.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0685.webp"
+ },
+ {
+  "file": "periapical/pa-20.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0723.webp"
+ },
+ {
+  "file": "periapical/pa-21.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0761.webp"
+ },
+ {
+  "file": "periapical/pa-22.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0799.webp"
+ },
+ {
+  "file": "periapical/pa-23.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0837.webp"
+ },
+ {
+  "file": "periapical/pa-24.jpg",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0875.webp"
+ },
+ {
+  "file": "dicom/sensor-01.dcm",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0006.webp",
+  "note": "converted to DICOM by this project"
+ },
+ {
+  "file": "dicom/sensor-02.dcm",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0156.webp",
+  "note": "converted to DICOM by this project"
+ },
+ {
+  "file": "dicom/sensor-03.dcm",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0306.webp",
+  "note": "converted to DICOM by this project"
+ },
+ {
+  "file": "dicom/sensor-04.dcm",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0456.webp",
+  "note": "converted to DICOM by this project"
+ },
+ {
+  "file": "dicom/sensor-05.dcm",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0606.webp",
+  "note": "converted to DICOM by this project"
+ },
+ {
+  "file": "dicom/sensor-06.dcm",
+  "kind": "periapical",
+  "source": "periapical-uaslp-2025",
+  "original": "patient_0756.webp",
+  "note": "converted to DICOM by this project"
+ },
+ {
+  "file": "cbct-phantom/phantom-001.dcm to phantom-064.dcm",
+  "kind": "cbct",
+  "source": "own-test-phantom",
+  "original": "made by scripts/make-phantom-cbct.py: geometric shapes, not a patient"
+ }
+]

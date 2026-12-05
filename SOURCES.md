@@ -67,22 +67,26 @@ Recorded here: every engine that analyses radiographs, where it came from, its l
 
 ### Inside the product
 
+Nothing trained is inside the product. No model file is bundled, and none is in the commit history.
+
 | Engine | What it is | Source | Licence | How it runs | Known accuracy |
 |---|---|---|---|---|---|
-| Panoramic findings model, file `server/models/pano-findings-yolo26m.onnx` (78 MB) | A trained detector (YOLO26m, 20 million parameters). Six classes on panoramic pictures: crown or bridge, root canal filling, caries, impacted tooth, filling, root remnant | https://github.com/SubGlitch1/DentalXrayAI, commit 5b8b126 of 27 November 2026, file `best.pt`. Converted here to ONNX with Ultralytics 8.4.227, input 640 by 640 | Repository: Apache 2.0. Training pictures: the author states CC BY 4.0 (Roboflow "dental-iyn0e", version 1). Training framework Ultralytics: AGPL 3.0. Pending source: whether AGPL applies to these weights, and the dataset licence page, which could not be opened from the build machine | Inside the browser with onnxruntime-web (MIT), on the processor, no graphics card needed. The model file is served by the clinic's own server | Author's test on 284 pictures: overall precision 0.69, recall 0.72. Recall by class: crowns 0.94, impacted 0.87, fillings 0.86, root canal 0.76, root remnant 0.54, caries 0.32. Not measured by us. The author states it is not a medical device |
-| Dense material detector | Brightness rules written by us in `web/src/ai.ts`. Marks very dense areas (metal fillings, crowns, implants, posts, root fillings). No training | Own code | Own code | Inside the browser | Not measured. Confidence is capped at 60% on screen |
+| Dense material detector | Brightness rules written by us in `web/src/ai.ts`. Marks very dense areas (metal fillings, crowns, implants, posts, root fillings). No training. It is assistive detection, not a diagnosis | Own code | Own code | Inside the browser | Not measured. Confidence is capped at 60% on screen |
 
-Before opening the downloaded `best.pt`, its contents were scanned: it holds only model layers and numbers, no other program code.
-To remove the trained model, delete the folder `server/models/`. The app then offers the rule engine only.
+Also own code, with no model: the bone level measurement (three clicks by the dentist), the Steiner cephalometric analysis, the implant distance check and the oral health score.
+`onnxruntime-web` (MIT) stays in the product as the slot for a future trained model. It runs nothing today.
 
 ### Found, not used
 
 | Model | Why not |
 |---|---|
-| YOLO11 nano detector for panoramic pictures on Hugging Face (caries, periapical lesion, impacted tooth) | Trained on DENTEX, whose dataset page says CC BY-NC-SA (non commercial). Hugging Face could not be reached from the build machine |
+| Panoramic findings model from https://github.com/SubGlitch1/DentalXrayAI (YOLO26m, six classes, commit 5b8b126 of 27 November 2026) | The repository is Apache 2.0, but the model was trained with Ultralytics, whose licence is AGPL 3.0, and Ultralytics states that models trained with it carry that licence. This product will be sold, so the model was removed from the product and erased from the commit history. Its author also states it is a research project and not a medical device |
+| YOLO11 nano detector for panoramic pictures on Hugging Face (caries, periapical lesion, impacted tooth) | Trained with Ultralytics (AGPL 3.0) on DENTEX, whose dataset page says CC BY-NC-SA (non commercial). Hugging Face could not be reached from the build machine |
 | OralGuard weights (caries, deep caries, periapical lesions, impacted teeth) | Same DENTEX licence question. Its author says every prediction is flagged uncertain |
-| DentYOLOX (code on GitHub) | Code only, trained on DENTEX, no weights checked |
+| DentYOLOX, https://github.com/zhiqin1998/DentYOLOX | The code is Apache 2.0. No trained dental weights are published in the repository, only instructions to train on your own data |
 
 ### Not found with a usable licence
 
-Bone loss, periapical lesions, implants as their own class, nerve canal outline, missing teeth and tooth numbering. No free model that may be used commercially and could be downloaded was found for these. The app says so on screen.
+Caries, bone loss, periapical lesions, implants as their own class, nerve canal outline, missing teeth and tooth numbering. No trained model under Apache 2.0 or MIT, trained on data that allows commercial use, and downloadable, was found for these. The app says so on screen. A deeper search is running and its result will be added here.
+
+If a research model is ever added, it will be written here and on the analysis screen as research grade and not a medical device.

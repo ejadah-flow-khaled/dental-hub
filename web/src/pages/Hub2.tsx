@@ -58,7 +58,7 @@ function Studio({ design, onClose }: { design: any; onClose: (saved: boolean) =>
       <aside className="studioside">
         {kind === 'ceph' && <><b>{t('Click each landmark on the picture')}</b><ol className="lmk">{LANDMARKS.map(([k, tip]) => <li key={k}><button aria-pressed={step === k} className={d.points[k] ? 'done' : ''} onClick={() => setStep(k)}><b>{k}</b> {t(tip)}</button></li>)}</ol>
           <button className="btn primary" disabled={LANDMARKS.some(([k]) => !d.points[k])} onClick={analyse}>{t('Analyse (Steiner)')}</button>
-          {res && <><table className="mini"><thead><tr><th>{t('Measure')}</th><th>{t('Value')}</th><th>{t('Norm')}</th><th /></tr></thead><tbody>{res.rows.map((r: any) => <tr key={r.measure} className={r.reading === 'within' ? '' : 'off'}><td>{r.measure}</td><td className="num">{r.value}°</td><td className="num">{r.norm}° ± {r.range}</td><td>{t(r.reading)}</td></tr>)}</tbody></table><p>{t(res.summary)}</p></>}
+          {res && <><table className="mini"><thead><tr><th>{t('Measure')}</th><th>{t('Value')}</th><th>{t('Norm')}</th><th /></tr></thead><tbody>{res.rows.map((r: any) => <tr key={r.measure} className={r.reading === 'within' ? '' : 'off'}><td>{r.measure}</td><td className="num">{r.value}°</td><td className="num">{r.norm}° ± {r.range}</td><td>{t(r.reading)}</td></tr>)}</tbody></table><p dir="ltr">{res.summary}</p></>}
           <small className="muted">{t('Landmarks are placed by the dentist. Norms are the classic adult Steiner values and serve as a guide.')}</small></>}
         {kind === 'implant' && <><b>1. {t('Calibrate')}</b><div className="row"><button className="btn" aria-pressed={step === 'cal'} onClick={() => setStep('cal')}>{t('Click two ends of a known length')}</button></div>
           <div className="row"><input className="input" type="number" min={0} step="0.1" placeholder={t('Real mm')} aria-label={t('Real mm')} value={calMm} onChange={(e) => setCalMm(e.target.value)} /><button className="btn" disabled={d.cal?.pts?.length !== 2 || !(Number(calMm) > 0)} onClick={() => { const [a, b] = d.cal.pts; setD({ ...d, cal: { ...d.cal, mm: Number(calMm), mmPerPx: Number(calMm) / Math.hypot(b[0] - a[0], b[1] - a[1]) } }); setStep('place'); }}>{t('Set scale')}</button></div>
@@ -124,6 +124,7 @@ function CaseRoom({ id, onClose }: { id: string; onClose: () => void }) {
   const run = async (f: () => Promise<any>) => { setErr(''); try { await f(); c.reload(); } catch (e: any) { setErr(e.message); } };
   return <Modal title={`${d.title} · ${d.patient}`} onClose={onClose} wide>
     <div className="caseattach"><b>{t('Pictures in this case')}</b>{d.studies.map((s: any) => <label key={s.id} className="row"><input type="checkbox" checked={s.attached} disabled={!can('cases.manage')} onChange={(e) => run(() => api(`/api/cases/${id}/studies`, { method: 'POST', body: { study_ids: d.studies.filter((x: any) => (x.id === s.id ? e.target.checked : x.attached)).map((x: any) => x.id) } }))} /> {t(s.kind)} · {cairoDay(s.taken_on)}{s.title ? ` · ${s.title}` : ''}</label>)}{!d.studies.length && <small className="muted">{t('This patient has no pictures yet')}</small>}</div>
+    {d.studies.some((x: any) => x.attached && (x.files ?? []).some((f: any) => !f.mime.startsWith('image/'))) && <small className="muted">{t('DICOM and 3D files of this case are not shown here. Open them from the patient file.')}</small>}
     <CaseBoard pics={pics} cur={shown} setCur={setCur} url={(f) => `/api/files/${f}`} comments={d.comments} pin={pin} setPin={setPin} t={t} />
     <div className="row"><input className="input grow" placeholder={pin ? t('Comment on the marked point') : t('Write a comment')} aria-label={t('Write a comment')} value={body} onChange={(e) => setBody(e.target.value)} /><button className="btn primary" disabled={!body.trim()} onClick={() => run(async () => { await api(`/api/cases/${id}/comments`, { method: 'POST', body: { body, file_id: pin ? shown : undefined, ...(pin ?? {}) } }); setBody(''); setPin(null); })}>{t('Send comment')}</button></div>
     {(d.plans.length > 0 || d.designs.length > 0) && <small className="muted">{t('Plans and designs of this patient')}: {[...d.plans.map((p: any) => `${p.title} (v${p.version}, ${t(p.status)})`), ...d.designs.map((x: any) => `${x.title} (v${x.version}, ${t(x.status)})`)].join(' · ')}</small>}
@@ -144,10 +145,10 @@ export function CasesPage() {
 
 // ---------- 21. Lab production
 const STAGES = ['received', 'design', 'design_approved', 'milling', 'sintering', 'finishing', 'quality_check', 'ready', 'shipped', 'delivered'];
-function LabCaseExtra({ row, reload }: { row: any; reload: () => void }) {
+function LabCaseExtra({ row }: { row: any; reload: () => void }) {
   const { t } = useApp(), [qc, setQc] = useState<any>(row.qc ?? {}), [qr, setQr] = useState(''), [err, setErr] = useState('');
   useEffect(() => { QRCode.toDataURL(`LAB-CASE-${row.number}`, { margin: 1, width: 120 }).then(setQr).catch(() => undefined); }, [row.number]);
-  const tick = async (k: string, v: boolean) => { const next = { ...qc, [k]: v }; setQc(next); try { await api(`/api/r/lab-cases/${row.id}`, { method: 'PATCH', body: { qc: next } }); reload(); } catch (e: any) { setErr(e.message); } };
+  const tick = async (k: string, v: boolean) => { const next = { ...qc, [k]: v }; setQc(next); try { await api(`/api/r/lab-cases/${row.id}`, { method: 'PATCH', body: { qc: next } }); } catch (e: any) { setErr(e.message); } };
   if (!row.id) return null;
   return <div className="labextra"><b>{t('Quality check before shipping')}</b><div className="row">{[['fit', 'Fit on the model'], ['shade', 'Shade matches'], ['finish', 'Finish and polish']].map(([k, l]) => <label key={k} className="row"><input type="checkbox" checked={!!qc[k]} onChange={(e) => tick(k, e.target.checked)} /> {t(l)}</label>)}</div><Err msg={err} />
     <b>{t('Time in each stage')}</b><ol className="stagelog">{(row.stage_log ?? []).map((s: any, i: number, a: any[]) => <li key={i}><b>{t(s.stage)}</b> <small>{cairoDay(s.at)} · {s.by}{a[i + 1] ? ` · ${Math.max(0, Math.round((new Date(a[i + 1].at).getTime() - new Date(s.at).getTime()) / 3600000))} ${t('hours')}` : ''}</small></li>)}</ol>
@@ -175,11 +176,11 @@ export function LabProdPage() {
 }
 
 // ---------- 22. Faculty
-function StepsBox({ row, reload }: { row: any; reload: () => void }) {
+function StepsBox({ row }: { row: any; reload: () => void }) {
   const { t, can } = useApp(), [grade, setGrade] = useState(''), [err, setErr] = useState(''), [steps, setSteps] = useState<any[]>(row.steps ?? []), next = steps.findIndex((s) => !s.signed_by);
   if (!row.id) return <small className="muted">{t('The steps of the requirement appear after saving.')}</small>;
   return <div className="stepsbox"><b>{t('Steps and supervisor sign off')}</b><ol>{steps.map((s, i) => <li key={i} className={s.signed_by ? 'done' : ''}><span className="grow">{s.name}</span>{s.signed_by ? <small>{t('Signed by')} {s.signed_by}{s.grade != null ? ` · ${s.grade}%` : ''}</small>
-    : i === next && can('faculty.supervise') ? <><input className="input" type="number" min={0} max={100} placeholder={t('Grade %')} aria-label={t('Grade %')} value={grade} onChange={(e) => setGrade(e.target.value)} /><button type="button" className="btn primary" onClick={async () => { setErr(''); try { const r = await api(`/api/faculty/cases/${row.id}/sign`, { method: 'POST', body: { step: i, grade } }); setSteps(r.steps); setGrade(''); reload(); } catch (e: any) { setErr(e.message); } }}>{t('Sign this step')}</button></> : <small className="muted">{t('Waiting')}</small>}</li>)}</ol>
+    : i === next && can('faculty.supervise') ? <><input className="input" type="number" min={0} max={100} placeholder={t('Grade %')} aria-label={t('Grade %')} value={grade} onChange={(e) => setGrade(e.target.value)} /><button type="button" className="btn primary" onClick={async () => { setErr(''); try { const r = await api(`/api/faculty/cases/${row.id}/sign`, { method: 'POST', body: { step: i, grade } }); setSteps(r.steps); setGrade(''); } catch (e: any) { setErr(e.message); } }}>{t('Sign this step')}</button></> : <small className="muted">{t('Waiting')}</small>}</li>)}</ol>
     <small className="muted">{t('The student cannot continue to a step before the one before it is signed.')}</small><Err msg={err} /></div>;
 }
 export function FacultyPage() {
@@ -211,13 +212,14 @@ function ReportExtra({ row, reload }: { row: any; reload: () => void }) {
     <select className="input" aria-label={t('Fill from a template')} value="" onChange={(e) => { const x = tpl.find((q: any) => q.id === e.target.value); if (x) run(() => api(`/api/r/reports/${row.id}`, { method: 'PATCH', body: { findings: x.body, lang: x.lang } })); }}><option value="">{t('Fill from a template')}</option>{tpl.map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
     {can('reports.manage') && me.isDoctor && <button type="button" className="btn primary" onClick={() => run(() => api(`/api/reports/${row.id}/sign`, { method: 'POST' }))}>{t('Sign the report')}</button>}</div>}<Err msg={err} /></div>;
 }
-function ReferralExtra({ row, reload }: { row: any; reload: () => void }) {
-  const { t } = useApp(), studies = useRows(row.id ? 'studies' : null, { f_patient: row.patient_id }), reports = useRows(row.id ? 'reports' : null, { f_patient: row.patient_id }), [link, setLink] = useState(''), [err, setErr] = useState('');
+function ReferralExtra({ row }: { row: any; reload: () => void }) {
+  const { t } = useApp(), studies = useRows(row.id ? 'studies' : null, { f_patient: row.patient_id }), reports = useRows(row.id ? 'reports' : null, { f_patient: row.patient_id }), [v, setV] = useState<any>({ study_id: row.study_id ?? '', report_id: row.report_id ?? '', status: row.status }), [link, setLink] = useState(''), [err, setErr] = useState('');
   if (!row.id) return <small className="muted">{t('Save first, then attach the pictures and the report.')}</small>;
-  const run = async (f: () => Promise<any>) => { setErr(''); try { await f(); reload(); } catch (e: any) { setErr(e.message); } };
-  return <div className="reportextra"><div className="grid2"><Field label={t('Pictures (study)')}><select className="input" value={row.study_id ?? ''} onChange={(e) => run(() => api(`/api/r/rad-referrals/${row.id}`, { method: 'PATCH', body: { study_id: e.target.value || null } }))}><option value="">·</option>{studies.map((s: any) => <option key={s.id} value={s.id}>{t(s.kind)} · {cairoDay(s.taken_on)}</option>)}</select></Field>
-    <Field label={t('Report')}><select className="input" value={row.report_id ?? ''} onChange={(e) => run(() => api(`/api/r/rad-referrals/${row.id}`, { method: 'PATCH', body: { report_id: e.target.value || null } }))}><option value="">·</option>{reports.map((r: any) => <option key={r.id} value={r.id}>{r.title} · {t(r.status)}</option>)}</select></Field></div>
-    {row.study_id && <button type="button" className="btn" onClick={() => run(async () => setLink(`${origin()}/share/${(await api(`/api/studies/${row.study_id}/share`, { method: 'POST', body: { days: 14 } })).token}`))}>{t('Create delivery link (pictures and signed report)')}</button>}
+  const patch = async (b: any) => { setErr(''); try { await api(`/api/r/rad-referrals/${row.id}`, { method: 'PATCH', body: b }); setV({ ...v, ...b }); } catch (e: any) { setErr(e.message); } };
+  return <div className="reportextra"><div className="grid2"><Field label={t('Pictures (study)')}><select className="input" value={v.study_id ?? ''} onChange={(e) => patch({ study_id: e.target.value || null })}><option value="">·</option>{studies.map((s: any) => <option key={s.id} value={s.id}>{t(s.kind)} · {cairoDay(s.taken_on)}</option>)}</select></Field>
+    <Field label={t('Report')}><select className="input" value={v.report_id ?? ''} onChange={(e) => patch({ report_id: e.target.value || null })}><option value="">·</option>{reports.map((r: any) => <option key={r.id} value={r.id}>{r.title} · {t(r.status)}</option>)}</select></Field></div>
+    <div className="row"><span>{t('Status')}: <b>{t(v.status)}</b></span>{[['acquired', 'Pictures taken'], ['reported', 'Report signed'], ['delivered', 'Delivered']].map(([st, l]) => <button key={st} type="button" className="btn" disabled={v.status === st} onClick={() => patch({ status: st })}>{t(l)}</button>)}</div>
+    {v.study_id && <button type="button" className="btn" onClick={async () => { setErr(''); try { setLink(`${origin()}/share/${(await api(`/api/studies/${v.study_id}/share`, { method: 'POST', body: { days: 14 } })).token}`); } catch (e: any) { setErr(e.message); } }}>{t('Create delivery link (pictures and signed report)')}</button>}
     {link && <div className="banner ok"><input className="input" readOnly value={link} onFocus={(e) => e.target.select()} aria-label={t('Delivery link')} />{row.dentist_phone && <a className="btn" target="_blank" rel="noreferrer" href={wa(row.dentist_phone, `${t('Radiology result for your patient')}: ${link}`)}>{t('Send by WhatsApp')}</a>}</div>}<Err msg={err} /></div>;
 }
 export function RadiologyPage() {
@@ -236,10 +238,10 @@ export function RadiologyPage() {
 }
 
 // ---------- 24, 25, 26. Portal requests, campaigns, insurance claims
-function CampaignExtra({ row, reload }: { row: any; reload: () => void }) {
+function CampaignExtra({ row }: { row: any; reload: () => void }) {
   const { t } = useApp(), [seg, setSeg] = useState<any>(row.segment ?? {}), [n, setN] = useState(0), msgs = useLoad<any[]>(row.id ? `/api/campaigns/${row.id}/messages?status=pending` : null, [n]), [err, setErr] = useState('');
   if (!row.id) return <small className="muted">{t('Save first, then choose who receives it. Use {name} and {clinic} in the text.')}</small>;
-  const run = async (f: () => Promise<any>) => { setErr(''); try { await f(); setN(n + 1); reload(); } catch (e: any) { setErr(e.message); } };
+  const run = async (f: () => Promise<any>) => { setErr(''); try { await f(); setN(n + 1); } catch (e: any) { setErr(e.message); } };
   return <div className="campextra"><b>{t('Who receives it')}</b><div className="row"><select className="input" aria-label={t('Gender')} value={seg.gender ?? ''} onChange={(e) => setSeg({ ...seg, gender: e.target.value || undefined })}><option value="">{t('Everyone')}</option><option value="male">{t('male')}</option><option value="female">{t('female')}</option></select>
     <input className="input" type="number" min={0} placeholder={t('No visit for (months)')} aria-label={t('No visit for (months)')} value={seg.no_visit_months ?? ''} onChange={(e) => setSeg({ ...seg, no_visit_months: Number(e.target.value) || undefined })} />
     <button type="button" className="btn primary" onClick={() => run(async () => { await api(`/api/r/campaigns/${row.id}`, { method: 'PATCH', body: { segment: seg } }); await api(`/api/campaigns/${row.id}/build`, { method: 'POST' }); })}>{t('Prepare messages')}</button></div>

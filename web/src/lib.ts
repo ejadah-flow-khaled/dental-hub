@@ -39,6 +39,7 @@ export const money = (v: any) => Number(v ?? 0).toLocaleString('en-US', { maximu
 export const STATUSES = ['open', 'confirmed', 'checked_in', 'in_progress', 'completed', 'delayed', 'canceled', 'no_show', 'waiting_list', 'note'] as const;
 
 import { ar2 } from './ar2';
+import { ar3 } from './ar3';
 // ---------- language
 type Dict = Record<string, string>;
 const ar: Dict = {
@@ -75,7 +76,7 @@ export type Me = { user: any; org: any; orgs: any[]; branches: any[]; permission
 export type AppState = { me: Me; lang: Lang; setLang: (l: Lang) => void; branch: string; setBranch: (b: string) => void; t: (k: string) => string; can: (p: string) => boolean; lookups: any; reloadMe: () => void };
 export const AppCtx = createContext<AppState>(null as any);
 export const useApp = () => useContext(AppCtx);
-const AR: Dict = { ...ar2, ...ar };
+const AR: Dict = { ...ar3, ...ar2, ...ar };
 /** Screen texts that still lack Arabic are collected here, so a test run can list them. */
 export const missingArabic = new Set<string>();
 const WORD = /^[a-z]+(_[a-z]+)*$/, EN: Dict = { cbct: 'CBCT', sms: 'SMS', whatsapp: 'WhatsApp', in_lab: 'At the lab', try_in: 'Try in', won: 'Became a patient' };

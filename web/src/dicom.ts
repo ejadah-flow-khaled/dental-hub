@@ -3,7 +3,9 @@
  * It reads uncompressed grey images (8 or 16 bit), which is what most intraoral sensors and panoramic machines export.
  * Compressed files are refused with a clear message instead of showing a wrong picture.
  */
-export type Dicom = { width: number; height: number; values: Float32Array; center: number; width_: number; inverted: boolean; mmPerPixel?: number; min: number; max: number };
+export type Dicom = { width: number; height: number; values: Float32Array; center: number; width_: number; inverted: boolean; mmPerPixel?: number; min: number; max: number;
+  /** For a stack of slices (CBCT): the slice number, its place in space in mm (x, y, z), its thickness in mm, and the pixel size in mm (down, across). */
+  instance?: number; position?: number[]; thickness?: number; spacing?: number[] };
 const EXPLICIT = '1.2.840.10008.1.2.1', IMPLICIT = '1.2.840.10008.1.2';
 const LONG_VR = new Set(['OB', 'OW', 'OF', 'SQ', 'UT', 'UN', 'OD', 'OL', 'UC', 'UR']);
 
@@ -35,7 +37,9 @@ export function parseDicom(buf: ArrayBuffer): Dicom {
   const slope = num('00281053', 1), intercept = num('00281052', 0), values = new Float32Array(width * height); let min = Infinity, max = -Infinity;
   for (let i = 0; i < values.length; i++) { const raw = bits === 8 ? bytes[px.o + i] : signed ? dv.getInt16(px.o + i * 2, true) : dv.getUint16(px.o + i * 2, true); const v = raw * slope + intercept; values[i] = v; if (v < min) min = v; if (v > max) max = v; }
   const spacing = parseFloat((str('00280030') || str('00181164')).split('\\')[0]);
-  return { width, height, values, center: num('00281050', (min + max) / 2), width_: num('00281051', Math.max(1, max - min)), inverted: str('00280004') === 'MONOCHROME1', mmPerPixel: Number.isFinite(spacing) && spacing > 0 ? spacing : undefined, min, max };
+  const list = (k: string) => str(k).split('\\').map(parseFloat).filter(Number.isFinite), pos = list('00200032'), sp = list('00280030'), inst = parseInt(str('00200013'), 10), thick = parseFloat(str('00180050'));
+  return { instance: Number.isFinite(inst) ? inst : undefined, position: pos.length === 3 ? pos : undefined, thickness: Number.isFinite(thick) && thick > 0 ? thick : undefined, spacing: sp.length === 2 && sp[0] > 0 && sp[1] > 0 ? sp : undefined,
+    width, height, values, center: num('00281050', (min + max) / 2), width_: num('00281051', Math.max(1, max - min)), inverted: str('00280004') === 'MONOCHROME1', mmPerPixel: Number.isFinite(spacing) && spacing > 0 ? spacing : undefined, min, max };
 }
 
 /** Paints the picture for a chosen window: centre is the brightness, width is the contrast. */

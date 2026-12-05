@@ -38,6 +38,10 @@ const MENU: { to?: string; label: string; icon: string; perm?: string; phase?: n
   { to: '/analytics', label: 'Analytics', icon: 'M4 16V9M10 16V4M16 16v-5', perm: 'analytics.view' },
 ];
 
+/** The brand: the tooth mark and the name in the current language. The name is live text in the app font, so it always matches the screen. Rules are in docs/BRAND.md. */
+function Brand({ lang, big }: { lang: Lang; big?: boolean }) {
+  return <span className={`brand${big ? ' big' : ''}`}><img src="/brand/mark.svg" alt="" /><span className="brandname">{lang === 'ar' ? <>دنتال <b>هب</b></> : <>Dental <b>Hub</b></>}</span></span>;
+}
 function Login({ onDone }: { onDone: () => void }) {
   const [email, setEmail] = useState('it@smilepoint.test'), [password, setPassword] = useState(''), [err, setErr] = useState(''), [lang, setLang] = useState<Lang>((localStorage.getItem('lang') as Lang) || 'en');
   const t = makeT(lang);
@@ -46,7 +50,7 @@ function Login({ onDone }: { onDone: () => void }) {
   return (
     <div className="login">
       <form className="panel" onSubmit={submit}>
-        <div className="row"><div className="nav" style={{ all: 'unset' }}><div className="logo" style={{ height: 40, width: 40, borderRadius: 12, background: 'var(--accent)', color: '#fff', fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>DH</div></div><h1 className="grow">Dental Hub</h1>
+        <div className="row"><h1 className="grow"><Brand lang={lang} big /></h1>
           <button type="button" className="btn small" onClick={() => { const l = lang === 'ar' ? 'en' : 'ar'; setLang(l); localStorage.setItem('lang', l); }}>{lang === 'ar' ? 'English' : 'العربية'}</button></div>
         <label className="field">{t('Email')}<input className="input" type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" /></label>
         <label className="field">{t('Password')}<input className="input" type="password" dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" /></label>
@@ -70,13 +74,14 @@ function Shell() {
   return (
     <div className="shell">
       <nav className="nav" aria-label="Main menu">
-        <div className="logo">DH</div>
+        <NavLink to="/" end className="logo" title={lang === 'ar' ? 'دنتال هب' : 'Dental Hub'}><img src="/brand/mark.svg" alt="" /></NavLink>
         {MENU.filter((m) => !m.perm || m.perm.split('|').some(can)).map((m) => m.to
           ? <NavLink key={m.label} to={m.to} end={m.to === '/'} title={t(m.label)}><Icon d={m.icon} />{m.badge && badges[m.badge] > 0 && <b className="badge num">{badges[m.badge] > 99 ? '99+' : badges[m.badge]}</b>}<span>{t(m.label)}</span></NavLink>
           : <div key={m.label} className="soon" title={`${t(m.label)}: ${t('Phase')} ${m.phase}`}><Icon d={m.icon} /><span>{t(m.label)} · {t('Phase')} {m.phase}</span></div>)}
       </nav>
       <div className="main">
         <header className="topbar">
+          <Brand lang={lang} />
           <select className="input" aria-label={t('Branch')} value={branch} onChange={(e) => setBranch(e.target.value)} style={{ fontWeight: 600 }}>
             {me.branches.length > 1 && <option value="">{t('All branches')}</option>}
             {me.branches.map((b) => <option key={b.id} value={b.id}>{nm(b, lang)}</option>)}

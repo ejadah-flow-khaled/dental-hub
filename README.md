@@ -1,8 +1,12 @@
+<p><img src="web/public/brand/logo-en.png" alt="Dental Hub" height="56">&nbsp;&nbsp;&nbsp;<img src="web/public/brand/logo-ar.png" alt="دنتال هب" height="56"></p>
+
 # Dental Hub
 
 One system for a dental clinic or a chain of clinics: appointments, patient files, tooth chart, gum chart, X-rays, invoices, treasury, lab orders, stock, CRM, insurance approvals and analytics. English and Arabic, with full right to left layout.
 
 "Dental Hub" is a working name. All data inside is fake sample data.
+
+Brand: the tooth mark, the English and Arabic logos, the colours, the fonts and the icon style are described in `docs/BRAND.md`. The logo files are in `web/public/brand/` and are rebuilt by `python3 scripts/make-brand.py`. All of it is original work for this project and can be replaced by the owner.
 
 ## Run it on any computer (about 10 minutes)
 
@@ -51,17 +55,23 @@ Start with `docs/STATUS.md`.
 
 Every sample picture is real and licensed. The full list with source, link and licence is in [SOURCES.md](SOURCES.md). Read it before showing the product in public: one item is marked Pending source.
 
-## AI analysis of radiographs
+## Analysis of radiographs
 
-Open an X-ray picture, press "Analyse this picture". The analysis runs inside the browser on your own computer. Each finding is drawn on the picture with its confidence, and a dentist accepts, corrects or rejects it. Nothing is written to the patient file before that.
-What it can and cannot find, with honest accuracy numbers, is in `docs/VERIFICATION.md` section 5. Every model, its link, its licence and how it runs is in `SOURCES.md` section 6.
+Open an X-ray picture and press "Analyse this picture". The analysis runs inside the browser on your own computer. It is assistive detection, not a diagnosis.
+No trained AI model is installed. The one engine is a rule based detector of very dense material (fillings, crowns, implants, root fillings), written for this project. A trained model found earlier was removed because its training framework has an AGPL licence and this product will be sold.
+The dentist can also mark a finding by hand and measure bone level with three clicks. Every finding is accepted, corrected or rejected by a dentist, and nothing is written to the patient file before that.
+What it can and cannot find is in `docs/VERIFICATION.md` section 5. Every engine, its licence and how it runs is in `SOURCES.md` section 6.
+
+## The wider hub
+
+Beside the 11 clinic modules, the menu has first working versions of: Treatment plans, Design and planning, Cases, Radiology centre, Lab production, Faculty, Portal and campaigns. Each one saves to the database and has a server test. Each one also has large parts still missing, listed module by module in `docs/VERIFICATION.md` section 4.
 
 ## Check it yourself
 
 The item by item report against the specification is `docs/VERIFICATION.md`.
 
 
-`npm test` runs 36 automated tests against the sample data (it needs `npm run seed` first).
+`npm test` runs 47 automated tests against the sample data (it needs `npm run seed` first).
 
 ## Put it on GitHub
 

@@ -11,6 +11,7 @@ export type Tool = 'pan' | 'ruler' | 'window' | 'angle' | 'mark' | 'bone';
 export type Draft = { kind: string; label: string; x: number; y: number; w: number; h: number; note?: string; data?: any };
 export const KINDS = ['periapical', 'bitewing', 'panoramic', 'cephalometric', 'cbct', 'photo', 'scan', 'document'];
 const Viewer3D = lazy(() => import('./Viewer3D'));
+const VolumeViewer = lazy(() => import('./VolumeViewer'));
 const isPicture = (m: string) => /^image\/(png|jpeg|webp|svg\+xml)$/.test(m), is3d = (m: string) => m.startsWith('model/'), canShow = (m: string) => isPicture(m) || m === 'application/dicom';
 type FileRow = { id: string; name: string; mime: string; size: number };
 type TFn = (k: string) => string;
@@ -126,7 +127,7 @@ export function Viewer({ title, sub, files, start = 0, urlFor, t, onClose, side,
 export function ImagingTab({ patientId, group }: { patientId: string; group: 'xray' | 'gallery' }) {
   const { t, lang, lookups, can } = useApp();
   const list = useLoad<any>(`/api/r/studies?f_patient=${patientId}&f_group=${group}&pageSize=100`), [open, setOpen] = useState<string | null>(null), [add, setAdd] = useState<any>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
-  const study = useLoad<any>(open ? `/api/studies/${open}` : null), [link, setLink] = useState('');
+  const study = useLoad<any>(open ? `/api/studies/${open}` : null), [link, setLink] = useState(''), [mpr, setMpr] = useState(false);
   const kinds = group === 'xray' ? KINDS.slice(0, 5) : KINDS.slice(5);
   const upload = async (studyId: string, files: FileList | File[]) => { for (const f of Array.from(files)) { const r = await fetch(`/api/studies/${studyId}/files`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': f.type || (/\.dcm$/i.test(f.name) ? 'application/dicom' : /\.stl$/i.test(f.name) ? 'model/stl' : /\.glb$/i.test(f.name) ? 'model/gltf-binary' : /\.obj$/i.test(f.name) ? 'model/obj' : /\.ply$/i.test(f.name) ? 'model/ply' : 'application/octet-stream'), 'x-file-name': encodeURIComponent(f.name) }, body: f }); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || 'Upload failed'); } };
   const run = async (fn: () => Promise<any>) => { setBusy(true); try { await fn(); setErr(''); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
@@ -150,6 +151,7 @@ export function ImagingTab({ patientId, group }: { patientId: string; group: 'xr
       </Modal>}
       {open && study.data && <Viewer title={`${study.data.patient} · ${t(study.data.kind)}`} sub={`${cairoDay(study.data.taken_on)}${study.data.title ? ' · ' + study.data.title : ''}${study.data.teeth?.length ? ' · ' + teethText(study.data.teeth) : ''}${study.data.note ? ' · ' + study.data.note : ''}`} files={study.data.files} urlFor={(f) => `/api/files/${f.id}`} t={t} onClose={() => { setOpen(null); list.reload(); }} ai={group === 'xray' && ['periapical', 'bitewing', 'panoramic', 'cephalometric'].includes(study.data.kind) ? { patientId, kind: study.data.kind } : undefined}
         side={<div className="vside">
+          {study.data.kind === 'cbct' && study.data.files.filter((f: any) => f.mime === 'application/dicom').length >= 8 && <button className="vbtn wide" onClick={() => setMpr(true)}>{t('Open as slices (MPR)')}</button>}
           {can('imaging.upload') && <label className="vbtn wide">{busy ? t('Loading') : `+ ${t('Add files')}`}<input type="file" multiple hidden onChange={(e) => e.target.files && run(async () => { await upload(open, e.target.files!); study.reload(); })} /></label>}
           {can('imaging.share') && <button className="vbtn wide" onClick={share}>{t('Create share link (7 days)')}</button>}
           {link && <div className="vlink"><input readOnly value={link} onFocus={(e) => e.target.select()} aria-label={t('Share link')} /><small>{t('Copy it now. It is shown only once. Anyone with the link can view this study until it expires.')}</small></div>}
@@ -157,6 +159,7 @@ export function ImagingTab({ patientId, group }: { patientId: string; group: 'xr
           {can('imaging.delete') && <button className="vbtn wide danger" onClick={() => run(async () => { await api(`/api/r/studies/${open}`, { method: 'DELETE' }); setOpen(null); list.reload(); })}>{t('Delete study')}</button>}
           {err && <small style={{ color: '#ff9a8f' }}>{t(err)}</small>}
         </div>} />}
+      {mpr && open && study.data && <Suspense fallback={null}><VolumeViewer title={`${study.data.patient} · ${study.data.title || t('cbct')}`} files={study.data.files} urlFor={(f) => `/api/files/${f.id}`} t={t} onClose={() => setMpr(false)} /></Suspense>}
     </div>
   );
 }
