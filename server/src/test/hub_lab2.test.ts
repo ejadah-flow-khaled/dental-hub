@@ -1,7 +1,7 @@
 /**
  * Tests for the money side of the link between a clinic and a lab organisation: price list per clinic, invoices from the lab, the one billing rule
  * (an issued invoice replaces the per order bills, so nothing is billed twice), payments showing on the lab side, credit notes, the lock after issue,
- * and cancelling from the clinic before and after milling. Smile Point is the clinic, Delta Dental is the lab. The test owns its lab card, products and money box.
+ * and cancelling from the clinic before and after milling. Smile Point is the clinic, Delta Dental Lab (an organisation of type dental_lab) is the lab. The test owns its lab card, products and money box.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +10,7 @@ process.env.DATABASE_URL ||= 'postgres://dh_app:dh_app@localhost:5432/dental_hub
 import { createApp } from '../main';
 import { pool, tx } from '../db/db';
 
-const CLINIC = 'it@smilepoint.test', LAB = 'it@deltadental.test', VIEWER = 'viewer@smilepoint.test';
+const CLINIC = 'it@smilepoint.test', LAB = 'it@deltalab.test', VIEWER = 'viewer@smilepoint.test';
 const stamp = Date.now(), QC = { fit: true, shade: true, finish: true };
 let app: any, base = '', clinicOrg = '', labOrg = '', patient: any, labAssoc: any, otherAssoc: any, linkId = '', box: any, p1: any, p2: any;
 let orderA: any, orderB: any, caseA: any, caseB: any, invoice: any, bill = '';
@@ -40,13 +40,13 @@ const statement = async () => { const s = (await api(LAB, 'GET', '/api/labprod/s
 
 before(async () => {
   app = await createApp(); await app.listen(0); base = `http://127.0.0.1:${app.getHttpServer().address().port}`;
-  clinicOrg = (await pool.query("select id from organisations where name like 'Smile%'")).rows[0].id; labOrg = (await pool.query("select id from organisations where name like 'Delta%'")).rows[0].id;
+  clinicOrg = (await pool.query("select id from organisations where name like 'Smile%'")).rows[0].id; labOrg = (await pool.query("select id from organisations where name = 'Delta Dental Lab'")).rows[0].id;
   patient = (await asClinic((q) => q('select p.id, p.file_no, pe.full_name, pe.phone from patients p join persons pe on pe.id = p.person_id where p.deleted_at is null order by p.file_no limit 1')))[0];
   labAssoc = (await api(CLINIC, 'POST', '/api/r/associates', { kind: 'lab', name: `Billing lab ${stamp}` })).data; otherAssoc = (await api(CLINIC, 'POST', '/api/r/associates', { kind: 'lab', name: `No hub lab ${stamp}` })).data;
   // another test file may replace the lab's link code while this one starts, so linking reads the code again when it is refused
   let linked = 0; for (let i = 0; i < 6 && linked !== 201; i++) { const code = (await api(LAB, 'GET', '/api/labprod/link')).data.code; linked = (await api(CLINIC, 'POST', `/api/associates/${labAssoc.id}/hub-link`, { code })).status; }
   assert.equal(linked, 201, 'the test lab card is linked to the lab organisation');
-  linkId = (await pool.query('select id from lab_links where associate_id = $1 and unlinked_at is null', [labAssoc.id])).rows[0].id;
+  linkId = ((await tx({ orgId: clinicOrg } as any, (q) => q('select id from lab_links where associate_id = $1 and unlinked_at is null', [labAssoc.id]))) as any[])[0].id;   // link rows are behind the wall: read as a party
   box = (await api(CLINIC, 'POST', '/api/r/treasuries', { name: `Lab bills box ${stamp}`, kind: 'cash', opening: 5000 })).data;
   p1 = (await api(LAB, 'POST', '/api/r/lab-products', { name: `Zirconia crown ${stamp}`, price: 1000, days: 3 })).data; p2 = (await api(LAB, 'POST', '/api/r/lab-products', { name: `Night guard ${stamp}`, price: 800, days: 2 })).data;
 });
@@ -71,8 +71,8 @@ test('price list: the lab sets a price per linked clinic, the clinic reads only 
   assert.deepEqual(Object.keys(rows[0]).sort(), ['days', 'id', 'name', 'name_ar', 'price'], 'the clinic gets products and its prices, nothing else');
   // only the lab of the link sets prices
   assert.equal((await api(VIEWER, 'POST', '/api/labprod/prices', { link_id: linkId, product_id: p1.id, price: 1 })).status, 403);
-  assert.equal((await api(CLINIC, 'POST', '/api/labprod/prices', { link_id: linkId, product_id: p1.id, price: 1 })).status, 404, 'the clinic cannot set the lab prices, even with the link id');
-  assert.equal((await api(CLINIC, 'GET', `/api/labprod/prices?link=${linkId}`)).status, 404);
+  assert.equal((await api(CLINIC, 'POST', '/api/labprod/prices', { link_id: linkId, product_id: p1.id, price: 1 })).status, 403, 'the clinic cannot set the lab prices, even with the link id');
+  assert.equal((await api(CLINIC, 'GET', `/api/labprod/prices?link=${linkId}`)).status, 403);
   assert.equal((await asClinic((q) => q('select count(*)::int as n from lab_clinic_prices')))[0].n, 0, 'the wall: the clinic cannot read the lab price table directly');
   assert.ok((await asLab((q) => q(`select summary from audit_log where entity = 'lab_clinic_price' and entity_id = $1`, [p1.id]))).some((r: any) => /Smile.*900/.test(r.summary)));
 });
@@ -102,7 +102,7 @@ test('invoice: delivered cases become one invoice; issuing it replaces the per o
   const open = (await api(LAB, 'GET', `/api/labprod/invoiceable?link=${linkId}`)).data; assert.ok(open.some((c: any) => c.id === caseA.id) && open.some((c: any) => c.id === caseB.id));
   assert.ok(!JSON.stringify(open).includes(patient.full_name));
   assert.equal((await api(VIEWER, 'POST', '/api/labprod/invoices', { link_id: linkId, case_ids: [caseA.id] })).status, 403);
-  assert.equal((await api(CLINIC, 'POST', '/api/labprod/invoices', { link_id: linkId, case_ids: [caseA.id] })).status, 404, 'the clinic cannot invoice itself');
+  assert.equal((await api(CLINIC, 'POST', '/api/labprod/invoices', { link_id: linkId, case_ids: [caseA.id] })).status, 403, 'the clinic cannot invoice itself');
   assert.equal((await api(LAB, 'POST', '/api/labprod/invoices', { link_id: linkId, case_ids: [] })).status, 400);
   const made = await api(LAB, 'POST', '/api/labprod/invoices', { link_id: linkId, case_ids: [caseA.id, caseB.id], note: 'December work' }); assert.equal(made.status, 201, made.txt); invoice = made.data; assert.equal(Number(invoice.total), 1700);
   assert.equal((await api(LAB, 'POST', '/api/labprod/invoices', { link_id: linkId, case_ids: [caseA.id] })).status, 400, 'a case on an invoice cannot go on a second one');
@@ -194,7 +194,7 @@ test('cancel: the clinic cancels a case before milling and it leaves the lab boa
   const early = await sendOrder({ lab_product_id: p1.id, teeth: [14] }); let c = await caseOf(early.id);
   assert.equal((await api(LAB, 'PATCH', `/api/r/lab-cases/${c.id}`, { stage: 'design' })).status, 200);
   assert.equal((await api(VIEWER, 'POST', `/api/lab-orders/${early.id}/cancel-at-lab`, { reason: 'x' })).status, 403);
-  assert.equal((await api(LAB, 'POST', `/api/lab-orders/${early.id}/cancel-at-lab`, { reason: 'x' })).status, 404, 'another organisation cannot cancel the clinic order');
+  assert.equal((await api(LAB, 'POST', `/api/lab-orders/${early.id}/cancel-at-lab`, { reason: 'x' })).status, 403, 'another organisation cannot cancel the clinic order');
   assert.equal((await api(CLINIC, 'POST', `/api/lab-orders/${early.id}/cancel-at-lab`, {})).status, 400, 'a reason is needed');
   const done = await api(CLINIC, 'POST', `/api/lab-orders/${early.id}/cancel-at-lab`, { reason: 'Patient changed the plan' }); assert.equal(done.status, 201, done.txt);
   let o = await orderRow(early.id); assert.equal(o.status, 'canceled'); assert.equal(o.hub_stage, 'cancelled'); assert.equal(o.expense_id, null, 'a cancelled order has no bill');
@@ -227,9 +227,9 @@ test('wall: a third organisation, and the clinic itself, read nothing from the l
   }
   assert.equal((await tx(third, (q) => q('select count(*)::int as n from expenses where id = $1', [bill])) as any[])[0].n, 0);
   assert.equal((await asLab((q) => q('select count(*)::int as n from expenses where id = $1', [bill])))[0].n, 0, 'the lab cannot read the clinic bill');
-  assert.equal((await api(CLINIC, 'GET', `/api/labprod/invoices/${invoice.id}`)).status, 404, 'the lab side address shows the clinic nothing');
-  assert.ok(!(await api(CLINIC, 'GET', '/api/labprod/invoices')).data.some((i: any) => i.id === invoice.id));
-  assert.ok(!(await api(LAB, 'GET', '/api/lab-invoices')).data.some((i: any) => i.id === invoice.id), 'the lab is not a client of itself');
-  assert.equal((await api(CLINIC, 'POST', `/api/labprod/invoices/${invoice.id}/credit`, { amount: 1, reason: 'x' })).status, 404);
+  assert.equal((await api(CLINIC, 'GET', `/api/labprod/invoices/${invoice.id}`)).status, 403, 'the lab side address shows the clinic nothing');
+  { const r = await api(CLINIC, 'GET', '/api/labprod/invoices'); assert.equal(r.status, 403); assert.equal(r.data.code, 'wrong_organisation_type'); }
+  { const r = await api(LAB, 'GET', '/api/lab-invoices'); assert.equal(r.status, 403, 'the lab is not a client of itself: the clinic side address is closed to it'); assert.equal(r.data.code, 'wrong_organisation_type'); }
+  assert.equal((await api(CLINIC, 'POST', `/api/labprod/invoices/${invoice.id}/credit`, { amount: 1, reason: 'x' })).status, 403);
   assert.equal((await api(LAB, 'POST', `/api/expenses/${bill}/pay`, { amount: 1 })).status, 404, 'the lab cannot record a payment on the clinic bill');
 });

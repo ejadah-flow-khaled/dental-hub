@@ -1,3 +1,4 @@
+import { srv } from './lib';
 /**
  * Radiograph analysis. Nothing leaves the clinic: the trained model runs inside the clinic's own server, the rule engine runs here in the browser.
  * Two kinds of engine:
@@ -29,7 +30,7 @@ export async function runModel(e: Engine, src: HTMLCanvasElement, fileId: string
   const px = ctx.getImageData(0, 0, S, S).data, n = S * S, rgb = new Uint8Array(3 * n); for (let i = 0; i < n; i++) { rgb[i * 3] = px[i * 4]; rgb[i * 3 + 1] = px[i * 4 + 1]; rgb[i * 3 + 2] = px[i * 4 + 2]; }
   step('The server is analysing the picture');
   const r = await fetch(`/api/files/${fileId}/analyse?engine=${encodeURIComponent(e.key)}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream', 'x-size': String(S), 'x-box': `${ox},${oy},${dw},${dh}` }, body: rgb });
-  const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.message || 'The analysis failed');
+  const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(srv(d.message || 'The analysis failed'));
   return { items: d.items ?? [], ms: d.ms ?? 0 };
 }
 

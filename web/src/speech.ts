@@ -1,3 +1,4 @@
+import { srv } from './lib';
 /**
  * Dictation: the microphone is recorded in the browser and the sound goes to our own server only, as plain 16 bit samples.
  * The server turns it into text with the speech model installed there. Nothing is stored and nothing goes to an outside service.
@@ -5,17 +6,20 @@
  * so the text appears piece by piece and no request is long.
  */
 export type SpeechModelCard = { key: string; name: string; version: string; languages: string[]; licence: string; source: string; research_only: boolean; runs_on: string; note: string };
-export type SpeechInfo = { installed: boolean; engine: SpeechModelCard | null; rate: number; max_seconds: number; languages: string[]; install: string; missing: string | null; browser_fallback: boolean; note: string };
-export type Heard = { text: string; language: 'en' | 'ar'; seconds: number; ms: number; model: SpeechModelCard };
+export type ClinicWord = { word: string; heard_as?: string[] };
+export type SpeechInfo = { installed: boolean; engine: SpeechModelCard | null; rate: number; max_seconds: number; languages: string[]; install: string; missing: string | null; browser_fallback: boolean; correct: boolean; hints: boolean; words: ClinicWord[]; note: string };
+export type Correction = { from: string; to: string; at: number; why: string };
+export type Heard = { text: string; raw_text?: string; corrections?: Correction[]; language: 'en' | 'ar'; seconds: number; ms: number; model: SpeechModelCard };
 export type Piece = { samples: Int16Array; rate: number; seconds: number };
 
-const read = async (r: Response) => { const text = await r.text(); let data: any = null; try { data = text ? JSON.parse(text) : null; } catch { /* plain text */ } if (!r.ok) throw new Error(data?.message ? String(data.message) : `Error ${r.status}`); return data; };
+const read = async (r: Response) => { const text = await r.text(); let data: any = null; try { data = text ? JSON.parse(text) : null; } catch { /* plain text */ } if (!r.ok) throw new Error(srv(data?.message ? String(data.message) : `Error ${r.status}`)); return data; };
 export const speechInfo = async (): Promise<SpeechInfo> => read(await fetch('/api/ai/transcribe', { credentials: 'same-origin' }));
 export const sendSpeech = async (p: Piece, language: string): Promise<Heard> =>
   read(await fetch('/api/ai/transcribe', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream', 'x-rate': String(p.rate), 'x-language': language }, body: new Blob([new Uint8Array(p.samples.buffer as ArrayBuffer, p.samples.byteOffset, p.samples.byteLength)]) }));
 
 const TAP = `class DhTap extends AudioWorkletProcessor { process(inputs) { const ch = inputs[0] && inputs[0][0]; if (ch) this.port.postMessage(ch.slice(0)); return true; } } registerProcessor('dh-tap', DhTap);`;
-const MIN_PIECE = 6, MAX_PIECE = 28, PAUSE = 0.6, FLOOR = 0.008;
+// a piece is sent at a pause after at least 12 seconds (measured on a real Arabic dictation: pieces of 6 seconds lost words at the cuts), or at 28 seconds
+const MIN_PIECE = 12, MAX_PIECE = 28, PAUSE = 0.6, FLOOR = 0.008;
 
 /** Records the microphone and hands over pieces of speech. `onLevel` gets the loudness about ten times a second, for the meter. */
 export class Recorder {

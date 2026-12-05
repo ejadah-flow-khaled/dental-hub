@@ -16,10 +16,12 @@ import { pool, tx } from '../db/db';
 import { audit, secretKey } from '../core/auth';
 import { open, seal } from '../core/totp';
 import { loadSettings } from './messaging';
+import { afterBounce } from './emailfix';
 
 type Q = (sql: string, params?: any[]) => Promise<any[]>;
-export type InboxConfig = { on: boolean; host: string; port: number; security: 'tls' | 'starttls' | 'none'; user: string; mailbox: string; mark_seen: boolean; per_round: number };
-const DEFAULTS: InboxConfig = { on: false, host: '', port: 993, security: 'tls', user: '', mailbox: 'INBOX', mark_seen: false, per_round: 20 };
+export type InboxConfig = { on: boolean; host: string; port: number; security: 'tls' | 'starttls' | 'none'; user: string; mailbox: string; mark_seen: boolean; per_round: number;
+  attach_max_mb: number; message_max_mb: number; allow_archives: boolean };   // attachment rules: see attachments.ts
+const DEFAULTS: InboxConfig = { on: false, host: '', port: 993, security: 'tls', user: '', mailbox: 'INBOX', mark_seen: false, per_round: 20, attach_max_mb: 15, message_max_mb: 40, allow_archives: false };
 const str = (v: any, max = 300) => String(v ?? '').trim().slice(0, max);
 const key = () => secretKey('messaging');
 export const BAD_ADDRESS = 'The last email to this address came back as not deliverable. Correct the address in the patient file first';
@@ -30,13 +32,14 @@ export type InboxSettings = { config: InboxConfig; password_set: boolean; sealed
 export function cleanInboxConfig(b: any, old: InboxConfig = DEFAULTS): InboxConfig {
   const num = (v: any, d: number, lo: number, hi: number) => (v !== '' && v !== null && v !== undefined && Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Math.round(Number(v)))) : d);
   return { on: !!(b?.on ?? old.on), host: str(b?.host ?? old.host, 200), port: num(b?.port, old.port, 1, 65535), security: ['tls', 'starttls', 'none'].includes(b?.security) ? b.security : old.security,
-    user: str(b?.user ?? old.user, 200), mailbox: str(b?.mailbox ?? old.mailbox, 120) || 'INBOX', mark_seen: !!(b?.mark_seen ?? old.mark_seen), per_round: num(b?.per_round, old.per_round, 1, 100) };
+    user: str(b?.user ?? old.user, 200), mailbox: str(b?.mailbox ?? old.mailbox, 120) || 'INBOX', mark_seen: !!(b?.mark_seen ?? old.mark_seen), per_round: num(b?.per_round, old.per_round, 1, 100),
+    attach_max_mb: num(b?.attach_max_mb, old.attach_max_mb ?? DEFAULTS.attach_max_mb, 1, 50), message_max_mb: num(b?.message_max_mb, old.message_max_mb ?? DEFAULTS.message_max_mb, 1, 100), allow_archives: !!(b?.allow_archives ?? old.allow_archives ?? false) };
 }
 export async function loadInbox(q: Q, orgId: string): Promise<InboxSettings> {
   const [r] = await q('select * from msg_inbox_settings where org_id = $1', [orgId]);
   return { config: cleanInboxConfig(r?.config ?? {}, DEFAULTS), password_set: !!r?.secret, sealed: r?.secret ?? null, uidvalidity: r?.uidvalidity ?? null, last_uid: r?.last_uid === null || r?.last_uid === undefined ? null : Number(r.last_uid), checked_at: r?.checked_at ?? null, last_ok_at: r?.last_ok_at ?? null, last_error: r?.last_error ?? null };
 }
-const passwordOf = (s: InboxSettings) => { try { return s.sealed ? open(key(), s.sealed).toString('utf8') : ''; } catch { return ''; } };
+export const passwordOf = (s: InboxSettings) => { try { return s.sealed ? open(key(), s.sealed).toString('utf8') : ''; } catch { return ''; } };
 /** Saves the mailbox settings. The password is replaced only when a new one is typed, is stored encrypted, and is never returned or logged. */
 export async function saveInbox(q: Q, a: { orgId: string; userId?: string | null }, b: any): Promise<InboxSettings> {
   const old = await loadInbox(q, a.orgId), config = cleanInboxConfig(b, old.config);
@@ -58,18 +61,20 @@ type Node = { part?: string; type?: string; parameters?: Record<string, string>;
 export type RawMail = { uid: number; headers: Buffer; structure: Node | null; parts: Map<string, Buffer>; date?: Date | null };
 export type BounceRecipient = { address: string; action: string; status: string; diagnostic: string };
 export type Bounce = { permanent: boolean; delayed: boolean; recipients: BounceRecipient[]; original_id: string | null; reason: string };
-export type Incoming = { message_id: string | null; from: string; from_name: string; to: string; subject: string; date: Date | null; replies_to: string[]; automatic: boolean; text: string; attachments: { name: string; size: number }[]; bounce: Bounce | null };
+export type MailAttachment = { name: string; size: number; part?: string; type?: string; encoding?: string; inline?: boolean };
+export type Incoming = { message_id: string | null; from: string; from_name: string; to: string; subject: string; date: Date | null; replies_to: string[]; automatic: boolean; text: string; attachments: MailAttachment[]; bounce: Bounce | null };
 
 const leaves = (n: Node | null, out: Node[] = []): Node[] => { if (!n) return out; if (n.childNodes?.length) n.childNodes.forEach((c) => leaves(c, out)); else out.push(n); return out; };
 const partId = (n: Node) => n.part ?? '1';
 const fileName = (n: Node) => n.dispositionParameters?.filename || n.parameters?.name || '';
 /** Which parts are worth fetching: the first plain text (or HTML when there is no plain text), and for a delivery report its machine part and the returned headers. */
 export function choose(structure: Node | null) {
-  const all = leaves(structure), isFile = (n: Node) => String(n.disposition ?? '').toLowerCase() === 'attachment' || (!!fileName(n) && !/^text\/(plain|html)$/i.test(n.type ?? ''));
+  // A file is an attachment, a part with a file name that is not the text, or a picture shown inside the message (an inline picture).
+  const all = leaves(structure), isFile = (n: Node) => String(n.disposition ?? '').toLowerCase() === 'attachment' || (!!fileName(n) && !/^text\/(plain|html)$/i.test(n.type ?? '')) || (/^image\//i.test(n.type ?? '') && String(n.disposition ?? '').toLowerCase() === 'inline');
   const body = all.filter((n) => !isFile(n)), small = (n?: Node) => (n && (n.size ?? 0) <= 262144 ? n : undefined);
   return { text: body.find((n) => /^text\/plain$/i.test(n.type ?? '')), html: body.find((n) => /^text\/html$/i.test(n.type ?? '')), dsn: all.find((n) => /^message\/delivery-status$/i.test(n.type ?? '')),
     original: small(all.find((n) => /^text\/rfc822-headers$/i.test(n.type ?? '')) ?? all.find((n) => /^message\/rfc822$/i.test(n.type ?? ''))),
-    attachments: all.filter(isFile).map((n) => ({ name: fileName(n) || (n.type ?? 'file'), size: n.size ?? 0 })) };
+    attachments: all.filter(isFile).map((n) => ({ name: fileName(n) || (n.type ?? 'file'), size: n.size ?? 0, part: partId(n), type: String(n.type ?? '').toLowerCase(), encoding: String(n.encoding ?? '').toLowerCase(), inline: String(n.disposition ?? '').toLowerCase() === 'inline' })) };
 }
 /** The part ids to ask the mail server for. A text part over 256 KB is not fetched. */
 export function wanted(structure: Node | null): string[] {
@@ -147,6 +152,7 @@ export async function keepIncoming(orgId: string, m: Incoming, uid?: number): Pr
       const [ins] = await q(`insert into msg_inbound(org_id, patient_id, channel, kind, from_addr, from_name, to_addr, subject, body, provider_id, received_at, outbox_id, read_at) values ($1,$2,'email','bounce',$3,$4,$5,$6,$7,$8,$9,$10, now())
         on conflict (org_id, provider_id) do nothing returning id`, [orgId, row?.patient_id ?? null, m.from, m.from_name, who || m.to, m.subject, `${b.reason}\n\n${m.text}`.slice(0, 4000), pid, m.date ?? new Date(), row?.id ?? null]);
       if (!ins) return 'duplicate';
+      await afterBounce(q, orgId, b, ins.id);   // the follow up list of addresses to fix (emailfix.ts)
       if (row) {
         const why = b.permanent ? `The mail came back: the address ${row.to_addr} was refused (${b.reason})` : `The mail server reports a delay and is still trying (${b.reason})`;
         if (b.permanent) { await q(`update msg_outbox set state = 'failed', reason = $2, updated_at = now() where id = $1 and state in ('sent', 'delivered', 'read')`, [row.id, why.slice(0, 500)]); await audit(q, { orgId, userId: row.created_by ?? undefined }, 'send_failed', 'message', row.id, why.slice(0, 900)); }
@@ -164,8 +170,8 @@ export async function keepIncoming(orgId: string, m: Incoming, uid?: number): Pr
       const ps = await q(`select p.id, (select max(o.created_at) from msg_outbox o where o.patient_id = p.id and o.channel = 'email') as last from patients p where p.deleted_at is null and lower(p.email) = $1 order by 2 desc nulls last, p.created_at limit 5`, [m.from]);
       if (ps.length === 1 || (ps.length > 1 && ps[0].last)) patient = ps[0].id;   // several files share the address: the one written to last; none written to yet: a person links it
     }
-    const [ins] = await q(`insert into msg_inbound(org_id, patient_id, channel, kind, from_addr, from_name, to_addr, subject, body, provider_id, received_at, outbox_id, attachments, read_at) values ($1,$2,'email',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb, $13)
-      on conflict (org_id, provider_id) do nothing returning id`, [orgId, patient, m.automatic ? 'auto' : 'message', m.from, m.from_name, m.to, m.subject, m.text, pid, m.date ?? new Date(), outboxId, JSON.stringify(m.attachments), m.automatic ? new Date() : null]);
+    const [ins] = await q(`insert into msg_inbound(org_id, patient_id, channel, kind, from_addr, from_name, to_addr, subject, body, provider_id, received_at, outbox_id, attachments, read_at, imap_uid, imap_validity) values ($1,$2,'email',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb, $13, $14, $15)
+      on conflict (org_id, provider_id) do nothing returning id`, [orgId, patient, m.automatic ? 'auto' : 'message', m.from, m.from_name, m.to, m.subject, m.text, pid, m.date ?? new Date(), outboxId, JSON.stringify(m.attachments), m.automatic ? new Date() : null, uid ?? null, box.uidvalidity ?? null]);
     if (!ins) return 'duplicate';
     if (patient) await q(`insert into message_log(org_id, patient_id, kind, channel, phone, body, direction) values ($1,$2,'reply','email',$3,$4,'in')`, [orgId, patient, m.from, (m.subject ? `${m.subject}\n` : '') + m.text.slice(0, 1800)]);
     return m.automatic ? 'automatic' : 'message';
@@ -182,7 +188,7 @@ const mailboxError = (e: any, c: InboxConfig): string => {
   if (/ssl|tls|certificate|wrong version/i.test(code + said)) return `The mail server does not accept this kind of protected connection. Check the port and the security choice: ${said}`;
   return `Reading the mailbox failed: ${said}`;
 };
-function connect(c: InboxConfig, pass: string) {
+export function connect(c: InboxConfig, pass: string) {
   const client = new ImapFlow({ host: c.host, port: c.port, secure: c.security === 'tls', doSTARTTLS: c.security === 'starttls' ? true : c.security === 'none' ? false : undefined, auth: { user: c.user, pass },
     logger: false, disableAutoIdle: true, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 60000 } as any);
   client.on('error', () => undefined);   // errors come back through the calls below; without a listener Node would stop the server

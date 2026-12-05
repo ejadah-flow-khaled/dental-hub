@@ -2,10 +2,16 @@ import { Pool, PoolClient } from 'pg';
 
 // Every connection works in Cairo time, so "today" means the clinic's day, not the server's.
 // The pool is created on first use, after single computer mode has had the chance to start its own database.
-let _pool: Pool | undefined;
+let _pool: Pool | undefined, stopping = false;
+/** Called when the server is stopping, so the connections that the database then closes are not reported. */
+export function poolStopping() { stopping = true; }
 export const pool = new Proxy({} as Pool, {
   get(_t, prop) {
-    if (!_pool) _pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 12, options: '-c TimeZone=Africa/Cairo' });
+    if (!_pool) {
+      _pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 12, options: '-c TimeZone=Africa/Cairo' });
+      // An idle connection that the database closes (a restart, or our own stop) must not bring the server down: say it once in the log and carry on.
+      _pool.on('error', (e) => { if (!stopping) console.warn('A database connection was closed by the database:', e.message); });
+    }
     const v = (_pool as any)[prop];
     return typeof v === 'function' ? v.bind(_pool) : v;
   },

@@ -77,7 +77,7 @@ export class AuthController {
       const [org] = await q('select id, type, name, name_ar, currency, timezone from organisations where id = $1', [a.orgId]);
       const branches = await q(`select id, name, name_ar, code from branches where deleted_at is null ${a.branchIds.length ? 'and id = any($1)' : ''} order by name`, a.branchIds.length ? [a.branchIds] : []);
       const orgs = await tx({ userId: a.userId }, (q2) => q2('select o.id, o.name, o.name_ar, o.type from memberships m join organisations o on o.id = m.org_id where m.user_id = $1 and m.deleted_at is null', [a.userId]));
-      const f = a.twoFactor, two_factor = { required: !!f?.required, enabled: !!f?.enabled, limited: !!f?.limited, deadline: f?.deadline ?? null, days_left: f?.daysLeft ?? null };
+      const f = a.twoFactor, two_factor = { required: !!f?.required, enabled: !!f?.enabled, limited: !!f?.limited, deadline: f?.deadline ?? null, days_left: f?.daysLeft ?? null, ...(f?.by ? { by: f.by } : {}) };
       // A limited session learns who it is and nothing else: no permissions, so the web app shows only the set up screen.
       return { user, org, orgs, branches: f?.limited ? [] : branches, isDoctor: a.isDoctor, permissions: f?.limited ? [] : [...a.perms], catalogue: f?.limited ? [] : PERMISSIONS, two_factor };
     });
@@ -113,7 +113,7 @@ export class AuthController {
   @Post('auth/2fa/disable')
   async disable(@CurrentAuth() a: Auth, @Body() b: any) {
     // A member of a group that requires two factor, in this clinic or in another one the user belongs to, cannot switch it off.
-    if (a.twoFactor?.required || await requiredAnywhere(a.userId)) throw new ForbiddenException('Your group requires two factor login, so it cannot be turned off. If you lost your phone, ask IT to reset it: you will then set it up again.');
+    if (a.twoFactor?.required || await requiredAnywhere(a.userId)) throw new ForbiddenException(a.twoFactor?.by === 'clinic' ? 'This clinic requires two factor login for everyone, so it cannot be turned off. If you lost your phone, ask IT to reset it: you will then set it up again.' : 'Your group requires two factor login, so it cannot be turned off. If you lost your phone, ask IT to reset it: you will then set it up again.');
     return tx(a, async (q) => { const [u] = await q('select password_hash, totp_secret_enc, totp_enabled, totp_recovery from users where id = $1 for update', [a.userId]);
       if (!u.totp_enabled) throw new BadRequestException('Two factor login is not on'); if (!checkPassword(String(b.password ?? ''), u.password_hash)) throw new BadRequestException('The current password is wrong');
       const c = String(b.code ?? '').trim(); if (matchStep(open(totpKey(), u.totp_secret_enc), c) === null && !(u.totp_recovery as string[]).includes(hashCode(c))) throw new BadRequestException('Wrong code');
@@ -124,7 +124,7 @@ export class AuthController {
   reset(@CurrentAuth() a: Auth, @Param('id') id: string) {
     if (id === a.userId) throw new ForbiddenException('Use your own account window to turn it off');
     return tx(a, async (q) => { const [m] = await q('select u.name from memberships m join users u on u.id = m.user_id where m.user_id = $1 and m.org_id = $2 and m.deleted_at is null', [id, a.orgId]); if (!m) throw new NotFoundException();
-      await q(`update users set totp_enabled = false, totp_secret_enc = null, totp_recovery = '{}', totp_last_step = null, totp_fails = 0, totp_locked_until = null where id = $1`, [id]); const [g] = await q('select 1 from memberships mm join permission_groups g on g.id = any(mm.group_ids) where mm.user_id = $1 and mm.org_id = $2 and mm.deleted_at is null and g.deleted_at is null and g.require_2fa limit 1', [id, a.orgId]);
+      await q(`update users set totp_enabled = false, totp_secret_enc = null, totp_recovery = '{}', totp_last_step = null, totp_fails = 0, totp_locked_until = null where id = $1`, [id]); const [g] = await q('select 1 from memberships mm join permission_groups g on g.id = any(mm.group_ids) where mm.user_id = $1 and mm.org_id = $2 and mm.deleted_at is null and g.deleted_at is null and g.require_2fa union all select 1 from organisations o where o.id = $2 and o.require_2fa limit 1', [id, a.orgId]);
       await audit(q, a, 'update', 'two_factor', id, `reset for ${m.name} by ${a.name}${g ? '; a group rule requires two factor, so the next login asks for a new set up' : ''}`); return { ok: true, must_set_up_again: !!g }; });
   }
 }

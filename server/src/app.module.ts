@@ -17,6 +17,8 @@ import { OpsController } from './modules/ops.controller';
 import { AiController } from './modules/ai.controller';
 import { FaceController } from './modules/face.controller';
 import { SpeechController } from './modules/speech.controller';
+import { HealthController } from './modules/health.controller';
+import { RadLinkController } from './modules/radlink.controller';
 import { HubController } from './modules/hub.controller';
 import { LabLinkController } from './modules/lablink.controller';
 import { LabBillingController } from './modules/labbilling.controller';
@@ -25,9 +27,13 @@ import { PortalController } from './modules/portal.controller';
 import { MessagingController } from './modules/messaging.controller';
 import { AutoMsgController } from './modules/automsg.controller';
 import { SegController } from './modules/seg.controller';
+import { Implant3dController } from './modules/implant3d.controller';
+import { FacultyController } from './modules/faculty.controller';
+import { ClinicDayController } from './modules/clinicday.controller';
+import { OrgTypesController } from './modules/orgtypes.controller';
 
 @Module({
-  controllers: [AuthController, SettingsController, PatientsController, AppointmentsController, DashboardController, LogsController, ClinicalController, FinanceController, RecordsController, Money2Controller, CrmController, OpsController, AiController, FaceController, SegController, HubController, LabLinkController, LabBillingController, LabCancelController, PortalController, MessagingController, AutoMsgController, SpeechController, ResourceController],
+  controllers: [AuthController, SettingsController, PatientsController, AppointmentsController, DashboardController, LogsController, ClinicalController, FinanceController, RecordsController, Money2Controller, CrmController, OpsController, AiController, FaceController, SegController, Implant3dController, HubController, LabLinkController, LabBillingController, LabCancelController, PortalController, MessagingController, AutoMsgController, SpeechController, HealthController, RadLinkController, FacultyController, ClinicDayController, OrgTypesController, ResourceController],
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
 })
 export class AppModule {}

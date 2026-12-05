@@ -3,7 +3,7 @@
  * that sit next to the old "open WhatsApp" buttons. The old buttons stay: they are the free way, with a person pressing send.
  */
 import { useEffect, useState } from 'react';
-import { api, fmtDateTime, useApp, useLoad } from '../lib';
+import { api, fmtDateTime, known, srv, useApp, useLoad } from '../lib';
 import { ar_msg } from '../ar_msg';
 import { Field, Modal } from '../ui/bits';
 import { DataList } from '../ui/DataList';
@@ -15,7 +15,7 @@ export function useTm() { const { t, lang } = useApp(); return (k: string) => (l
 const SAY_START = ['Could not reach the mail server', 'The mail server refused the message', 'The mail server asked to try again later', 'WhatsApp refused the message', 'WhatsApp could not deliver the message', 'Could not reach WhatsApp'];
 function useSay() {
   const { lang } = useApp();
-  return (m: string) => { if (lang !== 'ar' || !m) return m; if (ar_msg[m]) return ar_msg[m]; const p = SAY_START.find((x) => m.startsWith(x)); return p && ar_msg[p] ? ar_msg[p] + m.slice(p.length) : m; };
+  return (m: string) => { if (lang !== 'ar' || !m) return m; if (ar_msg[m]) return ar_msg[m]; const p = SAY_START.find((x) => m.startsWith(x)); return p && ar_msg[p] ? ar_msg[p] + m.slice(p.length) : srv(m); };
 }
 const STATE_COLOR: Record<string, string> = { queued: 'amber', sending: 'blue', sent: 'teal', delivered: 'green', read: 'green', failed: 'red', cancelled: '' };
 const PURPOSES = ['reminder', 'campaign', 'plan_link', 'portal', 'invoice', 'free_text'], STATES = ['queued', 'sending', 'sent', 'delivered', 'read', 'failed', 'cancelled'];
@@ -110,7 +110,7 @@ export function OutboxPanel() {
       columns={[{ key: 'created_at', label: tm('When'), render: (r) => <span className="num">{fmtDateTime(r.created_at)}</span> }, { key: 'to_name', label: tm('Patient') }, { key: 'to_addr', label: tm('To'), render: (r) => <span className="num" dir="ltr">{r.to_addr}</span> },
         { key: 'channel', label: tm('Channel'), render: (r) => <span className="chip">{tm(C_LABEL[r.channel] ?? r.channel)}</span> }, { key: 'purpose', label: tm('Used for'), render: (r) => tm(P_LABEL[r.purpose] ?? r.purpose) },
         { key: 'state', label: tm('State'), render: (r) => <MsgState row={r} /> }, { key: 'tries', label: tm('Tries'), end: true },
-        { key: 'body', label: tm('Message'), render: (r) => <span dir="auto" style={{ whiteSpace: 'normal' }}>{r.template ? <small className="muted" dir="ltr">[{r.template}] </small> : null}{r.body}</span> }, { key: 'user', label: tm('Asked by') },
+        { key: 'body', label: tm('Message'), render: (r) => <span dir="auto" style={{ whiteSpace: 'normal' }}>{r.template ? <small className="muted" dir="ltr">[{r.template}] </small> : null}{known(r.body)}</span> }, { key: 'user', label: tm('Asked by') },
         { key: 'sent_at', label: tm('Sent at'), hidden: true, render: (r) => (r.sent_at ? <span className="num">{fmtDateTime(r.sent_at)}</span> : '') },
         { key: 'id', label: '', sortable: false, render: (r) => (can('messages.send') && r.state === 'failed' ? <button type="button" className="btn small" data-act="retry" onClick={() => act(r.id, 'retry')}>{tm('Send again')}</button> : can('messages.send') && r.state === 'queued' ? <button type="button" className="btn small" data-act="cancel" onClick={() => act(r.id, 'cancel')}>{tm('Cancel')}</button> : null) }]} />
   </div>;

@@ -1,7 +1,7 @@
 /**
  * Tests for the last part of the link between a clinic and a lab organisation: cancelling a case at any stage (at once before milling, by a request the lab
  * answers from milling on), what an accepted cancellation costs and how the next lab invoice bills it, and the lab's photos of the finished work.
- * Smile Point is the clinic, Delta Dental is the lab. The test owns its lab card, link, products, orders and cases, and never depends on counts,
+ * Smile Point is the clinic, Delta Dental Lab (an organisation of type dental_lab) is the lab. The test owns its lab card, link, products, orders and cases, and never depends on counts,
  * because other test files use the same two organisations at the same time.
  */
 import { test, before, after } from 'node:test';
@@ -13,7 +13,7 @@ import { createApp } from '../main';
 import { pool, tx } from '../db/db';
 import { labPhotosRequired, photoOnDisk, setLabPhotosRequired, shipGuard } from '../modules/labcancel';
 
-const CLINIC = 'it@smilepoint.test', LAB = 'it@deltadental.test', VIEWER = 'viewer@smilepoint.test';
+const CLINIC = 'it@smilepoint.test', LAB = 'it@deltalab.test', VIEWER = 'viewer@smilepoint.test';
 const stamp = Date.now(), QC = { fit: true, shade: true, finish: true };
 let app: any, base = '', clinicOrg = '', labOrg = '', patient: any, labAssoc: any, linkId = '', p1: any;
 const jar: Record<string, string> = {};
@@ -57,13 +57,13 @@ async function clinicTotals() {
 
 before(async () => {
   app = await createApp(); await app.listen(0); base = `http://127.0.0.1:${app.getHttpServer().address().port}`;
-  clinicOrg = (await pool.query("select id from organisations where name like 'Smile%'")).rows[0].id; labOrg = (await pool.query("select id from organisations where name like 'Delta%'")).rows[0].id;
+  clinicOrg = (await pool.query("select id from organisations where name like 'Smile%'")).rows[0].id; labOrg = (await pool.query("select id from organisations where name = 'Delta Dental Lab'")).rows[0].id;
   patient = (await asClinic((q) => q('select p.id, p.file_no, pe.full_name, pe.phone from patients p join persons pe on pe.id = p.person_id where p.deleted_at is null order by p.file_no limit 1')))[0];
   labAssoc = (await api(CLINIC, 'POST', '/api/r/associates', { kind: 'lab', name: `Cancel and photo lab ${stamp}` })).data;
   // another test file may replace the lab's link code while this one starts, so linking reads the code again when it is refused
   let linked = 0; for (let i = 0; i < 6 && linked !== 201; i++) { const code = (await api(LAB, 'GET', '/api/labprod/link')).data.code; linked = (await api(CLINIC, 'POST', `/api/associates/${labAssoc.id}/hub-link`, { code })).status; }
   assert.equal(linked, 201, 'the test lab card is linked to the lab organisation');
-  linkId = (await pool.query('select id from lab_links where associate_id = $1 and unlinked_at is null', [labAssoc.id])).rows[0].id;
+  linkId = ((await tx({ orgId: clinicOrg } as any, (q) => q('select id from lab_links where associate_id = $1 and unlinked_at is null', [labAssoc.id]))) as any[])[0].id;   // link rows are behind the wall: read as a party
   p1 = (await api(LAB, 'POST', '/api/r/lab-products', { name: `Cancel test crown ${stamp}`, price: 1000, days: 3 })).data;
 });
 after(async () => {
@@ -88,7 +88,7 @@ test('from milling on the clinic sends a request: the order waits, the lab sees 
   // the old road still says no, and now points to the request
   const direct = await api(CLINIC, 'POST', `/api/lab-orders/${o.id}/cancel-at-lab`, { reason: 'Too late?' }); assert.equal(direct.status, 400); assert.match(direct.data.message, /already started milling.*cancellation request/);
   assert.equal((await api(VIEWER, 'POST', `/api/lab-orders/${o.id}/cancel-request`, { reason: 'x' })).status, 403, 'a viewer cannot ask');
-  assert.equal((await api(LAB, 'POST', `/api/lab-orders/${o.id}/cancel-request`, { reason: 'x' })).status, 404, 'another organisation cannot ask for the clinic');
+  assert.equal((await api(LAB, 'POST', `/api/lab-orders/${o.id}/cancel-request`, { reason: 'x' })).status, 403, 'another organisation cannot ask for the clinic');
   assert.equal((await api(CLINIC, 'POST', `/api/lab-orders/${o.id}/cancel-request`, {})).status, 400, 'a reason is needed');
   const ask = await api(CLINIC, 'POST', `/api/lab-orders/${o.id}/cancel-request`, { reason: 'The patient will not come back' }); assert.equal(ask.status, 201, ask.txt); assert.equal(ask.data.state, 'asked');
   let row = await orderRow(o.id); assert.equal(row.status, 'in_lab', 'nothing is cancelled yet'); assert.equal(row.hub_cancel_state, 'asked'); assert.equal(row.hub_cancel_reason, 'The patient will not come back');
@@ -109,7 +109,7 @@ test('from milling on the clinic sends a request: the order waits, the lab sees 
   assert.ok((await audit(asClinic, 'lab_order', o.id)).some((s) => /Cancellation asked from the lab on the hub/.test(s)));
   // withdraw: only the clinic, only while open
   assert.equal((await api(VIEWER, 'POST', `/api/lab-orders/${o.id}/cancel-request/withdraw`)).status, 403);
-  assert.equal((await api(LAB, 'POST', `/api/lab-orders/${o.id}/cancel-request/withdraw`)).status, 404);
+  assert.equal((await api(LAB, 'POST', `/api/lab-orders/${o.id}/cancel-request/withdraw`)).status, 403);
   const back = await api(CLINIC, 'POST', `/api/lab-orders/${o.id}/cancel-request/withdraw`); assert.equal(back.status, 201, back.txt);
   row = await orderRow(o.id); assert.equal(row.hub_cancel_state, 'withdrawn'); assert.equal(row.status, 'in_lab');
   assert.equal((await requestOf(c.id)).state, 'withdrawn'); assert.equal((await stage(c.id, 'sintering')).status, 200, 'the case goes on');
@@ -126,7 +126,7 @@ test('the lab refuses with a reason: the case goes on and the clinic reads the r
   const { o, c } = await orderAt('finishing', { teeth: [16] });
   assert.equal((await api(CLINIC, 'POST', `/api/lab-orders/${o.id}/cancel-request`, { reason: 'Wrong shade ordered' })).status, 201);
   const r = await requestOf(c.id);
-  assert.equal((await api(CLINIC, 'POST', `/api/labprod/cancel-requests/${r.id}/refuse`, { reason: 'x' })).status, 404, "the clinic cannot answer the lab's request, it does not even find it");
+  assert.equal((await api(CLINIC, 'POST', `/api/labprod/cancel-requests/${r.id}/refuse`, { reason: 'x' })).status, 403, "the clinic cannot answer the lab's request, it does not even find it");
   assert.equal((await api(LAB, 'POST', `/api/labprod/cancel-requests/${r.id}/refuse`, {})).status, 400, 'a reason is needed');
   const no = await api(LAB, 'POST', `/api/labprod/cancel-requests/${r.id}/refuse`, { reason: 'The crown is finished, we can still change the shade' }); assert.equal(no.status, 201, no.txt);
   const row = await orderRow(o.id); assert.equal(row.hub_cancel_state, 'refused'); assert.equal(row.hub_cancel_answer, 'The crown is finished, we can still change the shade'); assert.equal(row.status, 'in_lab'); assert.equal(row.hub_stage, 'finishing');
@@ -151,7 +151,7 @@ test('the lab accepts with one of three charges, and the next lab invoice bills 
   assert.equal((await acc(rPart.id, { charge: 'amount', amount: 0, note: 'x' })).status, 400, 'zero is "nothing", not an amount');
   assert.equal((await acc(rPart.id, { charge: 'amount', amount: 1500, note: 'x' })).status, 400, 'not above the price of the case');
   assert.equal((await acc(rPart.id, { charge: 'amount', amount: 350 })).status, 400, 'an amount needs a note');
-  assert.equal((await acc(rPart.id, { charge: 'none' }, CLINIC)).status, 404, 'the clinic cannot accept its own request');
+  assert.equal((await acc(rPart.id, { charge: 'none' }, CLINIC)).status, 403, 'the clinic cannot accept its own request');
   assert.equal((await caseOf(part.o.id)).cancelled_at, null, 'nothing changed by the refused tries');
 
   // nothing
@@ -213,7 +213,7 @@ test('photos of the finished work: added at ready or shipped, six at most, pictu
   const { o, c } = await orderAt('milling', { teeth: [41] });
   assert.equal((await upload(LAB, c.id, pic(1))).status, 400, 'not before the work is ready');
   assert.equal((await stage(c.id, 'ready', { qc: QC })).status, 200);
-  assert.equal((await upload(CLINIC, c.id, pic(1))).status, 404, 'the clinic cannot add to the lab case');
+  assert.equal((await upload(CLINIC, c.id, pic(1))).status, 403, 'the clinic cannot add to the lab case');
   assert.notEqual((await upload(VIEWER, c.id, pic(1))).status, 201);
   const first = await upload(LAB, c.id, pic(1), 'صورة التاج.png'); assert.equal(first.status, 201, first.txt); assert.equal(first.data.duplicate, false);
   const again = await upload(LAB, c.id, pic(1), 'same again.png'); assert.equal(again.status, 201); assert.equal(again.data.duplicate, true); assert.equal(again.data.id, first.data.id, 'the same picture is stored once');
@@ -232,8 +232,8 @@ test('photos of the finished work: added at ready or shipped, six at most, pictu
   let seen = (await atLab(o.id)).data; assert.equal(seen.photos.length, 6); assert.equal(seen.stage, 'ready'); assert.equal((await orderRow(o.id)).hub_photos, 6);
   assert.equal((await api(CLINIC, 'GET', `/api/r/lab-orders?q=${o.number}&pageSize=50`)).data.rows.find((r: any) => r.id === o.id).hub_photos, 6, 'the order list knows there are photos');
   const got = await download(CLINIC, `/api/lab-orders/${o.id}/photos/${first.data.id}`); assert.equal(got.status, 200); assert.equal(got.type, 'image/png'); assert.ok(got.bytes.equals(pic(1)), 'the clinic gets the very picture the lab added');
-  assert.equal((await download(LAB, `/api/labprod/photos/${first.data.id}`)).status, 200); assert.equal((await download(CLINIC, `/api/labprod/photos/${first.data.id}`)).status, 404, "the lab's own address is closed to the clinic");
-  assert.equal((await download(LAB, `/api/lab-orders/${o.id}/photos/${first.data.id}`)).status, 404, 'another organisation cannot use the clinic order');
+  assert.equal((await download(LAB, `/api/labprod/photos/${first.data.id}`)).status, 200); assert.equal((await download(CLINIC, `/api/labprod/photos/${first.data.id}`)).status, 403, "the lab's own address is closed to the clinic");
+  assert.equal((await download(LAB, `/api/lab-orders/${o.id}/photos/${first.data.id}`)).status, 403, 'another organisation cannot use the clinic order');
   assert.equal((await download(VIEWER, `/api/lab-orders/${o.id}/photos/${first.data.id}`)).status, 200, 'whoever may see lab orders in the clinic may see the photos');
   const other = await orderAt('ready', { teeth: [42] }); const foreign = await upload(LAB, other.c.id, pic(7), 'other.png'); assert.equal(foreign.status, 201);
   assert.equal((await download(CLINIC, `/api/lab-orders/${o.id}/photos/${foreign.data.id}`)).status, 404, 'a photo of another case is not reachable through this order');
@@ -243,7 +243,7 @@ test('photos of the finished work: added at ready or shipped, six at most, pictu
   // audit on both sides
   assert.ok((await audit(asLab, 'lab_case_photo', first.data.id)).some((s) => /Photo added to case/.test(s))); assert.ok((await audit(asClinic, 'lab_order', o.id)).some((s) => /Delta.*added a photo of the finished work/.test(s)));
   // remove, while not delivered
-  assert.equal((await api(CLINIC, 'DELETE', `/api/labprod/photos/${jpg.data.id}`)).status, 404);
+  assert.equal((await api(CLINIC, 'DELETE', `/api/labprod/photos/${jpg.data.id}`)).status, 403);
   assert.equal((await api(LAB, 'DELETE', `/api/labprod/photos/${jpg.data.id}`)).status, 200);
   assert.ok(!fs.existsSync(photoOnDisk(labOrg, jpg.data.id)), 'the removed picture left the file store');
   seen = (await atLab(o.id)).data; assert.equal(seen.photos.length, 5); assert.equal((await orderRow(o.id)).hub_photos, 5); assert.equal((await download(CLINIC, `/api/lab-orders/${o.id}/photos/${jpg.data.id}`)).status, 404);
@@ -284,7 +284,7 @@ test('photos required before shipping: the flag on a case stops "shipped" and "d
     assert.equal(await tx(who as any, (q) => labPhotosRequired(q, third)), false, 'off by default');
     await tx(who as any, (q) => setLabPhotosRequired(q, who, true)); assert.equal(await tx(who as any, (q) => labPhotosRequired(q, third)), true);
     assert.equal(await tx({ orgId: labOrg } as any, (q) => labPhotosRequired(q, labOrg)), s.data.photos_required, "another lab's setting did not move");
-    const code = `PH${String(stamp).slice(-6)}`; await pool.query('insert into lab_link_codes(org_id, code) values ($1, $2)', [third, code]);
+    const code = `PH${String(stamp).slice(-6)}`; await tx(who as any, (q) => q('insert into lab_link_codes(org_id, code) values ($1, $2)', [third, code]));
     card = (await api(CLINIC, 'POST', '/api/r/associates', { kind: 'lab', name: `Photo rule card ${stamp}` })).data;
     assert.equal((await api(CLINIC, 'POST', `/api/associates/${card.id}/hub-link`, { code })).status, 201);
     const o = await api(CLINIC, 'POST', '/api/r/lab-orders', { patient_id: patient.id, lab_id: card.id, item: `Photo rule crown ${stamp}`, teeth: [45] }); assert.equal(o.status, 201, o.txt);
@@ -294,9 +294,9 @@ test('photos required before shipping: the flag on a case stops "shipped" and "d
     await tx(who as any, (q) => setLabPhotosRequired(q, who, false)); assert.equal(await tx(who as any, (q) => labPhotosRequired(q, third)), false);
   } finally {
     if (card) { await api(CLINIC, 'DELETE', `/api/associates/${card.id}/hub-link`); await api(CLINIC, 'DELETE', `/api/r/associates/${card.id}`); }
-    await pool.query('delete from lab_link_codes where org_id = $1', [third]);
+    await tx(who as any, (q) => q('delete from lab_link_codes where org_id = $1', [third])).catch(() => undefined);
     // the throwaway lab is removed again: its one case, its link and the organisation itself (its audit lines stay, the audit log is append only)
-    try { await tx(who as any, (q) => q('delete from lab_cases where org_id = $1', [third])); await pool.query('delete from lab_links where lab_org_id = $1', [third]); await pool.query('delete from organisations where id = $1', [third]); } catch { /* kept */ }
+    try { await tx(who as any, (q) => q('delete from lab_cases where org_id = $1', [third])); await tx(who as any, (q) => q('delete from lab_links where lab_org_id = $1', [third])); await pool.query('delete from organisations where id = $1', [third]); } catch { /* kept */ }
   }
 });
 

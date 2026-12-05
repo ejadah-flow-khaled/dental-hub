@@ -97,9 +97,10 @@ test('restoration stage 2: export for the lab is recorded, every design file fro
 });
 
 test('hub analytics carry the lab, radiology and faculty numbers beside plans, AI, imaging and portal', async () => {
+  // each kind of organisation reads its own numbers: the clinic its plans, AI, pictures and portal; the lab, the centre and the faculty theirs
   const h = (await api(IT, 'GET', '/api/analytics/hub')).data;
-  for (const k of ['plans', 'ai', 'imaging']) assert.ok(Array.isArray(h[k]), k);
-  assert.ok(h.lab.cases >= 36 && h.lab.delivered >= 1 && h.lab.on_time <= h.lab.delivered && h.lab.remakes >= 1);
-  assert.ok(typeof h.radiology.referrals === 'number' && typeof h.radiology.waiting_report === 'number');
-  assert.ok(h.faculty.required >= 1 && h.faculty.done <= h.faculty.required); assert.ok(typeof h.portal.links === 'number');
+  for (const k of ['plans', 'ai', 'imaging']) assert.ok(Array.isArray(h[k]), k); assert.ok(typeof h.portal.links === 'number');
+  const lab = (await api('it@deltalab.test', 'GET', '/api/analytics/hub')).data.lab; assert.ok(lab.cases >= 36 && lab.delivered >= 1 && lab.on_time <= lab.delivered && lab.remakes >= 1);
+  const rad = (await api('it@nilescan.test', 'GET', '/api/analytics/hub')).data.radiology; assert.ok(typeof rad.referrals === 'number' && rad.referrals >= 1 && typeof rad.waiting_report === 'number');
+  const fac = (await api('it@nilefaculty.test', 'GET', '/api/analytics/hub')).data.faculty; assert.ok(fac.required >= 1 && fac.done <= fac.required);
 });

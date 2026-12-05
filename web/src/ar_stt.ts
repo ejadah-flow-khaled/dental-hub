@@ -1,5 +1,6 @@
 /** Arabic (Egyptian) for the dictation screen that writes speech as text on the clinic's own server. */
 export const ar_stt: Record<string, string> = {
+  'What the speech model wrote, before any correction': 'اللي موديل الكلام كتبه، قبل أي تصحيح',
   'Your voice goes to this clinic\'s own server and is turned into text there. The sound is not stored and is not sent anywhere else.': 'صوتك بيروح لسيرفر العيادة نفسه وبيتحول لكلام مكتوب هناك. الصوت مش بيتخزن ومش بيتبعت لأي مكان تاني.',
   'The speech model is not installed on this server, so speech cannot be turned into text here yet. Type or paste the note, the rest works the same.': 'موديل تحويل الكلام لنص مش متسطب على السيرفر ده، فالتفريغ مش شغال هنا لسه. اكتب الملاحظة أو الزقها، والباقي شغال زي ما هو.',
   'For IT: run this once in the Dental Hub folder, then restart the server:': 'للـ IT: شغّل الأمر ده مرة واحدة في فولدر Dental Hub، وبعدها أعد تشغيل السيرفر:',
@@ -29,4 +30,18 @@ export const ar_stt: Record<string, string> = {
   'When the server has no speech model, allow the browser\'s own speech recognition as a fallback': 'لما السيرفر ميبقاش عليه موديل تفريغ، اسمح بتفريغ المتصفح نفسه كحل بديل',
   'With the fallback, the browser sends the sound to its maker (in Chrome, to Google). Switch it off if patient speech must never leave the clinic.': 'مع الحل البديل، المتصفح بيبعت الصوت للشركة اللي عاملاه (في كروم بيروح لجوجل). اقفله لو كلام المرضى مينفعش يخرج بره العيادة.',
   'Saved': 'اتحفظ',
+  'Corrected words': 'كلمات اتصححت',
+  'The dental word list changed these words in the draft. Press a word to put back what the model wrote.': 'قائمة كلمات الأسنان غيّرت الكلمات دي في المسودة. دوس على أي كلمة ترجّع اللي الموديل كتبه.',
+  'Sounds like a dental word': 'صوتها قريب من كلمة أسنان',
+  'Next to a tooth number or a dental word': 'جنب رقم سنة أو كلمة أسنان',
+  'Two dental words heard as one': 'كلمتين أسنان اتسمعوا كلمة واحدة',
+  'A letter slid onto the next word': 'حرف اتنقل للكلمة اللي بعدها',
+  'A known way the model mishears this word': 'غلطة معروفة للموديل في الكلمة دي',
+  'Tooth number written as the FDI number': 'رقم السنة اتكتب برقم FDI',
+  "One of the clinic's own words": 'كلمة من كلمات العيادة',
+  'Give the model a list of dental words before it listens (hint words)': 'ادّي الموديل قائمة كلمات أسنان قبل ما يسمع (كلمات تلميح)',
+  'Correct dental words after the model writes, and show every corrected word to the dentist': 'صحّح كلمات الأسنان بعد ما الموديل يكتب، واعرض كل كلمة اتصححت للدكتور',
+  "The clinic's own words": 'كلمات العيادة',
+  'One word per line. They are added to the hint words, and the correction uses them. To teach how the model mishears a word, write it after an equals sign, for example: إيماكس = ايماكص, اي ماكس': 'كلمة في كل سطر. بتتضاف لكلمات التلميح وبيستخدمها التصحيح. ولو الموديل بيكتب الكلمة غلط بطريقة معروفة، اكتب الغلط بعد علامة يساوي، مثلاً: إيماكس = ايماكص, اي ماكس',
+  'Save the words': 'احفظ الكلمات',
 };

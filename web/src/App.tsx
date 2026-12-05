@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, ReactElement, useEffect, useMemo, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AppCtx, Lang, Me, api, makeT, nm, useApp } from './lib';
 import { Err, PatientPicker } from './ui/bits';
@@ -15,10 +15,13 @@ import { CrmPage } from './pages/Crm';
 import { PlansPage, PublicCase, PublicPlan, PublicPortal } from './pages/Hub';
 import { PortalApp } from './pages/PortalLogin';
 import { ForcedTwoFactor, TwoFactorBanner, useTwoFactorWatch } from './pages/Security2';
-import { CasesPage, DesignPage, FacultyPage, LabProdPage, OutreachPage, RadiologyPage } from './pages/Hub2';
+import { CasesPage, DesignPage, LabProdPage, OutreachPage, RadiologyPage } from './pages/Hub2';
+import { FacultyHome } from './pages/Faculty';
 import { AlertsPanel, AnalyticsPage, ClockButton, TasksPanel } from './pages/Analytics';
 import { SharePage } from './pages/Imaging';
 import { useLoad } from './lib';
+import { pageOf, useOrgRules } from './orgtypes';
+import { orgT } from './ar_org';
 
 const Icon = ({ d }: { d: string }) => <svg aria-hidden="true" width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
 const MENU: { to?: string; label: string; icon: string; perm?: string; phase?: number; badge?: string }[] = [
@@ -31,14 +34,14 @@ const MENU: { to?: string; label: string; icon: string; perm?: string; phase?: n
   { to: '/cases', label: 'Cases', icon: 'M3 6h14v10H3zM7 6V4h6v2', perm: 'cases.view' },
   { to: '/radiology', label: 'Radiology centre', icon: 'M10 3a7 7 0 100 14 7 7 0 000-14zM10 7v3l2 2', perm: 'radiology.view|reports.view' },
   { to: '/labprod', label: 'Lab production', icon: 'M3 15h14M5 15V8l5-4 5 4v7M9 15v-4h2v4', perm: 'labprod.view' },
-  { to: '/faculty', label: 'Faculty', icon: 'M2 8l8-4 8 4-8 4zM6 10v4c2 2 6 2 8 0v-4', perm: 'faculty.view' },
+  { to: '/faculty', label: 'Faculty', icon: 'M2 8l8-4 8 4-8 4zM6 10v4c2 2 6 2 8 0v-4', perm: 'faculty.view|faculty.student|faculty.intake|faculty.supervise' },
   { to: '/outreach', label: 'Portal and campaigns', icon: 'M3 5h14v9H8l-4 3v-3H3z', perm: 'portal.view|campaigns.view|claims.view' },
   { to: '/crm', label: 'CRM', icon: 'M4 5h12v8H9l-3.500 3v-3H4z', perm: 'crm.view|messages.send', badge: 'crm' },
   { to: '/finances', label: 'Finances', icon: 'M3 5h14v10H3zM10 12.200a2.200 2.200 0 100-4.400 2.200 2.200 0 000 4.400z', perm: 'invoices.view|expenses.view|treasury.view|insurance.view', badge: 'finances' },
   { to: '/inventory', label: 'Inventory', icon: 'M3 7l7-4 7 4v7l-7 4-7-4zM3 7l7 4 7-4M10 11v7', perm: 'inventory.view', badge: 'inventory' },
-  { to: '/associates', label: 'Associates', icon: 'M4 16V8l6-4 6 4v8M8 16v-4h4v4', perm: 'associates.view|attendance.view|salaries.view' },
-  { to: '/settings', label: 'Settings', icon: 'M10 12.500a2.500 2.500 0 100-5 2.500 2.500 0 000 5zM10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.400 1.400M13.600 13.600L15 15M5 15l1.400-1.400M13.600 6.400L15 5' },
-  { to: '/logs', label: 'Logs', icon: 'M5 3h8l3 3v11H5zM8 9h5M8 12h5M8 15h3' },
+  { to: '/associates', label: 'Associates', icon: 'M4 16V8l6-4 6 4v8M8 16v-4h4v4', perm: 'associates.view|attendance.view|salaries.view|faculty.refer' },
+  { to: '/settings', label: 'Settings', icon: 'M10 12.500a2.500 2.500 0 100-5 2.500 2.500 0 000 5zM10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.400 1.400M13.600 13.600L15 15M5 15l1.400-1.400M13.600 6.400L15 5', perm: 'settings.users.view|settings.groups.view|settings.branches.view|settings.procedures.manage|settings.clinic.manage|settings.rooms.manage|settings.lists.manage|settings.messaging.manage|messages.auto.manage' },
+  { to: '/logs', label: 'Logs', icon: 'M5 3h8l3 3v11H5zM8 9h5M8 12h5M8 15h3', perm: 'logs.audit.view|logs.deleted.view' },
   { to: '/analytics', label: 'Analytics', icon: 'M4 16V9M10 16V4M16 16v-5', perm: 'analytics.view' },
 ];
 
@@ -69,6 +72,10 @@ function Login({ onDone }: { onDone: () => void }) {
 
 function Shell() {
   const { me, t, lang, setLang, branch, setBranch, can } = useApp();
+  // Which pages this kind of organisation gets (a lab no patients, a clinic no lab production): the one list on the server, core/orgtypes.ts.
+  const rules = useOrgRules(me.org?.id), open = (path: string) => !!rules?.menu.includes(pageOf(path)), to = orgT(lang, t);
+  const label = (m: { to?: string; label: string }) => (m.to === '/radiology' && rules?.type !== 'radiology_centre' ? to('Radiology reports') : t(m.label));
+  const page = (path: string, el: ReactElement) => (!rules ? null : open(path) ? el : <Navigate to="/" />);
   const nav = useNavigate();
   const [quick, setQuick] = useState(false), [newPatient, setNewPatient] = useState(false), [panel, setPanel] = useState<'' | 'tasks' | 'alerts'>('');
   const loc = useLocation(), badges = useLoad<any>(`/api/badges?branch=${branch}`, [loc.pathname, panel]).data ?? {};
@@ -77,10 +84,10 @@ function Shell() {
   const logout = async () => { await api('/api/auth/logout', { method: 'POST' }); location.href = '/'; };
   return (
     <div className="shell">
-      <nav className="nav" aria-label="Main menu">
+      <nav className="nav" aria-label={t('Main menu')}>
         <NavLink to="/" end className="logo" title={lang === 'ar' ? 'دنتال هب' : 'Dental Hub'}><img src="/brand/mark.svg" alt="" /></NavLink>
-        {MENU.filter((m) => !m.perm || m.perm.split('|').some(can)).map((m) => m.to
-          ? <NavLink key={m.label} to={m.to} end={m.to === '/'} title={t(m.label)}><Icon d={m.icon} />{m.badge && badges[m.badge] > 0 && <b className="badge num">{badges[m.badge] > 99 ? '99+' : badges[m.badge]}</b>}<span>{t(m.label)}</span></NavLink>
+        {MENU.filter((m) => (!m.perm || m.perm.split('|').some(can)) && (!m.to || open(m.to))).map((m) => m.to
+          ? <NavLink key={m.label} to={m.to} end={m.to === '/'} title={label(m)}><Icon d={m.icon} />{m.badge && badges[m.badge] > 0 && <b className="badge num">{badges[m.badge] > 99 ? '99+' : badges[m.badge]}</b>}<span>{label(m)}</span></NavLink>
           : <div key={m.label} className="soon" title={`${t(m.label)}: ${t('Phase')} ${m.phase}`}><Icon d={m.icon} /><span>{t(m.label)} · {t('Phase')} {m.phase}</span></div>)}
       </nav>
       <div className="main">
@@ -90,15 +97,15 @@ function Shell() {
             {me.branches.length > 1 && <option value="">{t('All branches')}</option>}
             {me.branches.map((b) => <option key={b.id} value={b.id}>{nm(b, lang)}</option>)}
           </select>
-          {can('patients.view') && <PatientPicker onPick={(p) => nav(`/patients/${p.id}`)} />}
+          {can('patients.view') && open('/patients') && <PatientPicker onPick={(p) => nav(`/patients/${p.id}`)} />}
           <span className="grow" />
-          <div style={{ position: 'relative' }}>
+          {open('/patients') && (can('patients.create') || can('appointments.create')) && <div style={{ position: 'relative' }}>
             <button className="btn primary" aria-expanded={quick} onClick={() => setQuick(!quick)}>+ {t('Quick add')}</button>
             {quick && <div className="results" style={{ minWidth: 200, insetInlineStart: 'auto', insetInlineEnd: 0 }}>
               {can('patients.create') && <button onClick={() => { setQuick(false); setNewPatient(true); }}>{t('New patient')}</button>}
               {can('appointments.create') && <button onClick={() => { setQuick(false); nav('/calendar?new=1'); }}>{t('New appointment')}</button>}
             </div>}
-          </div>
+          </div>}
           {can('tasks.view') && <button className="btn" aria-expanded={panel === 'tasks'} onClick={() => setPanel(panel === 'tasks' ? '' : 'tasks')}>{t('Tasks')}{badges.tasks > 0 && <b className="badge num" style={{ marginInlineStart: 6 }}>{badges.tasks}</b>}</button>}
           <button className="btn" aria-expanded={panel === 'alerts'} onClick={() => setPanel(panel === 'alerts' ? '' : 'alerts')}>{t('Alerts')}{alertCount > 0 && <b className="badge num" style={{ marginInlineStart: 6 }}>{alertCount > 99 ? '99+' : alertCount}</b>}</button>
           <ClockButton />
@@ -110,20 +117,20 @@ function Shell() {
         <TwoFactorBanner state={(me as any).two_factor} lang={lang} onOpen={() => setAccount(true)} />
         {account && <AccountModal onClose={() => setAccount(false)} />}
         <Routes>
-          <Route path="/" element={can('dashboard.view') ? <Dashboard /> : <Navigate to="/patients" />} />
-          <Route path="/calendar" element={<CalendarPage />} />
-          <Route path="/patients" element={<PatientsList />} />
-          <Route path="/patients/:id" element={<PatientFile />} />
-          <Route path="/finances" element={<FinancePage />} />
-          <Route path="/invoices/:id" element={<InvoicePage />} />
-          <Route path="/lab" element={<LabPage />} />
-          <Route path="/crm" element={<CrmPage />} />
-          <Route path="/plans" element={<PlansPage />} /><Route path="/design" element={<DesignPage />} /><Route path="/cases" element={<CasesPage />} /><Route path="/radiology" element={<RadiologyPage />} /><Route path="/labprod" element={<LabProdPage />} /><Route path="/faculty" element={<FacultyPage />} /><Route path="/outreach" element={<OutreachPage />} />
-          <Route path="/inventory" element={<InventoryPage />} />
-          <Route path="/associates" element={<AssociatesPage />} />
-          <Route path="/analytics" element={<AnalyticsPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="/logs" element={<LogsPage />} />
+          <Route path="/" element={!rules ? null : !open('/') ? <Navigate to={MENU.find((m) => m.to && m.to !== '/' && open(m.to) && (!m.perm || m.perm.split('|').some(can)))?.to ?? '/settings'} /> : can('dashboard.view') ? <Dashboard /> : !can('patients.view') && (can('faculty.student') || can('faculty.supervise') || can('faculty.intake')) ? <Navigate to="/faculty" /> : <Navigate to="/patients" />} />
+          <Route path="/calendar" element={page('/calendar', <CalendarPage />)} />
+          <Route path="/patients" element={page('/patients', <PatientsList />)} />
+          <Route path="/patients/:id" element={page('/patients/:id', <PatientFile />)} />
+          <Route path="/finances" element={page('/finances', <FinancePage />)} />
+          <Route path="/invoices/:id" element={page('/invoices/:id', <InvoicePage />)} />
+          <Route path="/lab" element={page('/lab', <LabPage />)} />
+          <Route path="/crm" element={page('/crm', <CrmPage />)} />
+          <Route path="/plans" element={page('/plans', <PlansPage />)} /><Route path="/design" element={page('/design', <DesignPage />)} /><Route path="/cases" element={page('/cases', <CasesPage />)} /><Route path="/radiology" element={page('/radiology', <RadiologyPage />)} /><Route path="/labprod" element={page('/labprod', <LabProdPage />)} /><Route path="/faculty" element={page('/faculty', <FacultyHome />)} /><Route path="/outreach" element={page('/outreach', <OutreachPage />)} />
+          <Route path="/inventory" element={page('/inventory', <InventoryPage />)} />
+          <Route path="/associates" element={page('/associates', <AssociatesPage />)} />
+          <Route path="/analytics" element={page('/analytics', <AnalyticsPage />)} />
+          <Route path="/settings" element={page('/settings', <SettingsPage />)} />
+          <Route path="/logs" element={page('/logs', <LogsPage />)} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </div>

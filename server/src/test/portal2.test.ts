@@ -253,7 +253,7 @@ test('optional second step: off by default; when on, the right password alone gi
 
 test('walls: the email codes of this clinic are invisible to another clinic, and a staff session cannot use the patient routes as a patient', async () => {
   const p = await active(); await forgot(p.local); const code = longCode(await waitMail(p.email, 1));
-  const delta = (await pool.query("select id, portal_code from organisations where name like 'Delta%'")).rows[0];
+  const delta = (await pool.query("select id, portal_code from organisations where name = 'Delta Dental Clinic'")).rows[0];
   assert.equal((await tx({ orgId: delta.id } as any, (q) => q('select count(*)::int as n from portal_email_codes')))[0].n, 0, 'row level security hides the codes from another clinic');
   assert.equal((await portal('POST', `/api/portal/c/${delta.portal_code}/reset`, { phone: p.local, code, password: PW2 })).status, 400, 'the code does not work on another clinic address');
   assert.equal((await portal('POST', '/api/portal/c/nosuchclinic/forgot', { phone: p.local })).status, 404);

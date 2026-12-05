@@ -7,7 +7,7 @@
  * The rules live on the server (labcancel.ts). Only order facts and pictures of the work are shown, never a patient name from the other organisation.
  */
 import { useRef, useState } from 'react';
-import { api, useApp, useLoad } from '../lib';
+import { api, srv, useApp, useLoad } from '../lib';
 import { Field, Modal } from '../ui/bits';
 import { ar_lab3 } from '../ar_lab3';
 import '../lab3.css';
@@ -121,7 +121,7 @@ export function LabCaseAtClinic({ row }: { row: any }) {
   if (!row.id) return null;
   const add = async (files: FileList | null) => { if (!files?.length) return; setBusy(true); setErr(''); setNote('');
     try { for (const f of Array.from(files)) { const r = await fetch(`/api/labprod/cases/${row.id}/photos`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': f.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(f.name) }, body: f });
-      const d = await r.json().catch(() => null); if (!r.ok) throw new Error(d?.message ?? `Error ${r.status}`); if (d?.duplicate) setNote('This picture is already on the case, so it was not added again.'); } }
+      const d = await r.json().catch(() => null); if (!r.ok) throw new Error(srv(d?.message ?? `Error ${r.status}`)); if (d?.duplicate) setNote('This picture is already on the case, so it was not added again.'); } }
     catch (e: any) { setErr(e.message); } finally { setBusy(false); if (file.current) file.current.value = ''; ph.reload(); } };
   const remove = async (p: any) => { setErr(''); try { await api(`/api/labprod/photos/${p.id}`, { method: 'DELETE' }); ph.reload(); } catch (e: any) { setErr(e.message); } };
   const p = ph.data, rows = reqs.data?.rows ?? [];

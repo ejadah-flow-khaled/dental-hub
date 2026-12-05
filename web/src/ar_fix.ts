@@ -1,0 +1,23 @@
+// Arabic for texts found by the Arabic review of 5 December 2026 that have no clear home in a feature file.
+export const ar_fix: Record<string, string> = {
+  'Main menu': 'القائمة الرئيسية',
+  'Clock': 'الساعة',
+  'Clear aligners': 'تقويم شفاف',
+  'Access opening, Working length, Obturation': 'فتح الكافيتي، طول العمل، الحشو النهائي للعصب',
+  'Hello {name}, …': 'أهلاً {name}، …',
+  'Zirconia crown': 'تاج زركونيا',
+  'VIP, Recall': 'VIP، متابعة',
+  'This DICOM file is compressed. Export it uncompressed from the imaging software, or as PNG': 'ملف الـ DICOM ده مضغوط. صدّره من برنامج الأشعة من غير ضغط، أو كصورة PNG',
+  'This DICOM file has no picture inside': 'ملف الـ DICOM ده مافيهوش صورة',
+  'Colour DICOM pictures are not supported yet. Export as PNG': 'صور الـ DICOM الملونة مش مدعومة لسه. صدّرها كصورة PNG',
+  'This DICOM file is compressed or cut short': 'ملف الـ DICOM ده مضغوط أو ناقص',
+  'Radiology referral': 'تحويل أشعة',
+  'of the root length': 'من طول الجذر',
+  'Stage I range (under 15%)': 'في حدود المرحلة الأولى (أقل من 15%)',
+  'Stage II range (15 to 33%)': 'في حدود المرحلة التانية (من 15 لـ 33%)',
+  'Stage III or IV range (over 33%)': 'في حدود المرحلة التالتة أو الرابعة (أكتر من 33%)',
+  'Bone edge found by brightness rules': 'حافة العظم اتحددت بقواعد السطوع',
+  'confidence': 'الثقة',
+  'The bone edge is not visible enough on this line. Mark it by hand with the three click tool.': 'حافة العظم مش واضحة كفاية على الخط ده. حددها بإيدك بأداة التلات ضغطات.',
+  'No steady bone was found along this line. Mark it by hand with the three click tool.': 'مالقيناش عظم ثابت على طول الخط ده. حددها بإيدك بأداة التلات ضغطات.',
+};

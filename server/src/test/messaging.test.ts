@@ -82,7 +82,7 @@ const EMAIL_ON = () => ({ public_url: 'https://hub.smilepoint.test', per_minute:
 
 before(async () => {
   app = await createApp(); await app.listen(0); base = `http://127.0.0.1:${app.getHttpServer().address().port}`;
-  orgId = (await pool.query("select id from organisations where name like 'Smile%'")).rows[0].id; otherOrg = (await pool.query("select id from organisations where name like 'Delta%'")).rows[0].id;
+  orgId = (await pool.query("select id from organisations where name like 'Smile%'")).rows[0].id; otherOrg = (await pool.query("select id from organisations where name = 'Delta Dental Clinic'")).rows[0].id;
   branch = (await sql((q) => q(`select m.branch_ids from memberships m join users u on u.id = m.user_id where u.email = $1 and m.deleted_at is null`, [RECEPTION])))[0].branch_ids[0];   // the reception works in one branch
   smtp = mailServer(false); await new Promise<void>((ok) => smtp.listen(0, '127.0.0.1', ok)); smtpPort = (smtp.server.address() as AddressInfo).port;
   smtpAuth = mailServer(true); await new Promise<void>((ok) => smtpAuth.listen(0, '127.0.0.1', ok)); smtpAuthPort = (smtpAuth.server.address() as AddressInfo).port;

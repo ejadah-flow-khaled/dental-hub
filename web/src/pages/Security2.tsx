@@ -11,6 +11,7 @@ import { api, cairoDay, makeT, Lang } from '../lib';
 import { Field } from '../ui/bits';
 import { secT } from '../ar_sec';
 import { sec2T } from '../ar_sec2';
+import { dayT } from '../ar_day';
 
 export const SETUP_REQUIRED = 'two_factor_setup_required';
 export function useTwoFactorWatch(reload: () => void) {
@@ -22,7 +23,10 @@ export function useTwoFactorWatch(reload: () => void) {
 }
 
 export function ForcedTwoFactor({ user, lang, setLang, onDone }: { user: { name: string; email: string }; lang: Lang; setLang: (l: Lang) => void; onDone: () => void }) {
-  const t = sec2T(lang, secT(lang, makeT(lang)));
+  const t = dayT(lang, sec2T(lang, secT(lang, makeT(lang))));
+  // Which rule asks for it: the group's, or the one for everyone in the clinic (a limited session may ask "who am I").
+  const [by, setBy] = useState('');
+  useEffect(() => { api('/api/me').then((m: any) => setBy(m?.two_factor?.by ?? '')).catch(() => 0); }, []);
   const [step, setStep] = useState<'intro' | 'scan' | 'codes'>('intro'), [password, setPassword] = useState(''), [code, setCode] = useState(''), [setup, setSetup] = useState<{ secret: string; otpauth: string } | null>(null), [qr, setQr] = useState(''), [codes, setCodes] = useState<string[]>([]), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   useEffect(() => { if (setup) QRCode.toDataURL(setup.otpauth, { margin: 1, width: 220 }).then(setQr).catch(() => setQr('')); }, [setup]);
   const run = async (f: () => Promise<void>) => { setErr(''); setBusy(true); try { await f(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
@@ -31,7 +35,7 @@ export function ForcedTwoFactor({ user, lang, setLang, onDone }: { user: { name:
     <div className="row"><h1 className="grow" style={{ fontSize: 22 }}>{t('Two factor login is required')}</h1>
       <button type="button" className="btn small" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}>{lang === 'ar' ? 'English' : 'العربية'}</button><button type="button" className="btn small" onClick={logout}>{t('Log out')}</button></div>
     <div className="muted" dir="ltr" style={{ textAlign: 'start' }}>{user.name} · {user.email}</div>
-    {step === 'intro' && <><p>{t('Your group requires two factor login. Set it up now to continue: until then nothing else opens.')}</p>
+    {step === 'intro' && <><p>{by === 'clinic' ? t('This clinic requires two factor login for everyone. Set it up now to continue: until then nothing else opens.') : t('Your group requires two factor login. Set it up now to continue: until then nothing else opens.')}</p>
       <p className="muted">{t('It takes about two minutes and needs an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, Aegis and others, all free).')}</p>
       <form onSubmit={(e) => { e.preventDefault(); run(async () => { setSetup(await api('/api/auth/2fa/setup', { method: 'POST', body: { password } })); setPassword(''); setStep('scan'); }); }} className="col" style={{ gap: 10 }}>
         <Field label={t('Your password, to start')}><input className="input" type="password" dir="ltr" autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
@@ -52,9 +56,9 @@ export function ForcedTwoFactor({ user, lang, setLang, onDone }: { user: { name:
 /** During the grace days: a line on every screen with the days left. */
 export function TwoFactorBanner({ state, lang, onOpen }: { state: any; lang: Lang; onOpen: () => void }) {
   if (!state?.required || state.enabled || state.limited) return null;
-  const t = sec2T(lang, makeT(lang));
+  const t = dayT(lang, sec2T(lang, makeT(lang)));
   return <div className="banner warn row" role="status" data-banner="2fa" style={{ margin: '10px 16px 0', gap: 10, flexWrap: 'wrap' }}>
-    <span className="grow">{t('Your group requires two factor login.')} {t('Days left to set it up')}: <b className="num">{state.days_left}</b>. {t('After that, nothing opens until it is set up.')}</span>
+    <span className="grow">{state.by === 'clinic' ? t('This clinic requires two factor login for everyone.') : t('Your group requires two factor login.')} {t('Days left to set it up')}: <b className="num">{state.days_left}</b>. {t('After that, nothing opens until it is set up.')}</span>
     <button className="btn" onClick={onOpen}>{t('Set it up now')}</button></div>;
 }
 

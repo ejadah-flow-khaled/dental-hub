@@ -5,11 +5,12 @@
  */
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, fmtDateTime, useApp, useLoad } from '../lib';
+import { api, fmtDateTime, srv, useApp, useLoad } from '../lib';
 import { ar_auto } from '../ar_auto';
 import { ar_msg } from '../ar_msg';
 import { Field, Modal, PatientPicker } from '../ui/bits';
 import '../automsg.css';
+import { EmailFixBar, MailAttachments } from './ClinicDay';
 
 /** Texts of these screens: Arabic from ar_auto, then from the messaging dictionary, then the app's own. */
 export function useTa() { const { t, lang } = useApp(); return (k: string) => (lang === 'ar' ? ar_auto[k] ?? ar_msg[k] ?? t(k) : t(k)); }
@@ -17,7 +18,7 @@ export function useTa() { const { t, lang } = useApp(); return (k: string) => (l
 const SAY_START = ['Could not reach the mail server', 'Reading the mailbox failed', 'The mail server does not accept this kind of protected connection', 'The mail came back: the address', 'The mail server reports a delay and is still trying', 'The number must be between'];
 function useSay() {
   const { lang } = useApp();
-  return (m: string) => { if (lang !== 'ar' || !m) return m; const d = ar_auto[m] ?? ar_msg[m]; if (d) return d; const p = SAY_START.find((x) => m.startsWith(x)); return p && ar_auto[p] ? ar_auto[p] + m.slice(p.length) : m; };
+  return (m: string) => { if (lang !== 'ar' || !m) return m; const d = ar_auto[m] ?? ar_msg[m]; if (d) return d; const p = SAY_START.find((x) => m.startsWith(x)); return p && ar_auto[p] ? ar_auto[p] + m.slice(p.length) : srv(m); };
 }
 
 // ---------- automatic rules
@@ -123,7 +124,7 @@ export function InboxPanel() {
   const F: [string, string][] = [['all', 'All'], ['unread', 'Unread'], ['mine', 'Given to me'], ['unmatched', 'Not linked to a patient']];
   return <div className="col" data-box="inbox">
     {box.data && !box.data.on && <div className="banner warn">{ta('Reading the mailbox is switched off, so email replies do not arrive here yet. IT switches it on in Settings, Messaging.')}</div>}
-    <div className="row"><div className="filterchips grow">{F.map(([k, l]) => <button key={k} type="button" aria-pressed={filter === k} data-filter={k} onClick={() => { setFilter(k); setOpen(null); }}>{ta(l)}{k === 'unmatched' && unread > 0 && <span className="num"> {unread}</span>}</button>)}</div>
+    <div className="row"><div className="filterchips grow">{F.map(([k, l]) => <button key={k} type="button" aria-pressed={filter === k} data-filter={k} onClick={() => { setFilter(k); setOpen(null); }}>{ta(l)}{k === 'unmatched' && unread > 0 && <span className="num" style={{ marginInlineStart: 6 }}>{unread}</span>}</button>)}</div>
       {filter !== 'unmatched' && <input className="input" style={{ width: 220 }} placeholder={ta('Search name or text')} aria-label={ta('Search name or text')} value={term} onChange={(e) => setTerm(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && bump()} />}
       {can('messages.send') && <button type="button" className="btn" data-act="fetch-inbox" disabled={busy} onClick={fetchNow}>{ta('Check for new mail')}</button>}</div>
     {err && <div className="banner err" role="alert" dir="auto">{say(err)}</div>}
@@ -167,11 +168,11 @@ function Thread({ patientId, onChange }: { patientId: string; onChange: () => vo
     <div className="bubbles">{data.messages.map((m: any) => <div key={`${m.direction}-${m.id}`} className={`bubble ${m.direction}${m.direction === 'in' && !m.read_at ? ' new' : ''}`}>
       <div className="row"><small className="muted">{m.direction === 'in' ? (m.kind === 'bounce' ? ta('Delivery failure report') : m.kind === 'auto' ? ta('Automatic reply') : ta('From the patient')) : `${ta('From the clinic')}${m.by ? ` · ${m.by}` : ` · ${ta('the system')}`}`} · {ta(CH[m.channel] ?? m.channel)}</small><span className="grow" /><small className="num muted">{fmtDateTime(m.at)}</small></div>
       {m.subject && <b dir="auto">{m.subject}</b>}<div dir="auto" style={{ whiteSpace: 'pre-wrap' }}>{m.body}</div>
-      {m.attachments?.length > 0 && <small className="muted">{ta('Attachments (they stay in the mailbox)')}: {m.attachments.map((a: any) => `${a.name} (${Math.max(1, Math.round(a.size / 1024))} KB)`).join(', ')}</small>}
+      {m.attachments?.length > 0 && (m.channel === 'email' && m.direction === 'in' ? <MailAttachments msgId={m.id} hasPatient /> : <small className="muted">{ta('Attachments (they stay in the mailbox)')}: {m.attachments.map((a: any) => `${a.name} (${Math.max(1, Math.round(a.size / 1024))} KB)`).join(', ')}</small>)}
       {m.direction === 'out' && m.state && m.state !== 'sent' && <small className={m.state === 'failed' ? 'bad' : 'muted'} dir="auto">{ta(({ queued: 'Waiting', sending: 'Being sent', failed: 'Failed', cancelled: 'Cancelled', delivered: 'Delivered', read: 'Read' } as any)[m.state] ?? m.state)}{m.reason ? `: ${say(m.reason)}` : ''}</small>}
     </div>)}</div>
     {can('messages.send') && (why ? <small className="muted">{ta(why)}</small> : <div className="col noprint">
-      <textarea className="input" rows={3} dir="auto" aria-label={ta('Reply')} placeholder={ta('Write the reply. It goes by email through the outbox.')} value={text} onChange={(e) => { setText(e.target.value); setSent(false); }} />
+      <textarea className="input" rows={3} dir={text ? 'auto' : undefined} aria-label={ta('Reply')} placeholder={ta('Write the reply. It goes by email through the outbox.')} value={text} onChange={(e) => { setText(e.target.value); setSent(false); }} />
       <div className="row"><small className="muted grow">{ta('Do not write a diagnosis or test results in a message. Ask the patient to call or to open their page instead.')}</small>{sent && <span className="chip teal">{ta('In the outbox')}</span>}<button type="button" className="btn primary" data-act="reply" disabled={busy || !text.trim()} onClick={reply}>{ta('Reply by email')}</button></div></div>)}
     {err && <div className="banner err" role="alert" dir="auto">{say(err)}</div>}
   </div>;
@@ -185,7 +186,6 @@ export function PatientAutoBits({ patientId }: { patientId: string }) {
   const set = (b: any) => api(`/api/patients/${patientId}/messaging-profile`, { method: 'POST', body: b }).then(() => setKey((k) => k + 1));
   return <div className="hubbar patmsg" data-box="patient-auto">
     <label className="row">{ta('Language of automatic messages')} <select className="input" disabled={!can('patients.edit')} value={p.data.lang ?? ''} onChange={(e) => set({ lang: e.target.value || null })}><option value="">{ta('By the name')}</option><option value="ar">{ta('Arabic')}</option><option value="en">{ta('English')}</option></select></label>
-    {p.data.email_bad && <span className="banner warn" role="alert" style={{ padding: '6px 10px' }}>{ta('The last email to this address came back: the mail server says the address does not exist. Nothing more is sent to it. Correct the address, or confirm that it is right.')} <span className="num muted" dir="ltr">{p.data.email_bad_reason}</span>
-      {can('patients.edit') && <> <button type="button" className="btn small" data-act="email-ok" onClick={() => set({ email_ok: true })}>{ta('The address is right, send again')}</button></>}</span>}
+    <EmailFixBar patientId={patientId} onChange={() => setKey((k) => k + 1)} />
   </div>;
 }

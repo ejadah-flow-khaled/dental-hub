@@ -220,7 +220,7 @@
    "licence": "MIT (Whisper by OpenAI: code and weights)",
    "source": "https://huggingface.co/Xenova/whisper-small (ONNX export of https://github.com/openai/whisper)",
    "research_only": true,
-   "note": "The default. General speech model, not trained on dental speech and not a medical device. English checked on one public recording; Arabic not checked yet.",
+   "note": "The default. General speech model, not trained on dental speech and not a medical device. English checked on one public recording; Arabic checked on one real Egyptian Arabic dictation of 48 seconds (docs/DICTATION.md): about 61% of words right as written by the model, about 83% after the dental word correction.",
    "hints": {
     "en": "Dental visit note. Complaint, symptoms, findings, diagnosis, treatment done, next visit. Caries, pulpitis, periapical lesion, composite filling, root canal treatment, crown, extraction, scaling, implant, upper right, lower left, mesial, distal, buccal, lingual, occlusal.",
     "ar": "ملاحظة زيارة أسنان. الشكوى، الأعراض، الفحص، التشخيص، العلاج، الزيارة الجاية. تسوس، التهاب عصب، حشو كومبوزيت، علاج جذور، تاج، خلع، تنظيف جير، زرعة، ضرس، فوق يمين، تحت شمال."
@@ -329,6 +329,90 @@
    },
    "install": "node scripts/fetch-models.mjs --only speech --speech tiny",
    "licence_note": "Whisper by OpenAI: MIT licence for code and weights (https://github.com/openai/whisper, LICENSE). The ONNX export is the public one on Hugging Face under Xenova/whisper-tiny; the licence stated on that page: Pending source"
+  },
+  {
+   "key": "whisper-medium",
+   "name": "Whisper medium (multilingual, 8 bit ONNX)",
+   "version": "Xenova export, 8 bit",
+   "folder": "speech/whisper-medium",
+   "size_mb": null,
+   "base_url": "https://huggingface.co/Xenova/whisper-medium/resolve/main/",
+   "files": [
+    {
+     "name": "onnx/encoder_model_quantized.onnx"
+    },
+    {
+     "name": "onnx/decoder_model_merged_quantized.onnx"
+    },
+    {
+     "name": "config.json"
+    },
+    {
+     "name": "generation_config.json"
+    },
+    {
+     "name": "vocab.json"
+    },
+    {
+     "name": "added_tokens.json"
+    },
+    {
+     "name": "merges.txt"
+    }
+   ],
+   "checksums_from": "Pending source: these files could not be downloaded on the build workspace (Hugging Face is closed there), so no checksum was recorded and the size is not known here. The install command prints the size and checksum it got.",
+   "source": "https://huggingface.co/Xenova/whisper-medium (ONNX export of https://github.com/openai/whisper)",
+   "note": "General speech model, not trained on dental speech and not a medical device. Larger than small, slower. Not run on the build workspace: the files could not be reached there. Measure it on the clinic computer with scripts/speech-eval.mjs before choosing it (docs/DICTATION.md).",
+   "languages": [
+    "en",
+    "ar"
+   ],
+   "licence": "MIT (Whisper by OpenAI: code and weights)",
+   "research_only": true,
+   "hints": {
+    "en": "Dental visit note. Complaint, symptoms, findings, diagnosis, treatment done, next visit. Caries, pulpitis, periapical lesion, composite filling, root canal treatment, crown, extraction, scaling, implant, upper right, lower left, mesial, distal, buccal, lingual, occlusal.",
+    "ar": "ملاحظة زيارة أسنان. الشكوى، الأعراض، الفحص، التشخيص، العلاج، الزيارة الجاية. تسوس، التهاب عصب، حشو كومبوزيت، علاج جذور، تاج، خلع، تنظيف جير، زرعة، ضرس، فوق يمين، تحت شمال."
+   },
+   "timeout_minutes": 90
+  },
+  {
+   "key": "whisper-large-v3-turbo",
+   "name": "Whisper large-v3-turbo (multilingual, 8 bit ONNX)",
+   "version": "onnx-community export, 8 bit",
+   "folder": "speech/whisper-large-v3-turbo",
+   "size_mb": null,
+   "base_url": "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/main/",
+   "files": [
+    {
+     "name": "onnx/encoder_model_quantized.onnx"
+    },
+    {
+     "name": "onnx/decoder_model_merged_quantized.onnx"
+    },
+    {
+     "name": "config.json"
+    },
+    {
+     "name": "generation_config.json"
+    },
+    {
+     "name": "tokenizer.json"
+    }
+   ],
+   "checksums_from": "Pending source: these files could not be downloaded on the build workspace (Hugging Face is closed there), so no checksum was recorded and the size is not known here. The install command prints the size and checksum it got.",
+   "source": "https://huggingface.co/onnx-community/whisper-large-v3-turbo (ONNX export of https://github.com/openai/whisper, large-v3-turbo)",
+   "note": "General speech model, not trained on dental speech and not a medical device. The large encoder with a 4 layer decoder: far faster than large at similar accuracy, as its makers report (Pending source for Arabic). Uses 128 mel bands and one tokenizer.json, both supported. Not run on the build workspace: the files could not be reached there. Measure it on the clinic computer with scripts/speech-eval.mjs before choosing it (docs/DICTATION.md).",
+   "languages": [
+    "en",
+    "ar"
+   ],
+   "licence": "MIT (Whisper by OpenAI: code and weights)",
+   "research_only": true,
+   "hints": {
+    "en": "Dental visit note. Complaint, symptoms, findings, diagnosis, treatment done, next visit. Caries, pulpitis, periapical lesion, composite filling, root canal treatment, crown, extraction, scaling, implant, upper right, lower left, mesial, distal, buccal, lingual, occlusal.",
+    "ar": "ملاحظة زيارة أسنان. الشكوى، الأعراض، الفحص، التشخيص، العلاج، الزيارة الجاية. تسوس، التهاب عصب، حشو كومبوزيت، علاج جذور، تاج، خلع، تنظيف جير، زرعة، ضرس، فوق يمين، تحت شمال."
+   },
+   "timeout_minutes": 90
   }
  ]
 }

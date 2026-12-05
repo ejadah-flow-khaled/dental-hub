@@ -1,4 +1,4 @@
-"""Lab billing screens in a real browser, with the two sample organisations (Smile Point is the clinic, Delta Dental is the lab).
+"""Lab billing screens in a real browser, with the two sample organisations (Smile Point is the clinic, Delta Dental Lab, an organisation of type dental_lab, is the lab).
 The lab sets a price for the clinic, the clinic writes an order from the lab's price list and sends it, the lab makes and issues an invoice,
 the clinic sees it under Finances and pays it, the lab sees it paid, and the clinic cancels an early order while a milled one is refused.
 Run with a language: en (default) or ar. Set DH_BASE to the server address. Ends with an error if a step or a browser error happened."""
@@ -34,7 +34,7 @@ with sync_playwright() as p:
         except Exception as e: failed.append(name); print("FAIL", name, "::", " | ".join(str(e).split("\n")[:4])[:400])
     def tab(pg, en, ar): pg.click(f"[role=tab]:has-text('{T(en, ar)}')"); pg.wait_for_timeout(500)
 
-    clinic, lab = page(), page(); enter(clinic, "it@smilepoint.test"); enter(lab, "it@deltadental.test"); st = {}
+    clinic, lab = page(), page(); enter(clinic, "it@smilepoint.test"); enter(lab, "it@deltalab.test"); st = {}
 
     def setup():   # a lab card of its own, linked with the lab's code, and one product
         st["card"] = js(clinic, "/api/r/associates", "POST", {"kind": "lab", "name": LABCARD})["id"]

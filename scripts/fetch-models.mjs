@@ -8,7 +8,8 @@
  *   --only dentalsegmentator  the CBCT segmentation model (DentalSegmentator). Never installed unless asked for by name: it is a large download
  *                             and needs Python with PyTorch and nnU-Net once, to turn the weights into the ONNX file the server runs
  *   --only speech             the speech to text model for "Dictate a note" (Whisper, runs on the processor). Never installed unless asked for by name.
- *                             --speech small|base|tiny chooses the size (default small, about 250 MB). No Python is needed: the files are ready ONNX files.
+ *                             --speech small|base|tiny|medium|large-v3-turbo chooses the size (default small, about 250 MB). No Python is needed: the files are ready ONNX files.
+ *                             medium and large-v3-turbo come from Hugging Face only and were not run on the build workspace: measure them with scripts/speech-eval.mjs.
  *                             --speech-source npm takes the same files from a copy on the npm registry when Hugging Face cannot be reached
  *   --skip-convert            download and check only, do not make the ONNX file
  *   --install-tools           allow this script to run "python -m pip install ultralytics onnx" when they are missing
@@ -227,10 +228,11 @@ async function installDentalSegmentator() {
  */
 async function installSpeech() {
   const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8')), size = value('--speech') ?? 'small', e = (manifest.speech_engines ?? []).find((x) => x.key === `whisper-${size}`);
-  if (!e) return { id: 'speech', ok: false, why: `unknown size "${size}". Use small, base or tiny` };
+  if (!e) return { id: 'speech', ok: false, why: `unknown size "${size}". Use small, base, tiny, medium or large-v3-turbo` };
   const source = value('--speech-source') ?? 'huggingface', dir = join(DIR, e.folder), notes = [];
-  console.log(`\n== ${e.name}, about ${e.size_mb} MB\n   ${e.licence_note ?? e.licence}`);
+  console.log(`\n== ${e.name}${e.size_mb ? `, about ${e.size_mb} MB` : ', size not known in advance'}\n   ${e.licence_note ?? e.licence}`);
   mkdirSync(join(dir, 'onnx'), { recursive: true });
+  if (source === 'npm' && !e.npm_mirror) return { id: 'speech', ok: false, why: `there is no npm copy of ${e.key}: run without --speech-source to use Hugging Face` };
   if (source === 'npm') {
     // the same files as published on the npm registry by a third party (package named in the manifest). Checked below against the recorded checksums.
     const work = join(DIR, '.speech-npm'); rmSync(work, { recursive: true, force: true }); mkdirSync(work, { recursive: true });
@@ -248,8 +250,8 @@ async function installSpeech() {
       const file = join(dir, f.name);
       if (existsSync(file) && f.bytes && statSync(file).size === f.bytes) { console.log(`   ${f.name}: already here`); continue; }
       console.log(`   downloading ${e.base_url}${f.name}`);
-      const err = await download(`${e.base_url}${f.name}`, file, 60);
-      if (err) return { id: 'speech', ok: false, why: `the download of ${f.name} failed (${err}). If Hugging Face cannot be reached from this computer, run again with --speech-source npm` };
+      const err = await download(`${e.base_url}${f.name}`, file, e.timeout_minutes ?? 60);
+      if (err) return { id: 'speech', ok: false, why: `the download of ${f.name} failed (${err}). ${e.npm_mirror ? 'If Hugging Face cannot be reached from this computer, run again with --speech-source npm' : 'This size comes from Hugging Face only: run it on a computer that can open huggingface.co'}` };
     }
   } else return { id: 'speech', ok: false, why: `unknown --speech-source "${source}". Use huggingface or npm` };
   // checks: every file is there, the small ones are readable settings, the two network files are compared with the copies that were run when this was built
@@ -261,7 +263,8 @@ async function installSpeech() {
       sums[f.name] = await sha256(file); const size = statSync(file).size;
       if (size < 1e6) { rmSync(file, { force: true }); return { id: 'speech', ok: false, why: `the file ${f.name} is far too small to be the network. It was deleted` }; }
       if (f.sha256 && sums[f.name] !== f.sha256) notes.push(`${f.name} is not byte for byte the copy that was run when this was built (${mb(size)}, sha256 ${sums[f.name].slice(0, 12)}...). It may be a newer export of the same model; check the first dictations with care`);
-      else console.log(`   ${f.name}: ${mb(size)}, the same file that was run when this was built`);
+      else if (f.sha256) console.log(`   ${f.name}: ${mb(size)}, the same file that was run when this was built`);
+      else console.log(`   ${f.name}: ${mb(size)}, sha256 ${sums[f.name]} (no checksum was recorded for this size: it was not run when this was built)`);
     }
   }
   const lic = await download('https://raw.githubusercontent.com/openai/whisper/main/LICENSE', join(dir, 'LICENSE-whisper.txt'), 2); if (lic) notes.push('the Whisper licence text could not be downloaded: read it at https://github.com/openai/whisper');

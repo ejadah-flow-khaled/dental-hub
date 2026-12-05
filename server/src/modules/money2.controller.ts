@@ -19,6 +19,7 @@ const STOCK: ListSpec = {
 };
 
 import { labBillPaymentChanged } from './labbilling';
+import { radBillPaymentChanged } from './radlink';
 @Controller('api')
 export class Money2Controller {
   // ---------- treasury: one or more boxes per branch
@@ -85,6 +86,7 @@ export class Money2Controller {
       await q('update expenses set paid = paid + $2, updated_at = now() where id = $1', [id, amount]);
       await audit(q, a, 'create', 'expense_payment', p.id, `expense ${e.number} amount ${amount}`);
       await labBillPaymentChanged(q, a, id);   // a bill from a lab invoice: the lab's invoice shows the payment
+      await radBillPaymentChanged(q, a, id);   // a bill from a radiology centre's statement: the centre's statement shows the payment
       return p;
     });
   }
@@ -96,7 +98,7 @@ export class Money2Controller {
       const [p] = await q('update expense_payments set deleted_at = now() where id = $1 and deleted_at is null returning expense_id, treasury_id, amount', [id]); if (!p) throw new NotFoundException();
       await q('update expenses set paid = paid - $2, updated_at = now() where id = $1', [p.expense_id, p.amount]);
       if (p.treasury_id) await moveMoney(q, a, { treasury_id: p.treasury_id, amount: Number(p.amount), kind: 'adjustment', ref_id: id, note: 'Expense payment deleted' });
-      await audit(q, a, 'delete', 'expense_payment', id, `amount ${p.amount}`); await labBillPaymentChanged(q, a, p.expense_id); return { ok: true };
+      await audit(q, a, 'delete', 'expense_payment', id, `amount ${p.amount}`); await labBillPaymentChanged(q, a, p.expense_id); await radBillPaymentChanged(q, a, p.expense_id); return { ok: true };
     });
   }
   @Perm('associates.view') @Get('associates/:id/statement')

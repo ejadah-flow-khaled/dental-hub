@@ -3,6 +3,7 @@ import { Field, Resource } from '../core/resource';
 import { requireOpenVisit } from './clinical.controller';
 import { labCaseStageChanged, labOrderStatusChanged, remakeOnHub } from './lablink';
 import { cancelOnHub, fillOrderFromLabProduct } from './labbilling';
+import { checkHubReferral, radReferralChanged } from './radlink';
 import { labPhotosRequired, shipGuard } from './labcancel';
 
 const PAT = 'join patients p on p.id = x.patient_id join persons pe on pe.id = p.person_id', DOC = 'left join users d on d.id = x.doctor_id', BR = 'left join branches b on b.id = x.branch_id', CU = 'left join users cu on cu.id = x.created_by';
@@ -37,10 +38,13 @@ export const RESOURCES: Record<string, Resource> = {
   },
   encounters: {
     table: 'encounters', entity: 'encounter', view: ['encounters.view'], manage: ['encounters.edit'], branch: true, label: `'visit note ' || x.visit_on`,
-    fields: [{ n: 'patient_id', t: 'uuid', req: true }, { n: 'appointment_id', t: 'uuid' }, { n: 'doctor_id', t: 'uuid' }, { n: 'visit_on', t: 'date' }, { n: 'complaint' }, { n: 'findings' }, { n: 'diagnosis' }, { n: 'treatment' }, { n: 'next_plan' }, { n: 'symptoms' }, { n: 'tests_ordered' }, { n: 'test_results' }, { n: 'measurements' }],
-    check: async (q, a, b, old) => { const v = await requireOpenVisit(q, a, old?.patient_id ?? b.patient_id); if (!old) { b.appointment_id = v.appointmentId; b.branch_id = v.branchId; b.doctor_id = b.doctor_id || (a.isDoctor ? a.userId : null); } },
+    fields: [{ n: 'patient_id', t: 'uuid', req: true }, { n: 'appointment_id', t: 'uuid' }, { n: 'doctor_id', t: 'uuid' }, { n: 'visit_on', t: 'date' }, { n: 'complaint' }, { n: 'findings' }, { n: 'diagnosis' }, { n: 'treatment' }, { n: 'next_plan' }, { n: 'symptoms' }, { n: 'tests_ordered' }, { n: 'test_results' }, { n: 'measurements' }, { n: 'dictation_original' }, { n: 'dictation_meta', t: 'json' }],
+    check: async (q, a, b, old) => {
+      // what the speech model wrote is kept as it was written: set once with the new note, never changed afterwards
+      if (old) { delete b.dictation_original; delete b.dictation_meta; } else if (b.dictation_original != null) b.dictation_original = String(b.dictation_original).slice(0, 12000);
+      const v = await requireOpenVisit(q, a, old?.patient_id ?? b.patient_id); if (!old) { b.appointment_id = v.appointmentId; b.branch_id = v.branchId; b.doctor_id = b.doctor_id || (a.isDoctor ? a.userId : null); } },
     spec: { from: `encounters x ${PAT} ${DOC} ${BR} ${CU}`, where: 'x.deleted_at is null', defaultSort: 'visit_on', defaultDir: 'desc', dateColumn: 'x.visit_on', search: ['pe.full_name', 'x.complaint', 'x.diagnosis'],
-      columns: { ...base, visit_on: 'x.visit_on', complaint: 'x.complaint', findings: 'x.findings', diagnosis: 'x.diagnosis', treatment: 'x.treatment', next_plan: 'x.next_plan', symptoms: 'x.symptoms', tests_ordered: 'x.tests_ordered', test_results: 'x.test_results', measurements: 'x.measurements', ...patCols, ...docCols, ...brCols }, filters: { patient: 'x.patient_id = $v', doctor: 'x.doctor_id = $v' } },
+      columns: { ...base, visit_on: 'x.visit_on', complaint: 'x.complaint', findings: 'x.findings', diagnosis: 'x.diagnosis', treatment: 'x.treatment', next_plan: 'x.next_plan', symptoms: 'x.symptoms', tests_ordered: 'x.tests_ordered', test_results: 'x.test_results', measurements: 'x.measurements', dictation_original: 'x.dictation_original', dictation_meta: 'x.dictation_meta', ...patCols, ...docCols, ...brCols }, filters: { patient: 'x.patient_id = $v', doctor: 'x.doctor_id = $v' } },
     csv: ['visit_on', 'patient', 'file_no', 'doctor', 'complaint', 'diagnosis', 'treatment'],
   },
   prescriptions: {
@@ -53,7 +57,7 @@ export const RESOURCES: Record<string, Resource> = {
   },
   associates: {
     table: 'associates', entity: 'associate', view: ['associates.view', 'lab.view', 'expenses.view', 'insurance.view'], manage: ['associates.manage'], label: `x.kind || ' ' || x.name`,
-    fields: [{ n: 'kind', req: true, in: ['lab', 'supplier', 'insurance', 'doctor', 'other'] }, { n: 'name', req: true }, { n: 'name_ar' }, { n: 'phone' }, { n: 'contact' }, { n: 'address' }, { n: 'note' }],
+    fields: [{ n: 'kind', req: true, in: ['lab', 'supplier', 'insurance', 'doctor', 'radiology', 'other'] }, { n: 'name', req: true }, { n: 'name_ar' }, { n: 'phone' }, { n: 'contact' }, { n: 'address' }, { n: 'note' }],
     spec: { from: `associates x ${CU}`, where: 'x.deleted_at is null', defaultSort: 'name', search: ['x.name', 'x.name_ar', 'x.phone', 'x.contact'],
       columns: { ...base, kind: 'x.kind', name: 'x.name', name_ar: 'x.name_ar', phone: 'x.phone', contact: 'x.contact', address: 'x.address', note: 'x.note', hub_linked: '(x.hub_org_id is not null)', hub_lab: '(select o.name from organisations o where o.id = x.hub_org_id)',
         owed: `(select coalesce(sum(e.amount - e.paid), 0) from expenses e where e.associate_id = x.id and e.deleted_at is null)`, spent: `(select coalesce(sum(e.amount), 0) from expenses e where e.associate_id = x.id and e.deleted_at is null)`,
@@ -70,13 +74,15 @@ export const RESOURCES: Record<string, Resource> = {
     fields: [{ n: 'category_id', t: 'uuid' }, { n: 'associate_id', t: 'uuid' }, { n: 'title', req: true }, { n: 'amount', t: 'num', req: true }, { n: 'spent_on', t: 'date' }, { n: 'due_on', t: 'date' }, { n: 'note' }],
     check: (_q, _a, b, old) => { if (b.amount !== undefined && !(Number(b.amount) >= 0)) throw new BadRequestException('Amount must be zero or more'); if (old && b.amount !== undefined && Number(b.amount) < Number(old.paid)) throw new BadRequestException('Amount cannot go below what was already paid');
       // a bill that came from a lab invoice is the lab's document: only the lab changes its amount, with a credit note
-      if (old?.lab_invoice_id && ((b.amount !== undefined && Number(b.amount) !== Number(old.amount)) || (b.associate_id !== undefined && b.associate_id !== old.associate_id))) throw new BadRequestException('This bill came from a lab invoice. Its amount is changed only by a credit note from the lab.'); },
-    guard: async (q, _a, id, restore) => { const [e] = await q('select lab_invoice_id, merged_into from expenses where id = $1', [id]);
+      if (old?.lab_invoice_id && ((b.amount !== undefined && Number(b.amount) !== Number(old.amount)) || (b.associate_id !== undefined && b.associate_id !== old.associate_id))) throw new BadRequestException('This bill came from a lab invoice. Its amount is changed only by a credit note from the lab.');
+      if (old?.rad_statement_id && ((b.amount !== undefined && Number(b.amount) !== Number(old.amount)) || (b.associate_id !== undefined && b.associate_id !== old.associate_id))) throw new BadRequestException('This bill came from a statement of a radiology centre. Its amount cannot be changed here.'); },
+    guard: async (q, _a, id, restore) => { const [e] = await q('select lab_invoice_id, merged_into, rad_statement_id from expenses where id = $1', [id]);
+      if (!restore && e?.rad_statement_id) throw new BadRequestException('This bill came from a statement of a radiology centre and cannot be deleted.');
       if (!restore && e?.lab_invoice_id) throw new BadRequestException('This bill came from a lab invoice and cannot be deleted. Ask the lab for a credit note.');
       if (restore && e?.merged_into) throw new BadRequestException('This bill was replaced by a lab invoice and cannot be restored: the order would be billed twice.'); },
     spec: { from: `expenses x left join expense_categories c on c.id = x.category_id left join associates s on s.id = x.associate_id ${BR} ${CU}`, where: 'x.deleted_at is null', defaultSort: 'spent_on', defaultDir: 'desc', dateColumn: 'x.spent_on', search: ['x.title', 's.name', 'x.note'], searchExact: ['x.number::text'],
       columns: { ...base, number: 'x.number', spent_on: 'x.spent_on', due_on: 'x.due_on', title: 'x.title', category_id: 'x.category_id', category: 'c.name', category_ar: 'c.name_ar', associate_id: 'x.associate_id', associate: 's.name', associate_ar: 's.name_ar',
-        amount: 'x.amount', paid: 'x.paid', remaining: EXP_LEFT, status: EXP_STATUS, note: 'x.note', source: 'x.source', lab_invoice_id: 'x.lab_invoice_id', lab_invoice_number: 'x.lab_invoice_number', ...brCols },
+        amount: 'x.amount', paid: 'x.paid', remaining: EXP_LEFT, status: EXP_STATUS, note: 'x.note', source: 'x.source', lab_invoice_id: 'x.lab_invoice_id', lab_invoice_number: 'x.lab_invoice_number', rad_statement_number: 'x.rad_statement_number', ...brCols },
       filters: { status: `${EXP_STATUS} = $v`, category: 'x.category_id = $v', associate: 'x.associate_id = $v' }, totals: { amount: 'coalesce(sum(x.amount), 0)', paid: 'coalesce(sum(x.paid), 0)', remaining: `coalesce(sum(${EXP_LEFT}), 0)` } },
     csv: ['number', 'spent_on', 'title', 'category', 'associate', 'amount', 'paid', 'remaining', 'status', 'branch', 'note'],
   },
@@ -184,7 +190,7 @@ export const RESOURCES: Record<string, Resource> = {
 
 // ---------- Modules 14 to 27: lists built from one short description each
 type Mini = { table: string; entity: string; perm: string; label?: string; branch?: boolean; patient?: boolean; number?: boolean; fields: Field[]; search?: string[]; filters?: Record<string, string>; date?: string; cols?: Record<string, string>; join?: string; check?: Resource['check']; after?: Resource['after']; guard?: Resource['guard'] };
-const mk = (m: Mini): Resource => ({
+export const mk = (m: Mini): Resource => ({
   table: m.table, entity: m.entity, view: [`${m.perm}.view`], manage: [`${m.perm}.manage`], branch: m.branch, number: m.number, label: m.label ?? `x.${m.fields[0].n}`, fields: m.fields, check: m.check, after: m.after, guard: m.guard,
   spec: { from: `${m.table} x ${m.patient ? PAT : ''} ${m.branch ? BR : ''} ${CU} ${m.join ?? ''}`, where: 'x.deleted_at is null', defaultSort: 'created_at', defaultDir: 'desc', dateColumn: m.date ?? 'x.created_at', search: [...(m.search ?? [`x.${m.fields[0].n}`]), ...(m.patient ? ['pe.full_name'] : [])],
     columns: { ...base, ...Object.fromEntries(m.fields.map((f) => [f.n, `x.${f.n}`])), ...(m.number ? { number: 'x.number' } : {}), ...(m.patient ? patCols : {}), ...(m.branch ? brCols : {}), ...(m.cols ?? {}) }, filters: { ...(m.patient ? { patient: 'x.patient_id = $v' } : {}), ...(m.filters ?? {}) } },
@@ -197,7 +203,7 @@ Object.assign(RESOURCES, {
   'report-templates': mk({ table: 'report_templates', entity: 'report_template', perm: 'reports', fields: [{ n: 'name', req: true }, { n: 'lang', in: ['en', 'ar'] }, { n: 'body', req: true }] }),
   reports: mk({ table: 'reports', entity: 'report', perm: 'reports', branch: true, patient: true, label: 'x.title', search: ['x.title', 'x.impression'], filters: { status: 'x.status = $v', study: 'x.study_id = $v' },
     fields: [{ n: 'patient_id', t: 'uuid', req: true }, { n: 'title', req: true }, { n: 'study_id', t: 'uuid' }, { n: 'lang', in: ['en', 'ar'] }, { n: 'findings' }, { n: 'impression' }, { n: 'recommendations' }],
-    cols: { status: 'x.status', signed_at: 'x.signed_at', signed_by: '(select name from users where id = x.signed_by)' },
+    cols: { status: 'x.status', signed_at: 'x.signed_at', signed_by: '(select name from users where id = x.signed_by)', version: 'x.version', source_name: 'x.source_name' },
     check: (_q, _a, _b, old) => { if (old?.status === 'signed') throw new BadRequestException('A signed report cannot be changed. Write a new report instead.'); } }),
   plans: mk({ table: 'treatment_plans', entity: 'treatment_plan', perm: 'plans', branch: true, patient: true, label: 'x.title', search: ['x.title'], filters: { status: 'x.status = $v', doctor: 'x.doctor_id = $v' }, join: DOC,
     fields: [{ n: 'patient_id', t: 'uuid', req: true }, { n: 'title', req: true }, { n: 'note' }, { n: 'doctor_id', t: 'uuid' }, { n: 'options', t: 'json' }],
@@ -253,13 +259,16 @@ Object.assign(RESOURCES, {
     after: async (q, _a, id, _b, old) => { if (!old) await q(`update fac_cases c set steps = coalesce((select jsonb_agg(jsonb_build_object('name', s, 'signed_by', null)) from unnest(r.steps) s), '[]') from fac_requirements r where r.id = c.requirement_id and c.id = $1`, [id]); } }),
   'fac-exams': mk({ table: 'fac_exams', entity: 'exam', perm: 'faculty', label: 'x.title', search: ['x.title', 'x.station'], date: 'x.exam_on', join: 'left join fac_students st on st.id = x.student_id', cols: { student: 'st.name' },
     fields: [{ n: 'title', req: true }, { n: 'kind', in: ['clinical', 'osce'] }, { n: 'exam_on', t: 'date' }, { n: 'station' }, { n: 'student_id', t: 'uuid' }, { n: 'score', t: 'num' }, { n: 'result' }] }),
-  'rad-referrals': mk({ table: 'rad_referrals', entity: 'referral', perm: 'radiology', branch: true, patient: true, number: true, label: `'Referral ' || x.number`, search: ['x.dentist', 'x.image_type'], filters: { status: 'x.status = $v', dentist: 'x.dentist = $v' },
-    fields: [{ n: 'patient_id', t: 'uuid', req: true }, { n: 'dentist', req: true }, { n: 'dentist_phone' }, { n: 'image_type', req: true }, { n: 'price', t: 'num' }, { n: 'paid', t: 'bool' }, { n: 'status', in: ['booked', 'checked_in', 'acquired', 'reported', 'delivered', 'cancelled'] }, { n: 'booked_for', t: 'ts' }, { n: 'study_id', t: 'uuid' }, { n: 'report_id', t: 'uuid' }, { n: 'note' }],
-    cols: { acquired_at: 'x.acquired_at', reported_at: 'x.reported_at', delivered_at: 'x.delivered_at', hours: 'round(extract(epoch from (x.reported_at - x.created_at)) / 3600, 1)' },
-    check: async (q, _a, b, old) => { const st = b.status ?? old?.status, study = b.study_id ?? old?.study_id, rep = b.report_id ?? old?.report_id;
+  'rad-referrals': mk({ table: 'rad_referrals', entity: 'referral', perm: 'radiology', branch: true, patient: true, number: true, label: `'Referral ' || x.number`, search: ['x.dentist', 'x.image_type'], filters: { status: 'x.status = $v', dentist: 'x.dentist = $v', clinic: 'x.source_clinic = $v', hub: `(x.source_org_id is not null) = ($v = 'yes')` },
+    fields: [{ n: 'patient_id', t: 'uuid', req: true }, { n: 'dentist', req: true }, { n: 'dentist_phone' }, { n: 'image_type', req: true }, { n: 'price', t: 'num' }, { n: 'paid', t: 'bool' }, { n: 'status', in: ['received', 'booked', 'checked_in', 'acquired', 'reported', 'delivered', 'cancelled'] }, { n: 'booked_for', t: 'ts' }, { n: 'study_id', t: 'uuid' }, { n: 'report_id', t: 'uuid' }, { n: 'note' }],
+    cols: { acquired_at: 'x.acquired_at', reported_at: 'x.reported_at', delivered_at: 'x.delivered_at', hours: 'round(extract(epoch from (x.reported_at - x.created_at)) / 3600, 1)',
+      // a referral that came from a linked clinic (radlink.ts) carries what the clinic sent
+      from_hub: '(x.source_org_id is not null)', source_clinic: 'x.source_clinic', source_order_number: 'x.source_order_number', region: 'x.region', teeth: 'x.teeth', question: 'x.question', urgency: 'x.urgency', payer: 'x.payer',
+      pictures_delivered_at: 'x.pictures_delivered_at', report_versions: 'x.report_versions', cancel_reason: 'x.cancel_reason', on_statement: '(x.statement_id is not null)' },
+    check: async (q, _a, b, old) => { await checkHubReferral(q, b, old); const st = b.status ?? old?.status, study = b.study_id ?? old?.study_id, rep = b.report_id ?? old?.report_id;
       if (['acquired', 'reported', 'delivered'].includes(st) && !study) throw new BadRequestException('Attach the pictures (a study) before marking the referral as acquired');
       if (['reported', 'delivered'].includes(st)) { const [r] = rep ? await q('select status from reports where id = $1 and deleted_at is null', [rep]) : []; if (!r || r.status !== 'signed') throw new BadRequestException('A signed report is needed before the referral is reported or delivered'); } },
-    after: async (q, _a, id) => { await q(`update rad_referrals set acquired_at = case when status in ('acquired','reported','delivered') then coalesce(acquired_at, now()) end, reported_at = case when status in ('reported','delivered') then coalesce(reported_at, now()) end, delivered_at = case when status = 'delivered' then coalesce(delivered_at, now()) end where id = $1`, [id]); } }),
+    after: async (q, _a, id) => { await q(`update rad_referrals set acquired_at = case when status in ('acquired','reported','delivered') then coalesce(acquired_at, now()) end, reported_at = case when status in ('reported','delivered') then coalesce(reported_at, now()) end, delivered_at = case when status = 'delivered' then coalesce(delivered_at, now()) end where id = $1`, [id]); await radReferralChanged(q, _a, id); } }),
   'portal-requests': mk({ table: 'portal_requests', entity: 'portal_request', perm: 'portal', patient: true, label: 'x.kind', search: ['x.kind'], filters: { status: 'x.status = $v', kind: 'x.kind = $v' }, fields: [{ n: 'status', in: ['new', 'done'] }], cols: { kind: 'x.kind', body: 'x.body' } }),
   claims: mk({ table: 'insurance_claims', entity: 'insurance_claim', perm: 'claims', branch: true, patient: true, number: true, label: `'Claim ' || x.number`, search: ['co.name', 'x.number::text'], join: 'left join associates co on co.id = x.company_id left join invoices iv on iv.id = x.invoice_id',
     filters: { status: 'x.status = $v', company: 'x.company_id = $v' }, cols: { company: 'co.name', company_ar: 'co.name_ar', invoice_no: 'iv.number', outstanding: `(case when x.status in ('submitted','part_paid') then x.amount - x.paid_amount else 0 end)` },

@@ -7,7 +7,7 @@
  */
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { api, cairoDay, makeT, nm, useApp, useLoad, Lang } from '../lib';
+import { api, cairoDay, makeT, nm, srv, useApp, useLoad, Lang } from '../lib';
 import { Err, Field, Modal } from '../ui/bits';
 import { PubShell, PublicPortal } from './Hub';
 import { ar_portal } from '../ar_portal';
@@ -25,7 +25,7 @@ const Style = () => <style>{CSS}</style>;
 const useLang = (): [Lang, (l: Lang) => void] => { const [lang, set] = useState<Lang>((localStorage.getItem('portal_lang') as Lang) || 'ar'); return [lang, (l) => { localStorage.setItem('portal_lang', l); set(l); }]; };
 async function call(path: string, body?: any, method = 'POST') {
   const r = await fetch(path, { method, credentials: 'same-origin', headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined }), d = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(d.message || 'Failed'), { status: r.status }); return d;
+  if (!r.ok) throw Object.assign(new Error(srv(d.message || 'Failed')), { status: r.status }); return d;
 }
 const go = (path: string) => { window.history.pushState({}, '', path); window.dispatchEvent(new PopStateEvent('popstate')); };
 
@@ -40,7 +40,7 @@ export function PortalApp({ code }: { code: string }) {
   const [lang, setLang] = useLang(), t = tr(lang), [path, setPath] = useState(window.location.pathname), seg = path.split('/')[3], page = seg === 'activate' ? 'activate' : seg === 'forgot' ? 'forgot' : 'login';
   const [clinic, setClinic] = useState<any>(null), [bad, setBad] = useState(''), [me, setMe] = useState<any>(undefined), [n, setN] = useState(0), [note, setNote] = useState('');
   useEffect(() => { const h = () => setPath(window.location.pathname); window.addEventListener('popstate', h); return () => window.removeEventListener('popstate', h); }, []);
-  useEffect(() => { fetch(`/api/portal/c/${code}`).then(async (r) => (r.ok ? setClinic(await r.json()) : setBad((await r.json()).message))).catch(() => setBad('No connection')); }, [code]);
+  useEffect(() => { fetch(`/api/portal/c/${code}`).then(async (r) => (r.ok ? setClinic(await r.json()) : setBad(srv((await r.json()).message)))).catch(() => setBad('No connection')); }, [code]);
   // Is there a session? Asked again when the patient comes back to the page, so an ended session shows the login form and not a stale screen.
   useEffect(() => { let on = true; const ask = () => fetch('/api/portal/session/me', { credentials: 'same-origin' }).then(async (r) => on && setMe(r.ok ? await r.json() : null)).catch(() => on && setMe(null));
     ask(); const vis = () => document.visibilityState === 'visible' && ask(); document.addEventListener('visibilitychange', vis); return () => { on = false; document.removeEventListener('visibilitychange', vis); }; }, [n]);

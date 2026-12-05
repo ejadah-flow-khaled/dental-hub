@@ -1,6 +1,7 @@
 /**
  * A small stand in IMAP server for the tests and for the browser check. It holds one mailbox (INBOX) in memory and speaks just enough of
  * IMAP4rev1 for a client to log in, open the mailbox, fetch headers, structure and single parts by UID, and set flags.
+ * Messages keep their real MIME structure (nested multiparts, base64 and quoted printable parts, RFC 2231 file names), so single parts can be fetched as a real server serves them.
  * It is NOT a mail server: no TLS, no search, no other folders. Every command it receives is kept in `commands`, so a test can
  * check what the client asked for (for example that it never fetched an attachment).
  */
@@ -59,6 +60,8 @@ export class FakeImap {
   }
   /** Puts one message in the mailbox, as if it had just arrived. Returns its UID. */
   add(raw: string | Buffer, date = new Date()): number { const uid = this.uidNext++; this.messages.push({ uid, raw: Buffer.isBuffer(raw) ? raw : Buffer.from(raw.replace(/\r?\n/g, '\r\n'), 'utf8'), flags: new Set(), date }); return uid; }
+  /** Takes a message out of the mailbox, as if someone deleted it there (EXPUNGE). */
+  remove(uid: number) { this.messages = this.messages.filter((m) => m.uid !== uid); }
   listen(port = 0): Promise<number> { return new Promise((res) => this.server.listen(port, '127.0.0.1', () => { this.port = (this.server.address() as net.AddressInfo).port; res(this.port); })); }
   close(): Promise<void> { for (const s of this.sockets) s.destroy(); return new Promise((res) => this.server.close(() => res())); }
 

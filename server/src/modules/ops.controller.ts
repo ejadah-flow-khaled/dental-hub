@@ -26,7 +26,9 @@ export class OpsController {
         lab: await one(has('lab.view'), `select count(*) as n from lab_orders x where x.deleted_at is null and x.due_on < current_date and x.status in ('sent','in_lab')$W`, 'x.branch_id'),
         crm: await one(has('crm.view'), `select count(*) as n from leads x where x.deleted_at is null and x.stage not in ('won','lost') and x.next_follow_up <= current_date${has('crm.view_all') ? '' : ' and x.owner_id = $1'}$W`, 'x.branch_id', has('crm.view_all') ? [] : [a.userId])
           // unread messages from patients in the inbox (email replies, and WhatsApp when the clinic switched it on)
-          + await one(has('messages.send'), `select count(*) as n from msg_inbound i join patients p on p.id = i.patient_id where i.read_at is null and i.kind = 'message'$W`, 'p.branch_id'),
+          + await one(has('messages.send'), `select count(*) as n from msg_inbound i join patients p on p.id = i.patient_id where i.read_at is null and i.kind = 'message'$W`, 'p.branch_id')
+          // email addresses that came back and wait for a person to fix them (emailfix.ts)
+          + await one(has('messages.send'), `select count(*) as n from email_fix f join patients p on p.id = f.patient_id where f.state = 'open'$W`, 'p.branch_id'),
         finances: await one(has('expenses.view'), `select count(*) as n from expenses x where x.deleted_at is null and x.paid < x.amount and x.due_on < current_date$W`, 'x.branch_id'),
         inventory: await one(has('inventory.view'), `select count(*) as n from items i where i.deleted_at is null and coalesce((select sum(m.qty) from stock_moves m where m.item_id = i.id$W), 0) <= i.min_qty`, 'm.branch_id'),
         tasks: await one(has('tasks.view'), `select count(*) as n from tasks x where x.deleted_at is null and x.status = 'open' and x.assignee_id = $1 and (x.due_on is null or x.due_on <= current_date)`, null, [a.userId]),
@@ -45,6 +47,8 @@ export class OpsController {
       await add(has('expenses.view'), 'expense_due', '/finances', `select x.id, x.title, (x.amount - x.paid)::text as detail, x.due_on as day from expenses x where x.deleted_at is null and x.paid < x.amount and x.due_on < current_date$W order by x.due_on limit 20`, 'x.branch_id');
       await add(has('insurance.view'), 'approval_waiting', '/finances', `select x.id, 'Approval ' || x.number as title, pe.full_name as detail, x.submitted_on as day from insurance_approvals x join patients p on p.id = x.patient_id join persons pe on pe.id = p.person_id where x.deleted_at is null and x.status = 'submitted' and x.submitted_on < current_date - 3$W order by x.submitted_on limit 20`, 'x.branch_id');
       await add(has('insurance.view'), 'approval_expiring', '/finances', `select x.id, 'Approval ' || x.number as title, pe.full_name as detail, x.valid_until as day from insurance_approvals x join patients p on p.id = x.patient_id join persons pe on pe.id = p.person_id where x.deleted_at is null and x.status in ('approved','partly_approved') and x.valid_until between current_date and current_date + 7$W order by x.valid_until limit 20`, 'x.branch_id');
+      // a result a radiology centre delivered on the hub that nobody opened yet (radlink.ts)
+      await add(has('radiology.view'), 'rad_result', '/radiology', `select x.id, x.image_type || ' from ' || x.centre_name as title, pe.full_name as detail, x.delivered_at::date as day from rad_orders x join patients p on p.id = x.patient_id join persons pe on pe.id = p.person_id where x.deleted_at is null and x.delivered_at is not null and x.seen_at is null$W order by x.delivered_at desc limit 20`, 'x.branch_id');
       await add(has('tasks.view'), 'task_due', '/', `select x.id, x.title, x.note as detail, x.due_on as day from tasks x where x.deleted_at is null and x.status = 'open' and x.assignee_id = $1 and x.due_on <= current_date$W order by x.due_on limit 20`, 'x.branch_id', [a.userId]);
       return out;
     });

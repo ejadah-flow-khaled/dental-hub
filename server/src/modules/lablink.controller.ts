@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get,
 import { tx } from '../db/db';
 import { Auth, CurrentAuth, Perm, allowedBranch, audit } from '../core/auth';
 import { asOrg, newCode, sendOrderToHub } from './lablink';
+import { findLinkCode } from '../core/linkcode';
 
 /** Link between clinics and a lab organisation on the hub: the lab's link code, linking and unlinking, and sending an order. */
 @Controller('api')
@@ -39,7 +40,7 @@ export class LabLinkController {
     return tx(a, async (q) => {
       const [as] = await q('select id, kind, name, hub_org_id from associates where id = $1 and deleted_at is null', [id]); if (!as) throw new NotFoundException(); if (as.kind !== 'lab') throw new BadRequestException('Only a lab can be linked on the hub');
       if (as.hub_org_id) throw new BadRequestException('This lab is already linked. End the link first to change it.');
-      const [lc] = await q(`select c.org_id, o.name from lab_link_codes c join organisations o on o.id = c.org_id where replace(c.code, '-', '') = replace($1, '-', '')`, [code]);
+      const lc = await findLinkCode(q, a.orgId, 'lab', code);   // one exact code through the database function (core/linkcode.ts)
       if (!lc) throw new BadRequestException('This link code is not known. Check it with the lab.'); if (lc.org_id === a.orgId) throw new BadRequestException('This is the link code of your own organisation');
       const [me] = await q('select name from organisations where id = $1', [a.orgId]);
       await q('update associates set hub_org_id = $2 where id = $1', [id, lc.org_id]);

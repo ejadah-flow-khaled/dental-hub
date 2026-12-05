@@ -33,7 +33,7 @@ export function Dashboard() {
         <h1 className="grow">{t('Today at the clinic')} <span className="muted" style={{ fontWeight: 400, fontSize: 15 }}>{fmtDate(`${date}T12:00:00Z`, lang)}</span></h1>
         <input className="input" type="date" aria-label="Date" value={date} onChange={(e) => setDate(e.target.value || cairoDay())} />
         <select className="input" aria-label={t('Doctor')} value={doctor} onChange={(e) => setDoctor(e.target.value)}><option value="">{t('All doctors')}</option>{lookups.doctors.map((d: any) => <option key={d.id} value={d.id}>{nm(d, lang)}</option>)}</select>
-        <div className="clock num" aria-label="Clock">{new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(now)}</div>
+        <div className="clock num" aria-label={t('Clock')}>{new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(now)}</div>
       </div>
       <div className="tabs" role="tablist">
         {['Dashboard', 'Payments', 'Inventory', 'Summary'].map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)}>{t(x)}</button>)}

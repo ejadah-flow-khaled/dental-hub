@@ -69,7 +69,7 @@ export function PatientForm({ patient, onClose, onSaved }: { patient?: any; onCl
         <Field label={t('Assigned doctor')}><select className="input" value={f.assigned_doctor_id ?? ''} onChange={(e) => set('assigned_doctor_id', e.target.value)}><option value=""></option>{lookups.doctors.map((d: any) => <option key={d.id} value={d.id}>{nm(d, lang)}</option>)}</select></Field>
         {inp('title', t('Title'))}{inp('marital_status', t('Marital status'))}{inp('email', t('Email'), { dir: 'ltr', type: 'email' })}
         <Field label={t('Referral')}><select className="input" value={f.referral ?? ''} onChange={(e) => set('referral', e.target.value)}><option value=""></option>{REFERRALS.map((x) => <option key={x} value={x}>{t(x)}</option>)}</select></Field>
-        {inp('insurance_company', t('Insurance'))}{inp('tags', t('Tags'), { placeholder: 'VIP, Recall' })}{inp('medical_alert', t('Medical alert'))}
+        {inp('insurance_company', t('Insurance'))}{inp('tags', t('Tags'), { placeholder: t('VIP, Recall') })}{inp('medical_alert', t('Medical alert'))}
       </div>
       {inp('address', t('Address'))}
       <Field label={t('Notes')}><textarea className="input" rows={2} value={f.notes ?? ''} onChange={(e) => set('notes', e.target.value)} /></Field>

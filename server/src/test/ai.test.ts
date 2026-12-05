@@ -132,6 +132,14 @@ test('fields added from the spec are saved: lead deal size, score, tags and stag
   const e = await api(DOCTOR, 'POST', '/api/r/encounters', { patient_id: live.patient_id, complaint: 'Pain lower left', symptoms: 'Pain on biting', tests_ordered: 'Panoramic', test_results: 'See X-rays', measurements: 'BP 120/80' }); assert.equal(e.status, 201);
   const row = (await api(DOCTOR, 'GET', `/api/r/encounters?f_patient=${live.patient_id}&pageSize=50`)).data.rows.find((r: any) => r.id === e.data.id); assert.equal(row.symptoms, 'Pain on biting'); assert.equal(row.measurements, 'BP 120/80');
   await api(DOCTOR, 'DELETE', `/api/r/encounters/${e.data.id}`);
+  // a dictated note keeps what the speech model wrote, exactly as written, and nobody can change it afterwards
+  const heard = 'الشكوى المريض بيشتكي من ألم في الدرس 36', meta = { model: 'Whisper small', language: 'ar', corrections: [{ from: 'الدرس', to: 'الضرس', why: 'context' }] };
+  const dn = await api(DOCTOR, 'POST', '/api/r/encounters', { patient_id: live.patient_id, complaint: 'المريض بيشتكي من ألم في الضرس 36', dictation_original: heard, dictation_meta: meta }); assert.equal(dn.status, 201, JSON.stringify(dn.data));
+  const read = async () => (await api(DOCTOR, 'GET', `/api/r/encounters?f_patient=${live.patient_id}&pageSize=50`)).data.rows.find((r: any) => r.id === dn.data.id);
+  let saved = await read(); assert.equal(saved.dictation_original, heard); assert.deepEqual(saved.dictation_meta, meta); assert.equal(saved.complaint, 'المريض بيشتكي من ألم في الضرس 36');
+  assert.equal((await api(DOCTOR, 'PATCH', `/api/r/encounters/${dn.data.id}`, { complaint: 'edited by the dentist', dictation_original: 'rewritten', dictation_meta: {} })).status, 200);
+  saved = await read(); assert.equal(saved.complaint, 'edited by the dentist', 'the note itself can be edited'); assert.equal(saved.dictation_original, heard, 'the model\'s own text stays as it was'); assert.deepEqual(saved.dictation_meta, meta);
+  await api(DOCTOR, 'DELETE', `/api/r/encounters/${dn.data.id}`);
 });
 
 test('tooth numbering guide: three marks give an estimated tooth number by geometry, only a dentist sets it, and suggestions carry the estimate without it becoming the confirmed tooth', async () => {

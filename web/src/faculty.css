@@ -1,0 +1,23 @@
+/* The faculty screens. The sign off queue and the student's logbook are made for a phone first. */
+.facpage .facwho{margin:0 0 8px}
+.facqueue,.facstudent{display:flex;flex-direction:column;gap:12px}
+.facq,.faccase{display:flex;flex-direction:column;gap:8px;max-width:720px}
+.facq p,.faccase p{margin:0}
+.facnote{font-style:italic;color:var(--muted)}
+.facrubric{display:flex;flex-direction:column;gap:6px;padding:8px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.facmarks{display:inline-flex;gap:4px}
+.facmarks .btn{min-width:40px;height:40px;justify-content:center}
+.facsteps{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:8px}
+.facsteps li>.row{gap:8px}
+.facask{gap:8px;margin-top:6px;flex-wrap:wrap}
+.facask .input{min-width:180px}
+.facpatient{font-size:15px}
+.facintake td,.facrefs td{vertical-align:top}
+.facacts{white-space:nowrap}
+.facacts .btn{margin-inline-end:4px}
+.facatt .btn{margin-inline-end:4px}
+.facpropose tr.rowlink td{cursor:pointer}
+.faccross td:first-child{color:var(--muted);width:40%}
+.facstays{margin:0;padding-inline-start:20px;color:var(--muted);font-size:13px}
+.facresearch{display:flex;flex-direction:column;gap:8px}
+@media (max-width:720px){.facrubric .row{flex-direction:column;align-items:stretch;gap:4px}.facmarks{display:grid;grid-template-columns:repeat(5,1fr)}.facmarks .btn{min-width:0;height:44px}.facq .row,.faccase .row{flex-wrap:wrap}.facq .btn,.faccase .btn.primary{min-height:44px}.facintake,.facrefs{font-size:12px}}

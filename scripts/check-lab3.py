@@ -1,5 +1,5 @@
 """Cancelling a case that reached the lab, and the lab's photos of the finished work, in a real browser.
-The two sample organisations are used (Smile Point is the clinic, Delta Dental is the lab), with a lab card, product and orders of this run's own.
+The two sample organisations are used (Smile Point is the clinic, Delta Dental Lab, an organisation of type dental_lab, is the lab), with a lab card, product and orders of this run's own.
 The clinic asks the lab to cancel an order that is already at milling; the lab sees the request on its board with a count and accepts it with an amount;
 the clinic reads the answer and the history; a second request is refused with a reason; a third is withdrawn by the clinic;
 the lab adds two photos to a ready case and the clinic sees them on its order; the lab's rule "photos before shipping" is switched on and off;
@@ -61,7 +61,7 @@ with sync_playwright() as p:
         js(lab, f"/api/r/lab-cases/{row['hub_case_id']}", "PATCH", {"stage": stage, **({"qc": QC} if stage in ("ready", "shipped", "delivered") else {})})
         st[key] = {"id": o["id"], "number": row["number"], "item": item, "case": row["hub_case_id"], "case_number": row["hub_case_number"]}
 
-    clinic, lab = page(), page(); enter(clinic, "it@smilepoint.test"); enter(lab, "it@deltadental.test"); st = {}
+    clinic, lab = page(), page(); enter(clinic, "it@smilepoint.test"); enter(lab, "it@deltalab.test"); st = {}
 
     def setup():
         st["card"] = js(clinic, "/api/r/associates", "POST", {"kind": "lab", "name": LABCARD})["id"]

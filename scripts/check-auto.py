@@ -93,7 +93,7 @@ with sync_playwright() as p:
     def mailbox():
         pg.goto(BASE + "/settings"); tab("Messaging", "الرسائل"); box = pg.locator("[data-box=mailbox]"); box.wait_for()
         ins = box.locator("input.input"); ins.nth(0).fill("127.0.0.1"); ins.nth(1).fill(IMAPPORT); box.locator("select").select_option("none"); ins.nth(2).fill("clinic-mailbox"); ins.nth(3).fill("not-the-password")
-        box.locator("[data-act=test-mailbox]").click(); box.locator(".banner.err").wait_for(); assert T("refused the user name or the password", "رفض اسم المستخدم أو الباسورد") in box.locator(".banner.err").inner_text()
+        box.locator("[data-act=test-mailbox]").click(); box.locator(".banner.err").wait_for(); assert T("refused the user name or the password", "رفض اسم المستخدم أو كلمة سر") in box.locator(".banner.err").inner_text()
         snap("05-mailbox-wrong-password-clear-sentence")
         box.locator("input[type=password]").fill(IMAPPASS); box.locator("[data-act=test-mailbox]").click(); box.locator(".banner.ok").wait_for(); assert T("The mailbox opened", "صندوق البريد اتفتح") in box.locator(".banner.ok").inner_text()
         box.locator("input[type=checkbox]").first.check(); box.locator("[data-act=save-mailbox]").click(); box.locator(".chip.green").first.wait_for()
@@ -132,7 +132,9 @@ with sync_playwright() as p:
         r = js("/api/messages/send", "POST", {"patient_id": bq["id"], "channel": "email", "text": "x", "purpose": "free_text"}, ok=False); assert "came back" in (r or {}).get("message", ""), r
         warn.scroll_into_view_if_needed(); snap("11-patient-file-address-came-back")
         pg.goto(BASE + "/crm"); tab("Outbox", "صندوق الإرسال"); pg.wait_for_selector("table.data tbody tr"); pg.locator(f"table.data tr:has-text('{bq['email']}') .chip.red").first.wait_for(); snap("12-outbox-failed-because-the-mail-came-back")
-        pg.goto(f"{BASE}/patients/{bq['id']}"); pg.click("[data-act=email-ok]"); pg.wait_for_selector("[data-box=patient-auto] .banner.warn", state="detached")
+        # confirming the address is now a step with a tick (the list "Addresses to fix" and the patient file use the same actions)
+        pg.goto(f"{BASE}/patients/{bq['id']}"); pg.click("[data-act=fix-confirm]"); pg.check("[data-box=patient-email-fix] input[type=checkbox]"); pg.click("[data-act=fix-confirm-save]")
+        pg.wait_for_selector("[data-box=patient-email-fix].banner.ok"); pg.goto(f"{BASE}/patients/{bq['id']}"); pg.wait_for_timeout(800); assert pg.locator("[data-box=patient-email-fix]").count() == 0
     step("a mail that came back: the patient file says so, sending is refused in a sentence, the outbox shows the failure, staff confirm the address", bounced)
 
     def clean():

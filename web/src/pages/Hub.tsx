@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { SendFromSystem } from './Messaging';
 import QRCode from 'qrcode';
-import { api, cairoDay, makeT, nm, useApp, useLoad, Lang } from '../lib';
+import { api, cairoDay, makeT, nm, srv, useApp, useLoad, Lang } from '../lib';
 import { Err, Field, Modal, PatientPicker } from '../ui/bits';
 import { Col } from '../ui/DataList';
 import { Crud, FieldDef, opts, useRows } from '../ui/Crud';
@@ -83,8 +83,8 @@ export function PlansPage() {
 export function PubShell({ title, sub, lang, setLang, children }: { title: string; sub?: string; lang: Lang; setLang: (l: Lang) => void; children: any }) {
   return <div className="pub" dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}><header><div><b>{title}</b>{sub && <small>{sub}</small>}</div><button className="btn" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}>{lang === 'ar' ? 'English' : 'العربية'}</button></header><main>{children}</main></div>;
 }
-function usePub<T>(path: string) { const [data, setData] = useState<T | null>(null), [err, setErr] = useState(''), [n, setN] = useState(0); useEffect(() => { fetch(path).then(async (r) => (r.ok ? setData(await r.json()) : setErr((await r.json()).message || 'This link is not valid any more'))).catch(() => setErr('No connection')); }, [path, n]); return { data, err, reload: () => setN(n + 1) }; }
-const post = async (path: string, body: any) => { const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.message || 'Failed'); return d; };
+function usePub<T>(path: string) { const [data, setData] = useState<T | null>(null), [err, setErr] = useState(''), [n, setN] = useState(0); useEffect(() => { fetch(path).then(async (r) => (r.ok ? setData(await r.json()) : setErr(srv((await r.json()).message || 'This link is not valid any more')))).catch(() => setErr('No connection')); }, [path, n]); return { data, err, reload: () => setN(n + 1) }; }
+const post = async (path: string, body: any) => { const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(srv(d.message || 'Failed')); return d; };
 
 export function PublicPlan({ token }: { token: string }) {
   const [lang, setLang] = useState<Lang>('ar'), t = makeT(lang), p = usePub<any>(`/api/pub/plan/${token}`), d = p.data;
@@ -102,7 +102,7 @@ export function PublicPortal({ token, base, top, gone }: { token?: string; base?
   if (p.err) return gone ? gone(lang, setLang) : <PubShell title="Dental Hub" lang={lang} setLang={setLang}><div className="banner err">{t(p.err)}</div></PubShell>;
   if (!d) return <PubShell title="Dental Hub" lang={lang} setLang={setLang}><p>{t('Loading')}</p></PubShell>;
   const send = async (kind: string, body: any, done: string) => { try { await post(`${at}/requests`, { kind, body }); setMsg(done); } catch (e: any) { setMsg(e.message); } };
-  const photo = async (f: File) => { const r = await fetch(`${at}/photo`, { method: 'POST', headers: { 'content-type': f.type }, body: f }); setMsg(r.ok ? 'Photo received. Thank you.' : (await r.json()).message); p.reload(); };
+  const photo = async (f: File) => { const r = await fetch(`${at}/photo`, { method: 'POST', headers: { 'content-type': f.type }, body: f }); setMsg(r.ok ? 'Photo received. Thank you.' : srv((await r.json()).message)); p.reload(); };
   return <PubShell title={lang === 'ar' && d.clinic_ar ? d.clinic_ar : d.clinic} sub={`${t('File')} ${d.file_no}`} lang={lang} setLang={setLang}>
     {top?.(lang)}<h1>{t('Hello')} {d.first_name}</h1>{msg && <div className="banner ok" role="status">{t(msg)}</div>}
     <section><h2>{t('Your next visits')}</h2>{d.appointments.length ? d.appointments.map((a: any, i: number) => <div key={i} className="pubrow"><b>{new Date(a.starts_at).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</b><span>{a.doctor} · {a.branch}</span></div>) : <p className="muted">{t('No visit is booked.')}</p>}

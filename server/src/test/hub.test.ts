@@ -50,20 +50,37 @@ test('treatment plan: up to three options with insurance share, patient accepts 
   const hub = (await api(IT, 'GET', '/api/analytics/hub')).data; assert.ok(hub.plans.some((x: any) => x.accepted >= 1));
 });
 
-test('radiology report: only a dentist signs, a signed report is locked and travels with the shared study; referral cannot be delivered without it', async () => {
+test('radiology report: only a dentist signs, a signed report is locked and travels with the shared study', async () => {
+  // a clinic writes and signs its own reports on its own pictures (Module 14); the referral work of a radiology centre is the centre's (next test)
   const r = await api(DOCTOR, 'POST', '/api/r/reports', { patient_id: pid, study_id: studyId, title: 'Panoramic report', findings: 'Restorations on 36 and 46.' }); assert.equal(r.status, 201);
   assert.equal((await api(IT, 'POST', `/api/reports/${r.data.id}/sign`)).status, 403, 'IT is not a dentist');
   assert.equal((await api(DOCTOR, 'POST', `/api/reports/${r.data.id}/sign`)).status, 400, 'no impression yet');
-  const ref = await api(RECEPTION, 'POST', '/api/r/rad-referrals', { patient_id: pid, dentist: 'Dr Sameh Fouad', dentist_phone: '+201001112223', image_type: 'Panoramic', price: 350 }); assert.equal(ref.status, 201);
-  assert.equal((await api(RECEPTION, 'PATCH', `/api/r/rad-referrals/${ref.data.id}`, { status: 'acquired' })).status, 400, 'no pictures attached');
-  assert.equal((await api(RECEPTION, 'PATCH', `/api/r/rad-referrals/${ref.data.id}`, { status: 'reported', study_id: studyId, report_id: r.data.id })).status, 400, 'report not signed');
   await api(DOCTOR, 'PATCH', `/api/r/reports/${r.data.id}`, { impression: 'No active disease seen.' });
   assert.equal((await api(DOCTOR, 'POST', `/api/reports/${r.data.id}/sign`)).data.status, 'signed');
   assert.equal((await api(DOCTOR, 'PATCH', `/api/r/reports/${r.data.id}`, { impression: 'changed' })).status, 400, 'signed report is locked');
-  assert.equal((await api(RECEPTION, 'PATCH', `/api/r/rad-referrals/${ref.data.id}`, { status: 'delivered', study_id: studyId, report_id: r.data.id })).status, 200);
-  const row = (await api(RECEPTION, 'GET', `/api/r/rad-referrals?f_patient=${pid}`)).data.rows.find((x: any) => x.id === ref.data.id); assert.ok(row.reported_at && row.delivered_at && row.number >= 1);
   const token = (await api(DOCTOR, 'POST', `/api/studies/${studyId}/share`, {})).data.token, shared = (await api(null, 'GET', `/api/share/${token}`)).data; assert.ok(shared.reports.some((x: any) => x.impression === 'No active disease seen.' && x.signed_by));
-  const st = (await api(RECEPTION, 'GET', '/api/radiology/stats')).data; assert.ok(st.dentists.some((x: any) => x.dentist === 'Dr Sameh Fouad')); assert.ok(st.totals.referrals >= 1);
+  // the centre's own referral list is not a clinic's
+  const no = await api(RECEPTION, 'POST', '/api/r/rad-referrals', { patient_id: pid, dentist: 'Dr Sameh Fouad', image_type: 'Panoramic', price: 350 }); assert.equal(no.status, 403); assert.equal(no.data.code, 'wrong_organisation_type');
+});
+
+test('radiology centre: a referral needs pictures before "acquired" and a signed report before "reported" and "delivered"; statistics count it', async () => {
+  // run in the sample radiology centre, an organisation of type radiology_centre, with a patient, a picture and a report of the centre's own
+  const C_IT = 'it@nilescan.test', C_DOC = 'dr.radiology@nilescan.test', C_RAD = 'radiographer@nilescan.test';
+  const centre = (await pool.query("select id from organisations where type = 'radiology_centre' and name like 'Nile Scan%'")).rows[0].id;
+  const cp = (await tx({ orgId: centre } as any, (q) => q('select id from patients where deleted_at is null order by file_no limit 1')))[0].id;
+  const st = await api(C_RAD, 'POST', '/api/r/studies', { patient_id: cp, kind: 'panoramic', title: 'Centre panoramic for the referral test' }); assert.equal(st.status, 201, st.txt);
+  assert.equal((await api(C_RAD, 'POST', `/api/studies/${st.data.id}/files`, undefined, { type: 'image/png', data: PNG })).status, 201);
+  const r = await api(C_DOC, 'POST', '/api/r/reports', { patient_id: cp, study_id: st.data.id, title: 'Panoramic report', findings: 'Restorations on 36 and 46.' }); assert.equal(r.status, 201, r.txt);
+  assert.equal((await api(C_IT, 'POST', `/api/reports/${r.data.id}/sign`)).status, 403, 'IT is not a dentist');
+  const ref = await api(C_RAD, 'POST', '/api/r/rad-referrals', { patient_id: cp, dentist: 'Dr Sameh Fouad', dentist_phone: '+201001112223', image_type: 'Panoramic', price: 350 }); assert.equal(ref.status, 201, ref.txt);
+  assert.equal((await api(C_RAD, 'PATCH', `/api/r/rad-referrals/${ref.data.id}`, { status: 'acquired' })).status, 400, 'no pictures attached');
+  assert.equal((await api(C_RAD, 'PATCH', `/api/r/rad-referrals/${ref.data.id}`, { status: 'reported', study_id: st.data.id, report_id: r.data.id })).status, 400, 'report not signed');
+  await api(C_DOC, 'PATCH', `/api/r/reports/${r.data.id}`, { impression: 'No active disease seen.' });
+  assert.equal((await api(C_DOC, 'POST', `/api/reports/${r.data.id}/sign`)).data.status, 'signed');
+  assert.equal((await api(C_RAD, 'PATCH', `/api/r/rad-referrals/${ref.data.id}`, { status: 'delivered', study_id: st.data.id, report_id: r.data.id })).status, 200);
+  const row = (await api(C_RAD, 'GET', `/api/r/rad-referrals?f_patient=${cp}`)).data.rows.find((x: any) => x.id === ref.data.id); assert.ok(row.reported_at && row.delivered_at && row.number >= 1);
+  const sts = (await api(C_IT, 'GET', '/api/radiology/stats')).data; assert.ok(sts.dentists.some((x: any) => x.dentist === 'Dr Sameh Fouad')); assert.ok(sts.totals.referrals >= 1);
+  const clinicAsks = await api(IT, 'GET', '/api/radiology/stats'); assert.equal(clinicAsks.status, 403, 'a clinic has no centre statistics'); assert.equal(clinicAsks.data.code, 'wrong_organisation_type');
 });
 
 test('cephalometric analysis and implant safety check give the right numbers', () => {
@@ -105,32 +122,44 @@ test('case collaboration: pinned comments, a guest link without the patient name
   await api(DOCTOR, 'POST', `/api/links/${one.guests[0].id}/revoke`); assert.equal((await api(null, 'GET', `/api/pub/case/${token}`)).status, 404);
 });
 
-test('lab production: numbered cases, quality check before ready, stage history, remake reason, link from a clinic lab order, statistics', async () => {
-  const prod = (await api(IT, 'GET', '/api/r/lab-products')).data.rows[0];
-  const c = await api(IT, 'POST', '/api/r/lab-cases', { client: 'Test Clinic', patient_ref: 'Case T1', product_id: prod.id, teeth: [11, 21], shade: 'A2' }); assert.equal(c.status, 201);
-  assert.equal((await api(IT, 'PATCH', `/api/r/lab-cases/${c.data.id}`, { stage: 'design' })).status, 200);
-  assert.equal((await api(IT, 'PATCH', `/api/r/lab-cases/${c.data.id}`, { stage: 'ready' })).status, 400, 'quality check missing');
-  assert.equal((await api(IT, 'PATCH', `/api/r/lab-cases/${c.data.id}`, { is_remake: true })).status, 400, 'remake needs a reason');
-  assert.equal((await api(IT, 'PATCH', `/api/r/lab-cases/${c.data.id}`, { stage: 'delivered', qc: { fit: true, shade: true, finish: true } })).status, 200);
-  const row = (await api(IT, 'GET', '/api/r/lab-cases?q=Case%20T1')).data.rows.find((x: any) => x.id === c.data.id);
+test('lab production: numbered cases, quality check before ready, stage history, remake reason, statistics; only in a lab', async () => {
+  // run in the sample dental lab, an organisation of type dental_lab: a clinic has no lab production of its own, it sends orders to a linked lab
+  const LAB = 'it@deltalab.test', labOrg = (await pool.query("select id from organisations where name = 'Delta Dental Lab'")).rows[0].id;
+  const prod = (await api(LAB, 'GET', '/api/r/lab-products')).data.rows[0];
+  const c = await api(LAB, 'POST', '/api/r/lab-cases', { client: 'Test Clinic', patient_ref: 'Case T1', product_id: prod.id, teeth: [11, 21], shade: 'A2' }); assert.equal(c.status, 201);
+  assert.equal((await api(LAB, 'PATCH', `/api/r/lab-cases/${c.data.id}`, { stage: 'design' })).status, 200);
+  assert.equal((await api(LAB, 'PATCH', `/api/r/lab-cases/${c.data.id}`, { stage: 'ready' })).status, 400, 'quality check missing');
+  assert.equal((await api(LAB, 'PATCH', `/api/r/lab-cases/${c.data.id}`, { is_remake: true })).status, 400, 'remake needs a reason');
+  assert.equal((await api(LAB, 'PATCH', `/api/r/lab-cases/${c.data.id}`, { stage: 'delivered', qc: { fit: true, shade: true, finish: true } })).status, 200);
+  const row = (await api(LAB, 'GET', '/api/r/lab-cases?q=Case%20T1')).data.rows.find((x: any) => x.id === c.data.id);
   assert.deepEqual(row.stage_log.map((s: any) => s.stage), ['received', 'design', 'delivered']); assert.ok(row.number > 36 && row.delivered_at && row.due_on && Number(row.price) === Number(prod.price));
-  const order = (await api(IT, 'GET', '/api/r/lab-orders?pageSize=1')).data.rows[0], made = await api(IT, 'POST', `/api/lab-orders/${order.id}/produce`); assert.equal(made.status, 201); assert.equal((await api(IT, 'POST', `/api/lab-orders/${order.id}/produce`)).status, 400);
-  const st = (await api(IT, 'GET', '/api/labprod/stats')).data; assert.ok(st.totals.cases >= 38 && st.totals.remakes >= 1 && st.totals.on_time >= 1); assert.ok(st.clients.some((x: any) => x.client === 'Test Clinic'));
-  assert.equal((await api(RECEPTION, 'GET', '/api/r/lab-cases')).status, 403); assert.equal((await api(OTHER, 'GET', '/api/r/lab-cases?q=Case%20T1')).data.total, 0, 'another lab sees only its own cases');
+  const st = (await api(LAB, 'GET', '/api/labprod/stats')).data; assert.ok(st.totals.cases >= 37 && st.totals.remakes >= 1 && st.totals.on_time >= 1); assert.ok(st.clients.some((x: any) => x.client === 'Test Clinic'));
+  // a clinic: no lab production screens, and the old "make my own order a case" address is retired; the order goes to a linked lab instead
+  const order = (await api(IT, 'GET', '/api/r/lab-orders?pageSize=1')).data.rows[0], made = await api(IT, 'POST', `/api/lab-orders/${order.id}/produce`); assert.equal(made.status, 403); assert.equal(made.data.code, 'wrong_organisation_type');
+  for (const who of [IT, RECEPTION, OTHER]) { const r = await api(who, 'GET', '/api/r/lab-cases'); assert.equal(r.status, 403, who); assert.equal(r.data.code, 'wrong_organisation_type'); }
+  // and the wall: read from another organisation, the lab's case does not exist
+  const other = (await pool.query("select id from organisations where name = 'Delta Dental Clinic'")).rows[0].id;
+  assert.equal((await tx({ orgId: other } as any, (q) => q('select id from lab_cases where id = $1', [c.data.id]))).length, 0); assert.equal((await tx({ orgId: labOrg } as any, (q) => q('select id from lab_cases where id = $1', [c.data.id]))).length, 1);
 });
 
-test('faculty: steps are signed in order by a supervisor who is a dentist, the case completes with a grade, progress and dean report count it', async () => {
-  const level = `Test level ${Date.now()}`, st = await api(IT, 'POST', '/api/r/fac-students', { name: 'Test Student', level }); const rq = await api(IT, 'POST', '/api/r/fac-requirements', { department: 'Endodontics', title: 'Test requirement', quota: 2, level, steps: ['Access', 'Length', 'Obturation'] });
-  const c = await api(IT, 'POST', '/api/r/fac-cases', { student_id: st.data.id, requirement_id: rq.data.id, patient_id: pid }); assert.equal(c.status, 201);
-  assert.equal((await api(DOCTOR, 'POST', `/api/faculty/cases/${c.data.id}/sign`, { step: 1 })).status, 400, 'step 1 must be signed first');
-  assert.equal((await api(IT, 'POST', `/api/faculty/cases/${c.data.id}/sign`, { step: 0 })).status, 403, 'IT is not a dentist');
-  assert.equal((await api(RECEPTION, 'POST', `/api/faculty/cases/${c.data.id}/sign`, { step: 0 })).status, 403);
-  assert.equal((await api(DOCTOR, 'POST', `/api/faculty/cases/${c.data.id}/sign`, { step: 0, grade: 80 })).data.status, 'in_progress');
-  assert.equal((await api(DOCTOR, 'POST', `/api/faculty/cases/${c.data.id}/sign`, { step: 0, grade: 80 })).status, 400, 'already signed');
-  await api(DOCTOR, 'POST', `/api/faculty/cases/${c.data.id}/sign`, { step: 1, grade: 90 }); assert.equal((await api(DOCTOR, 'POST', `/api/faculty/cases/${c.data.id}/sign`, { step: 2, grade: 100 })).data.status, 'completed');
-  const row = (await api(IT, 'GET', `/api/r/fac-cases?f_student=${st.data.id}`)).data.rows[0]; assert.equal(Number(row.grade), 90); assert.equal(row.status, 'completed');
-  const pr = (await api(IT, 'GET', `/api/faculty/progress?student=${st.data.id}`)).data.find((x: any) => x.requirement_id === rq.data.id); assert.deepEqual([pr.done, pr.quota], [1, 2]);
-  const dean = (await api(IT, 'GET', '/api/faculty/dean')).data; assert.ok(dean.behind.some((x: any) => x.student === 'Test Student' && x.level === level && x.percent === 50)); assert.ok(dean.supervisors.length >= 1);
+test('faculty: steps are signed in order by a supervisor who is a dentist, the case completes with a grade, progress and dean report count it; only in a faculty', async () => {
+  // run in the sample faculty, an organisation of type faculty, with its own staff, a student of the test and a patient of the faculty
+  const F_IT = 'it@nilefaculty.test', SUP = 'sup.endo.a@nilefaculty.test', SCREEN = 'screening@nilefaculty.test';
+  const facOrg = (await pool.query("select id from organisations where type = 'faculty'")).rows[0].id;
+  const fp = (await tx({ orgId: facOrg } as any, (q) => q('select id from patients where deleted_at is null order by file_no limit 1')))[0].id;
+  const level = `Test level ${Date.now()}`, st = await api(F_IT, 'POST', '/api/r/fac-students', { name: 'Test Student', level, grp: 'A' }); assert.equal(st.status, 201, st.txt);
+  const rq = await api(F_IT, 'POST', '/api/r/fac-requirements', { department: 'Endodontics', title: 'Test requirement', quota: 2, level, steps: ['Access', 'Length', 'Obturation'] }); assert.equal(rq.status, 201, rq.txt);
+  const c = await api(F_IT, 'POST', '/api/r/fac-cases', { student_id: st.data.id, requirement_id: rq.data.id, patient_id: fp }); assert.equal(c.status, 201, c.txt);
+  assert.equal((await api(SUP, 'POST', `/api/faculty/cases/${c.data.id}/sign`, { step: 1 })).status, 400, 'step 1 must be signed first');
+  assert.equal((await api(F_IT, 'POST', `/api/faculty/cases/${c.data.id}/sign`, { step: 0 })).status, 403, 'IT is not a dentist');
+  assert.equal((await api(SCREEN, 'POST', `/api/faculty/cases/${c.data.id}/sign`, { step: 0 })).status, 403, 'the screening clinic does not sign steps');
+  const fromClinic = await api(DOCTOR, 'POST', `/api/faculty/cases/${c.data.id}/sign`, { step: 0 }); assert.equal(fromClinic.status, 403, 'a clinic dentist has no faculty screens'); assert.equal(fromClinic.data.code, 'wrong_organisation_type');
+  assert.equal((await api(SUP, 'POST', `/api/faculty/cases/${c.data.id}/sign`, { step: 0, grade: 80 })).data.status, 'in_progress');
+  assert.equal((await api(SUP, 'POST', `/api/faculty/cases/${c.data.id}/sign`, { step: 0, grade: 80 })).status, 400, 'already signed');
+  await api(SUP, 'POST', `/api/faculty/cases/${c.data.id}/sign`, { step: 1, grade: 90 }); assert.equal((await api(SUP, 'POST', `/api/faculty/cases/${c.data.id}/sign`, { step: 2, grade: 100 })).data.status, 'completed');
+  const row = (await api(F_IT, 'GET', `/api/r/fac-cases?f_student=${st.data.id}`)).data.rows[0]; assert.equal(Number(row.grade), 90); assert.equal(row.status, 'completed');
+  const pr = (await api(F_IT, 'GET', `/api/faculty/progress?student=${st.data.id}`)).data.find((x: any) => x.requirement_id === rq.data.id); assert.deepEqual([pr.done, pr.quota], [1, 2]);
+  const dean = (await api(F_IT, 'GET', '/api/faculty/dean')).data; assert.ok(dean.behind.some((x: any) => x.student === 'Test Student' && x.level === level && x.percent === 50)); assert.ok(dean.supervisors.length >= 1);
 });
 
 test('patient portal: a private link shows the first name only, takes requests and a photo check in, lets the patient accept a plan, and is closed to other tokens', async () => {

@@ -1,0 +1,136 @@
+name: Windows install check
+
+# Tries the one click Windows installer on a real Windows machine. GitHub gives these machines free of charge to public
+# repositories, so nothing is bought and no secret is needed.
+# Start it by hand: the "Actions" tab of the repository, "Windows install check", "Run workflow".
+# It also runs by itself when one of the installer files changes.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'install-windows.cmd'
+      - 'update-windows.cmd'
+      - 'uninstall-windows.cmd'
+      - 'scripts/install-windows.ps1'
+      - 'scripts/install.mjs'
+      - '.github/workflows/windows-install.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: powershell   # Windows PowerShell 5.1, the one a clinic computer has (not the newer "pwsh")
+    env:
+      DH_SCRIPT: 'C:\Program Files\DentalHub\current\scripts\install.mjs'
+      DH_URL: 'http://127.0.0.1:4300'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Lint the PowerShell script (PSScriptAnalyzer)
+        run: |
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+          $found = Invoke-ScriptAnalyzer -Path scripts/install-windows.ps1 -ExcludeRule PSAvoidUsingWriteHost
+          $found | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+          if ($found | Where-Object { $_.Severity -eq 'Error' -or $_.Severity -eq 'ParseError' }) { throw 'PSScriptAnalyzer found errors' }
+
+      - name: Install (unattended, sample data, this computer only)
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-windows.ps1 -Unattended -SampleData -NoFirewall
+          if ($LASTEXITCODE -ne 0) { throw "the installer ended with code $LASTEXITCODE" }
+
+      - name: The startup task exists and is run by Local Service, not by SYSTEM
+        run: |
+          $task = Get-ScheduledTask -TaskName DentalHub
+          $task.Principal | Format-List UserId, LogonType, RunLevel | Out-String | Write-Host
+          $task.Settings | Format-List RestartCount, RestartInterval, ExecutionTimeLimit, DisallowStartIfOnBatteries, StartWhenAvailable | Out-String | Write-Host
+          $task.Triggers | Format-List | Out-String | Write-Host
+          if ($task.Principal.UserId -notmatch 'LOCAL SERVICE|LocalService|S-1-5-19') { throw "wrong account: $($task.Principal.UserId)" }
+          if ($task.Settings.RestartCount -lt 100) { throw 'the task does not restart on failure' }
+
+      - name: The app answers, and the sample login works
+        run: |
+          $h = Invoke-RestMethod "$env:DH_URL/api/health"
+          $h | ConvertTo-Json -Depth 4 | Write-Host
+          if (-not $h.ok) { throw 'health says not ok' }
+          $r = Invoke-WebRequest -UseBasicParsing -Method Post -ContentType 'application/json' -Body '{"email":"it@smilepoint.test","password":"Demo@2026"}' "$env:DH_URL/api/auth/login"
+          Write-Host "login answered $($r.StatusCode)"
+          if ($r.StatusCode -ne 200 -and $r.StatusCode -ne 201) { throw 'the sample login was refused' }
+          $page = Invoke-WebRequest -UseBasicParsing "$env:DH_URL/"
+          if ($page.Content -notmatch '<div id="root"') { throw 'the web app page did not come back' }
+
+      - name: The data folder is closed to ordinary users, and the service wrote nothing into Program Files
+        run: |
+          icacls 'C:\ProgramData\DentalHub' | Write-Host
+          $acl = (icacls 'C:\ProgramData\DentalHub') -join ' '
+          if ($acl -match 'BUILTIN\\Users') { throw 'ordinary users can read the data folder' }
+          Get-ChildItem 'C:\ProgramData\DentalHub' | Format-Table Name, LastWriteTime | Out-String | Write-Host
+          if (Test-Path 'C:\Program Files\DentalHub\current\server\data') { throw 'data was written into the program folder' }
+
+      - name: Clean stop (the database must say "shut down"), then start again as Windows does at startup
+        run: |
+          node $env:DH_SCRIPT stop
+          if ($LASTEXITCODE -ne 0) { throw 'stop failed' }
+          $state = node $env:DH_SCRIPT dbstate
+          Write-Host "database state on disk: $state"
+          Get-Content 'C:\ProgramData\DentalHub\run\last-stop.json' | Write-Host
+          if ($state -ne 'shut down') { throw "the database was not closed cleanly: $state" }
+          if (Get-Process postgres -ErrorAction SilentlyContinue) { throw 'database processes are still running' }
+          Start-ScheduledTask -TaskName DentalHub
+          node $env:DH_SCRIPT health --wait 300
+          if ($LASTEXITCODE -ne 0) { throw 'it did not come back after the start' }
+
+      - name: Crash of the app (its process is killed), the wrapper must bring it back
+        run: |
+          $server = Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'dist\\main\.js' }
+          if (-not $server) { throw 'the server process was not found' }
+          $server | ForEach-Object { Write-Host "killing server process $($_.ProcessId)"; Stop-Process -Id $_.ProcessId -Force }
+          Start-Sleep -Seconds 5
+          node $env:DH_SCRIPT health --wait 300
+          if ($LASTEXITCODE -ne 0) { throw 'the app did not come back after its process was killed' }
+          Select-String -Path 'C:\ProgramData\DentalHub\logs\service.log' -Pattern '\[service\]' | Select-Object -Last 12 | ForEach-Object { $_.Line } | Write-Host
+
+      - name: Update to the same folder (backup first, new release, health check)
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-windows.ps1 -Action update -Unattended
+          if ($LASTEXITCODE -ne 0) { throw "the update ended with code $LASTEXITCODE" }
+          Get-ChildItem 'C:\ProgramData\DentalHub\backups' | Format-Table Name | Out-String | Write-Host
+          Get-ChildItem 'C:\Program Files\DentalHub\releases' | Format-Table Name | Out-String | Write-Host
+          if (-not (Get-ChildItem 'C:\ProgramData\DentalHub\backups')) { throw 'no backup was made before the update' }
+          $h = Invoke-RestMethod "$env:DH_URL/api/health"
+          if (-not $h.ok) { throw 'health says not ok after the update' }
+
+      - name: Uninstall keeps the data folder
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-windows.ps1 -Action uninstall -Unattended
+          if ($LASTEXITCODE -ne 0) { throw "the uninstaller ended with code $LASTEXITCODE" }
+          if (Test-Path 'C:\Program Files\DentalHub') { throw 'the program folder is still there' }
+          if (Get-ScheduledTask -TaskName DentalHub -ErrorAction SilentlyContinue) { throw 'the task is still there' }
+          if (-not (Test-Path 'C:\ProgramData\DentalHub\config.json')) { throw 'the data folder was removed' }
+          if (-not (Test-Path 'C:\ProgramData\DentalHub\pg\PG_VERSION')) { throw 'the database was removed' }
+          Write-Host 'program removed, data kept'
+
+      - name: Collect the logs
+        if: always()
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\dh-logs" | Out-Null
+          Copy-Item -Path 'C:\ProgramData\DentalHub\logs\*' -Destination "$env:RUNNER_TEMP\dh-logs" -ErrorAction SilentlyContinue
+          Copy-Item -Path "$env:TEMP\dental-hub-*.log" -Destination "$env:RUNNER_TEMP\dh-logs" -ErrorAction SilentlyContinue
+          Copy-Item -Path 'C:\ProgramData\DentalHub\run\*.json' -Destination "$env:RUNNER_TEMP\dh-logs" -ErrorAction SilentlyContinue
+          Get-ChildItem "$env:RUNNER_TEMP\dh-logs" | Format-Table Name, Length | Out-String | Write-Host
+
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dental-hub-windows-install-logs
+          path: ${{ runner.temp }}/dh-logs
+          if-no-files-found: warn

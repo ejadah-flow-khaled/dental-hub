@@ -1,0 +1,16 @@
+/* Radiology centre link on the hub: referral form, facts, state steps, result. Uses the brand tokens of styles.css. */
+.radbox{gap:8px}
+.radform{display:flex;flex-direction:column;gap:10px;font-size:13.5px}
+.radfacts{display:grid;grid-template-columns:max-content 1fr;gap:5px 14px;margin:0;font-size:13.5px}
+.radfacts dt{color:var(--muted)}.radfacts dd{margin:0;overflow-wrap:anywhere}
+.radfiles{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;max-height:180px;overflow:auto}
+.radsteps{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;padding:0;font-size:12.5px}
+.radsteps li{padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:var(--surface)}
+.radsteps li.done{border-color:var(--accent);color:var(--accent)}
+.radsteps li.now{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.radresult{display:flex;flex-direction:column;gap:8px;margin:10px 0;border:1px solid var(--line);border-radius:10px;padding:10px}
+.radresult .photothumb{display:block}.radresult .photothumb img{width:100%;height:100%;object-fit:cover}
+.radtext{white-space:pre-wrap;margin:4px 0}
+.radacts{flex-wrap:wrap;gap:6px}
+.radprice{gap:6px}.radprice .input{max-width:130px}
+.radsent{display:flex;flex-direction:column;gap:10px;padding:12px 14px}

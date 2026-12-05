@@ -4,7 +4,7 @@
  * Contacts, bite and thickness are not checked anywhere, and the screen says so.
  */
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { api, cairoDay, useApp } from '../lib';
+import { api, cairoDay, srv, useApp } from '../lib';
 import { Err, Field } from '../ui/bits';
 import type { Marks } from './Viewer3D';
 const Viewer3D = lazy(() => import('./Viewer3D'));
@@ -40,7 +40,7 @@ export function CadStudio({ design, onClose }: { design: any; onClose: (saved: b
   const exportIt = async () => { const did = await save(); if (!did) return; try { const r = await api(`/api/designs/${did}/export`, { method: 'POST' }); setExportsLog(r.exports); down(URL.createObjectURL(new Blob([JSON.stringify(r.prescription, null, 2)], { type: 'application/json' })), `prescription-${r.prescription.patient_file_no}.json`); down(`/api/files/${design.file_id}`, design.file_name ?? 'scan.stl'); setMsg('The scan and the prescription were downloaded. Send both files to the lab.'); } catch (e: any) { setErr(e.message); } };
   const toLab = async () => { const did = await save(); if (!did) return; try { await api('/api/r/lab-orders', { method: 'POST', body: { patient_id: design.patient_id, item: title || 'Restoration from scan', note: `Digital prescription. Margin points: ${m.margin.length}. ${notes}`.slice(0, 500) } }); setMsg('A lab order was created. Open Lab Orders to choose the lab and the due date.'); } catch (e: any) { setErr(e.message); } };
   const upload = async (f: File) => { const ext = (f.name.split('.').pop() || '').toLowerCase(); if (!MIME[ext]) { setErr('A design file must be an STL, PLY, OBJ or GLB file'); return; } const did = await save(); if (!did) return; setBusy(true); setErr('');
-    try { const { study_id } = await api(`/api/designs/${did}/files-study`, { method: 'POST' }); const r = await fetch(`/api/studies/${study_id}/files`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': MIME[ext], 'x-file-name': encodeURIComponent(f.name) }, body: f }); const up = await r.json(); if (!r.ok) throw new Error(up.message || 'Upload failed');
+    try { const { study_id } = await api(`/api/designs/${did}/files-study`, { method: 'POST' }); const r = await fetch(`/api/studies/${study_id}/files`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': MIME[ext], 'x-file-name': encodeURIComponent(f.name) }, body: f }); const up = await r.json(); if (!r.ok) throw new Error(srv(up.message || 'Upload failed'));
       setVersions((await api(`/api/designs/${did}/versions`, { method: 'POST', body: { file_id: up.id, note: vnote } })).versions); setVnote(''); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
   const propose = async () => { setErr(''); setMsg(''); if (!tooth) { setErr('Choose the tooth number first'); return; } if (m.margin.length < 3) { setErr('Mark at least 3 margin points around the preparation first'); return; }
     try { const r = await api('/api/cad/propose', { method: 'POST', body: { margin: m.margin, direction: m.direction, tooth } }); setProp(r); setAdj(NO_ADJUST); setForKey(markKey(m)); } catch (e: any) { setErr(e.message); } };
@@ -49,7 +49,7 @@ export function CadStudio({ design, onClose }: { design: any; onClose: (saved: b
   const crownName = () => `crown-${prop?.tooth}-shape-proposal.stl`;
   const downloadCrown = () => { setErr(''); const b = crownStl(); if (b) down(URL.createObjectURL(new Blob([b], { type: 'model/stl' })), crownName()); };
   const crownToLab = async () => { setErr(''); setMsg(''); const b = crownStl(); if (!b) return; const did = await save(); if (!did) return; setBusy(true);
-    try { const { study_id } = await api(`/api/designs/${did}/files-study`, { method: 'POST' }); const r = await fetch(`/api/studies/${study_id}/files`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'model/stl', 'x-file-name': encodeURIComponent(crownName()) }, body: b }); const up = await r.json(); if (!r.ok) throw new Error(up.message || 'Upload failed');
+    try { const { study_id } = await api(`/api/designs/${did}/files-study`, { method: 'POST' }); const r = await fetch(`/api/studies/${study_id}/files`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'model/stl', 'x-file-name': encodeURIComponent(crownName()) }, body: b }); const up = await r.json(); if (!r.ok) throw new Error(srv(up.message || 'Upload failed'));
       const vs = (await api(`/api/designs/${did}/versions`, { method: 'POST', body: { file_id: up.id, note: `Crown shape proposal, tooth ${prop.tooth}, from the generic tooth library. Contacts, bite and thickness are not checked.` } })).versions; setVersions(vs);
       await api('/api/r/lab-orders', { method: 'POST', body: { patient_id: design.patient_id, item: (title || `Crown ${prop.tooth}`).slice(0, 120), teeth: [Number(prop.tooth)], note: `Digital prescription with a crown shape proposal: design file version ${vs.length} (${crownName()}). Rule based shape from a generic tooth library. Contacts, bite and thickness are not checked. Margin points: ${m.margin.length}. ${notes}`.slice(0, 500) } });
       setMsg('The crown file was added as a design file version and a lab order was created. Open Lab Orders to choose the lab and the due date.'); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };

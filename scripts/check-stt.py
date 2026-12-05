@@ -36,7 +36,7 @@ with sync_playwright() as p:
     def settings():
         js(it, "/api/ai/transcribe/settings", "PUT", {"browser_fallback": True})
         it.goto(BASE + "/settings"); it.wait_for_selector(".page .tabs"); it.click(".page .tabs button >> nth=4"); it.wait_for_selector("[data-speech=settings]"); facts["settings panel"] = it.locator("[data-speech=settings] .banner").inner_text()[:160]; snap(it, f"1-settings-{EXPECT}")
-        box = it.locator("[data-speech=settings] input[type=checkbox]"); assert box.is_checked(); box.click(); it.wait_for_selector("[data-speech=settings] .chip.green"); assert js(it, "/api/ai/transcribe")["browser_fallback"] is False
+        box = it.locator("[data-speech=fallback]"); assert box.is_checked(); box.click(); it.wait_for_selector("[data-speech=settings] .chip.green"); assert js(it, "/api/ai/transcribe")["browser_fallback"] is False
     step("IT: the clinic profile tab shows what is installed and holds the fallback switch", settings)
     if EXPECT == "installed":
         def dictate():

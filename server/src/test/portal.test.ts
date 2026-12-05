@@ -44,8 +44,8 @@ const account = async (patientId: string) => (await asA((q) => q('select * from 
 
 before(async () => {
   app = await createApp(); await app.listen(0); base = `http://127.0.0.1:${app.getHttpServer().address().port}`;
-  const orgs = (await pool.query("select id, name, portal_code from organisations where name like 'Smile%' or name like 'Delta%'")).rows;
-  orgA = orgs.find((o) => o.name.startsWith('Smile')).id; codeA = orgs.find((o) => o.name.startsWith('Smile')).portal_code; orgB = orgs.find((o) => o.name.startsWith('Delta')).id; codeB = orgs.find((o) => o.name.startsWith('Delta')).portal_code;
+  const orgs = (await pool.query("select id, name, portal_code from organisations where name like 'Smile%' or name = 'Delta Dental Clinic'")).rows;
+  orgA = orgs.find((o) => o.name.startsWith('Smile')).id; codeA = orgs.find((o) => o.name.startsWith('Smile')).portal_code; orgB = orgs.find((o) => o.name === 'Delta Dental Clinic').id; codeB = orgs.find((o) => o.name.startsWith('Delta')).portal_code;
   branches = (await staff(IT, 'GET', '/api/me')).data.branches.map((b: any) => b.id);
   portalLimit.max = 100000;   // every call here comes from one address; the limit has its own test below
   PORTAL_RULES.answerFloorMs = 0;   // the floor under every answer has its own test below; without it the other tests run faster

@@ -2,6 +2,7 @@ import { ReactNode, useState } from 'react';
 import { addDays, api, cairoDay, fmtDateTime, money, nm, useApp, useLoad } from '../lib';
 import { Crud, FieldDef, opts } from '../ui/Crud';
 import { Err } from '../ui/bits';
+import { tabsFor, useOrgRules } from '../orgtypes';
 
 const n = (v: any) => Number(v) || 0, fmt = (v: number) => (Math.abs(v) >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : Math.abs(v) >= 1e4 ? `${Math.round(v / 1e3)}K` : Math.round(v).toLocaleString('en-US'));
 /** Charts drawn by this project in plain SVG. No chart library. */
@@ -20,9 +21,10 @@ const Card = ({ title, children, wide, legend }: { title: string; children: Reac
 export const Kpi = ({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: string }) => <div className="card"><div className="muted">{label}</div><div className="big num" style={{ color: tone }}>{value}</div>{sub && <div className="muted" style={{ fontSize: 12 }}>{sub}</div>}</div>;
 
 export function AnalyticsPage() {
-  const { t, lang, branch } = useApp(), [tab, setTab] = useState<'clinic' | 'hub'>('clinic'), hub = useLoad<any>(tab === 'hub' ? '/api/analytics/hub' : null);
+  // a lab keeps no patients, so it gets only the hub numbers; the list on the server (core/orgtypes.ts) decides
+  const { t, lang, branch, me } = useApp(), rules = useOrgRules(me.org?.id), clinicOk = tabsFor(rules, 'analytics', ['clinic']).length > 0, [tab0, setTab] = useState<'clinic' | 'hub'>('clinic'), tab = clinicOk ? tab0 : 'hub', hub = useLoad<any>(rules && tab === 'hub' ? '/api/analytics/hub' : null);
   const today = cairoDay(), [from, setFrom] = useState(`${Number(today.slice(0, 4)) - 1}-${today.slice(5, 7)}-01`), [to, setTo] = useState(today);
-  const { data: d, error } = useLoad<any>(`/api/analytics?from=${from}&to=${to}&branch=${branch}`);
+  const { data: d, error } = useLoad<any>(clinicOk ? `/api/analytics?from=${from}&to=${to}&branch=${branch}` : null, [clinicOk]);
   const L = (r: any) => (lang === 'ar' && r.label_ar) || t(r.label), sum = (rows: any[] = []) => rows.reduce((s, r) => s + n(r.value), 0), by = (rows: any[] = [], months: string[]) => months.map((m) => n(rows.find((r) => r.label === m)?.value));
   if (error) return <div className="page"><Err msg={error} /></div>;
   const months: string[] = d ? [...new Set<string>([...(d.revenue_by_month ?? []), ...(d.appointments_by_month ?? [])].map((r: any) => r.label))].sort() : [];
@@ -32,7 +34,7 @@ export function AnalyticsPage() {
     <div className="page">
       <div className="row"><h1 className="grow">{t('Analytics')}</h1><div className="filterchips">{[[30, '30 days'], [90, '90 days'], [365, '12 months']].map(([k, l]) => <button key={k} onClick={() => preset(k as number)}>{t(l as string)}</button>)}</div>
         <label className="row muted" style={{ gap: 4 }}>{t('From')}<input className="input num" type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label><label className="row muted" style={{ gap: 4 }}>{t('To')}<input className="input num" type="date" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} /></label><button className="btn noprint" onClick={() => window.print()}>{t('Print')}</button></div>
-      <div className="tabs" role="tablist"><button role="tab" aria-selected={tab === 'clinic'} onClick={() => setTab('clinic')}>{t('Clinic')}</button><button role="tab" data-act="analytics-hub" aria-selected={tab === 'hub'} onClick={() => setTab('hub')}>{t('Hub')}</button></div>
+      <div className="tabs" role="tablist">{clinicOk && <button role="tab" aria-selected={tab === 'clinic'} onClick={() => setTab('clinic')}>{t('Clinic')}</button>}<button role="tab" data-act="analytics-hub" aria-selected={tab === 'hub'} onClick={() => setTab('hub')}>{t('Hub')}</button></div>
       {tab === 'hub' && (!hub.data ? <div className="muted">{hub.error ? t(hub.error) : t('Loading')}</div> : (() => { const h = hub.data, pct = (a: number, b: number) => (b ? Math.round((100 * a) / b) : 0), presented = h.plans.reduce((s: number, r: any) => s + r.presented, 0), accepted = h.plans.reduce((s: number, r: any) => s + r.accepted, 0), aiTotal = h.ai.reduce((s: number, r: any) => s + r.accepted + r.rejected, 0), aiAcc = h.ai.reduce((s: number, r: any) => s + r.accepted, 0); return <>
         <div className="cards"><Kpi label={t('Treatment plans accepted')} value={`${pct(accepted, presented)}%`} sub={`${accepted} / ${presented}`} /><Kpi label={t('AI suggestions accepted')} value={`${pct(aiAcc, aiTotal)}%`} sub={`${aiAcc} / ${aiTotal} ${t('reviewed')}`} />
           <Kpi label={t('Lab cases delivered on time')} value={`${pct(h.lab.on_time, h.lab.delivered)}%`} sub={`${h.lab.on_time} / ${h.lab.delivered}`} /><Kpi label={t('Lab remake rate')} value={`${pct(h.lab.remakes, h.lab.cases)}%`} sub={`${h.lab.remakes} / ${h.lab.cases}`} />
@@ -74,7 +76,7 @@ export function TasksPanel({ onClose }: { onClose: () => void }) {
       columns={[{ key: 'status', label: '', sortable: false, render: (r) => <input type="checkbox" aria-label={t('done')} checked={r.status === 'done'} onClick={(e) => e.stopPropagation()} onChange={() => done(r)} /> }, { key: 'title', label: t('Task'), render: (r) => <b style={{ whiteSpace: 'normal' }}>{r.title}</b> }, { key: 'assignee', label: t('Assigned to') },
         { key: 'due_on', label: t('Due date'), render: (r) => r.due_on ? <span className="num" style={r.overdue ? { color: 'var(--danger)', fontWeight: 600 } : undefined}>{cairoDay(r.due_on)}</span> : '' }, { key: 'priority', label: t('Priority'), render: (r) => <span className={`chip ${r.priority === 'high' ? 'red' : ''}`}>{t(r.priority)}</span> }]} /></div>;
 }
-const ALERT: Record<string, string> = { late_lab_order: 'Late lab order', low_stock: 'Reorder now', expense_due: 'Expense overdue', approval_waiting: 'Insurer has not answered', approval_expiring: 'Approval expires soon', task_due: 'Task due' };
+const ALERT: Record<string, string> = { late_lab_order: 'Late lab order', low_stock: 'Reorder now', expense_due: 'Expense overdue', approval_waiting: 'Insurer has not answered', approval_expiring: 'Approval expires soon', task_due: 'Task due', rad_result: 'Radiology result arrived' };
 export function AlertsPanel({ onClose, go }: { onClose: () => void; go: (path: string) => void }) {
   const { t, lang, branch } = useApp(); const { data } = useLoad<any[]>(`/api/alerts?branch=${branch}`);
   return <div className="drawer narrow" role="dialog" aria-label={t('Alerts')}><div className="row"><h2 className="grow">{t('Alerts')}</h2><button className="btn" onClick={onClose}>{t('Close')}</button></div>

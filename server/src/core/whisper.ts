@@ -179,6 +179,16 @@ export type Heard = { text: string; language: Lang; seconds: number; windows: nu
 
 const argmax = (a: Float32Array, allow?: (i: number) => boolean): number => { let b = -1, v = -Infinity; for (let i = 0; i < a.length; i++) if (a[i] > v && (!allow || allow(i))) { v = a[i]; b = i; } return b; };
 
+/**
+ * True when a short text is only a piece of the hint words: on a near silent stretch a model given hint words can "hear" them
+ * (measured: a one second tail gave the word "Dental" from the English hint). Such a text is dropped.
+ */
+export function echoOfHint(text: string, hint?: string): boolean {
+  if (!hint) return false;
+  const norm = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+  const t = norm(text); return !!t && t.split(' ').length <= 3 && ` ${norm(hint)} `.includes(` ${t} `);
+}
+
 /** Drops a tail in which the same few tokens go round and round (a known way these networks fail on noise). */
 export function dropLoop(ids: number[]): { ids: number[]; looped: boolean } {
   for (let len = 1; len <= 12; len++) {
@@ -221,7 +231,7 @@ export async function transcribe(model: SpeechModel, sound: Float32Array, langua
       if (n % 16 === 15 && dropLoop(ids).looped) break;
     }
     const text = tk.decode(dropLoop(ids).ids, c.eos).replace(/\s+/g, ' ').trim();
-    if (text) texts.push(text);
+    if (text && !echoOfHint(text, hint)) texts.push(text);
     onProgress?.(++done, windows.length);
   }
   return { text: texts.join(' '), language: lang ?? known[0], seconds: Math.round((sound.length / RATE) * 10) / 10, windows: windows.length, skipped_silent: silent, ms: Date.now() - t0 };
@@ -237,16 +247,31 @@ export function folderProblem(dir: string): string | null {
   if (!fs.existsSync(dir)) return 'the model folder is not there';
   if (!firstFile(dir, ENCODER_FILES)) return 'the encoder file is missing';
   if (!firstFile(dir, DECODER_FILES)) return 'the decoder file is missing';
-  for (const f of ['config.json', 'generation_config.json', 'vocab.json']) if (!fs.existsSync(path.join(dir, f))) return `the file ${f} is missing`;
+  for (const f of ['config.json', 'generation_config.json']) if (!fs.existsSync(path.join(dir, f))) return `the file ${f} is missing`;
+  if (!fs.existsSync(path.join(dir, 'vocab.json')) && !fs.existsSync(path.join(dir, 'tokenizer.json'))) return 'the tokenizer (vocab.json or tokenizer.json) is missing';
   return null;
 }
 const json = (p: string) => JSON.parse(fs.readFileSync(p, 'utf8'));
 
 /** Reads the settings and the token list of a model folder. */
+/**
+ * The tokenizer comes either as vocab.json, added_tokens.json and merges.txt (the older exports, such as Whisper small),
+ * or as one tokenizer.json (newer exports, such as Whisper large-v3-turbo). Both give the same three lists.
+ */
+export function tokenizerFiles(dir: string): { vocab: Record<string, number>; added: Record<string, number>; merges: string[] } {
+  if (fs.existsSync(path.join(dir, 'vocab.json'))) {
+    const added = fs.existsSync(path.join(dir, 'added_tokens.json')) ? json(path.join(dir, 'added_tokens.json')) : {};
+    const merges = fs.existsSync(path.join(dir, 'merges.txt')) ? fs.readFileSync(path.join(dir, 'merges.txt'), 'utf8').split('\n') : [];
+    return { vocab: json(path.join(dir, 'vocab.json')), added, merges };
+  }
+  const t = json(path.join(dir, 'tokenizer.json')), added: Record<string, number> = {};
+  for (const a of t.added_tokens ?? []) if (typeof a?.content === 'string' && typeof a?.id === 'number') added[a.content] = a.id;
+  // merges are written either as "a b" or, in newer files, as ["a", "b"]
+  const merges = (t.model?.merges ?? []).map((m: string | string[]) => (Array.isArray(m) ? m.join(' ') : m));
+  return { vocab: t.model?.vocab ?? {}, added, merges };
+}
 export function readConfig(dir: string): { config: SpeechConfig; tokenizer: Tokenizer } {
-  const cfg = json(path.join(dir, 'config.json')), gen = json(path.join(dir, 'generation_config.json')), vocab = json(path.join(dir, 'vocab.json'));
-  const added = fs.existsSync(path.join(dir, 'added_tokens.json')) ? json(path.join(dir, 'added_tokens.json')) : {};
-  const merges = fs.existsSync(path.join(dir, 'merges.txt')) ? fs.readFileSync(path.join(dir, 'merges.txt'), 'utf8').split('\n') : [];
+  const cfg = json(path.join(dir, 'config.json')), gen = json(path.join(dir, 'generation_config.json')), { vocab, added, merges } = tokenizerFiles(dir);
   const tokenizer = new Tokenizer(vocab, added, merges), need = (name: string, v: unknown): number => { if (typeof v !== 'number') throw new Error(`The speech model settings have no "${name}"`); return v; };
   const langs: Partial<Record<Lang, number>> = {};
   for (const l of ['en', 'ar'] as Lang[]) { const i = gen.lang_to_id?.[`<|${l}|>`] ?? tokenizer.id(`<|${l}|>`); if (typeof i === 'number') langs[l] = i; }

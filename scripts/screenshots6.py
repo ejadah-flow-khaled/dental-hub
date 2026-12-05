@@ -11,7 +11,7 @@ with sync_playwright() as p:
         pg.goto(BASE); pg.fill("input[type=email]", email); pg.fill("input[type=password]", "Demo@2026"); pg.click("button.primary"); pg.wait_for_selector(".topbar"); return pg
     def js(pg, path, method="GET", body=None):
         r = pg.evaluate("async ([p, m, b]) => { const r = await fetch(p, { method: m, headers: { 'content-type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }); return { s: r.status, d: await r.json().catch(() => null) }; }", [path, method, body]); assert r["s"] < 300, f"{method} {path}: {r}"; return r["d"]
-    lab, clinic = login("it@deltadental.test"), login("it@smilepoint.test"); stamp = time.strftime("%H%M%S")
+    lab, clinic = login("it@deltalab.test"), login("it@smilepoint.test"); stamp = time.strftime("%H%M%S")
     lab.goto(BASE + "/labprod"); lab.click(".page > .tabs button >> nth=4"); lab.wait_for_selector(".linkcode"); code = lab.inner_text(".linkcode").strip(); lab.screenshot(path=f"{OUT}/01-lab-link-code.png")
     card = js(clinic, "/api/r/associates", "POST", {"kind": "lab", "name": f"Browser hub lab {stamp}"})
     clinic.goto(BASE + "/associates"); clinic.wait_for_selector("table tbody tr"); clinic.fill("input[placeholder=Search]", f"Browser hub lab {stamp}"); clinic.wait_for_timeout(900)

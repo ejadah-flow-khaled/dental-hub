@@ -6,7 +6,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   const r = await fetch(path, { method: opts.method ?? 'GET', credentials: 'same-origin', headers: opts.body ? { 'content-type': 'application/json' } : undefined, body: opts.body ? JSON.stringify(opts.body) : undefined });
   const text = await r.text(); let data: any = text;
   try { data = text ? JSON.parse(text) : null; } catch { /* plain text */ }
-  if (!r.ok) throw new ApiError(r.status, data?.message ? String(data.message) : `Error ${r.status}`, data);
+  if (!r.ok) throw new ApiError(r.status, srv(data?.message ? String(Array.isArray(data.message) ? data.message.join(', ') : data.message) : `Error ${r.status}`), data);
   return data as T;
 }
 export function useLoad<T>(path: string | null, deps: any[] = []) {
@@ -52,13 +52,21 @@ import { ar_lab3 } from './ar_lab3';
 import { ar_sec2 } from './ar_sec2';
 import { ar_auto } from './ar_auto';
 import { ar_stt } from './ar_stt';
+import { ar_impl } from './ar_impl';
+import { ar_rad } from './ar_rad';
+import { ar_fac } from './ar_fac';
+import { ar_day } from './ar_day';
+import { ar_org } from './ar_org';
+import { ar_seg } from './ar_seg';
+import { ar_srv, AR_SRV_PATTERNS } from './ar_srv';
+import { ar_fix } from './ar_fix';
 // ---------- language
 type Dict = Record<string, string>;
 const ar: Dict = {
   'Dashboard': 'لوحة اليوم', 'Calendar': 'المواعيد', 'Patients': 'المرضى', 'Lab Orders': 'طلبات المعمل', 'CRM': 'علاقات العملاء', 'Finances': 'الماليات', 'Inventory': 'المخزون', 'Associates': 'الجهات المتعاملة',
   'Settings': 'الإعدادات', 'Logs': 'السجلات', 'Analytics': 'التقارير', 'Support': 'الدعم', 'All branches': 'كل الفروع', 'Search patient: name, phone, file number': 'ابحث عن مريض: الاسم، التليفون، رقم الملف',
   'Quick add': 'إضافة سريعة', 'Tasks': 'المهام', 'Alerts': 'التنبيهات', 'Clock in': 'تسجيل حضور', 'Clocked in': 'حضور', 'Log out': 'تسجيل خروج', 'Language': 'اللغة',
-  'Email': 'البريد الإلكتروني', 'Password': 'كلمة السر', 'Log in': 'دخول', 'Today at the clinic': 'العيادة اليوم', 'All doctors': 'كل الأطباء', 'Payments': 'المدفوعات', 'Summary': 'الملخص',
+  'Email': 'الإيميل', 'Password': 'كلمة السر', 'Log in': 'دخول', 'Today at the clinic': 'العيادة اليوم', 'All doctors': 'كل الأطباء', 'Payments': 'المدفوعات', 'Summary': 'الملخص',
   'Appointments': 'المواعيد', 'Invoices': 'الفواتير', 'Show overdue': 'عرض المتأخر', 'Required to pay only': 'المطلوب سداده فقط', 'All': 'الكل', 'Edit': 'تعديل', 'Print': 'طباعة', 'QR': 'QR',
   'Total': 'الإجمالي', 'Paid': 'المدفوع', 'Remaining': 'المتبقي', 'Day total': 'إجمالي اليوم', 'Medical alert': 'تنبيه طبي', 'Unpaid balance': 'رصيد غير مسدد', 'Overdue': 'متأخر',
   'open': 'مفتوح', 'confirmed': 'مؤكد', 'checked_in': 'حضر', 'in_progress': 'جاري', 'completed': 'تم', 'delayed': 'متأخر', 'canceled': 'ملغي', 'no_show': 'لم يحضر', 'waiting_list': 'قائمة الانتظار', 'note': 'ملاحظة',
@@ -88,12 +96,33 @@ export type Me = { user: any; org: any; orgs: any[]; branches: any[]; permission
 export type AppState = { me: Me; lang: Lang; setLang: (l: Lang) => void; branch: string; setBranch: (b: string) => void; t: (k: string) => string; can: (p: string) => boolean; lookups: any; reloadMe: () => void };
 export const AppCtx = createContext<AppState>(null as any);
 export const useApp = () => useContext(AppCtx);
-const AR: Dict = { ...ar_stt, ...ar_auto, ...ar_sec2, ...ar_lab3, ...ar_msg, ...ar_portal, ...ar_lab2, ...ar_face, ...ar_cad3, ...ar_sec, ...ar_ana, ...ar_lab, ...ar3, ...ar2, ...ar };
+const AR: Dict = { ...ar_fix, ...ar_srv, ...ar_seg, ...ar_org, ...ar_day, ...ar_fac, ...ar_rad, ...ar_impl, ...ar_stt, ...ar_auto, ...ar_sec2, ...ar_lab3, ...ar_msg, ...ar_portal, ...ar_lab2, ...ar_face, ...ar_cad3, ...ar_sec, ...ar_ana, ...ar_lab, ...ar3, ...ar2, ...ar };
 /** Screen texts that still lack Arabic are collected here, so a test run can list them. */
 export const missingArabic = new Set<string>();
 const WORD = /^[a-z]+(_[a-z]+)*$/, EN: Dict = { cbct: 'CBCT', sms: 'SMS', whatsapp: 'WhatsApp', in_lab: 'At the lab', try_in: 'Try in', won: 'Became a patient' };
-export const makeT = (lang: Lang) => (k: string) => (lang === 'ar' ? AR[k] ?? (k && !/^[\d\s#%·./:+-]*$/.test(k) && missingArabic.add(k), k) : EN[k] ? EN[k] : WORD.test(k) && k.includes('_') ? k[0].toUpperCase() + k.slice(1).replace(/_/g, ' ') : k.replace(/_/g, ' ').replace(/^(open|confirmed|checked in|in progress|completed|delayed|canceled|no show|waiting list|note|male|female|draft|sent|received|delivered|remake|new|contacted|interested|booked|won|lost|submitted|approved|rejected|expired|used|done|low|normal|high|call|whatsapp|sms|visit|custom|periapical|bitewing|panoramic|cephalometric|photo|scan|document|purchase|usage|transfer|adjustment|opening|salary|deposit|withdrawal|bank|none|mild|moderate|severe|good|fair|poor|healthy|gingivitis|periodontitis|clicking|painful|medium|grey|teal|blue|green|amber|red|purple|planned|paid|part paid|unpaid|cash|card|bank transfer|wallet|insurance|tooth|surface|mouth|fill|endo|crown|bridge|implant|extract|veneer|badge)$/, (s) => s[0].toUpperCase() + s.slice(1)));
+// On an Arabic screen a text missing from the dictionary is tried against the server sentence patterns (srvText), which also notes it when nothing matches.
+export const makeT = (lang: Lang) => (k: string) => (lang === 'ar' ? AR[k] ?? srvText(k, 'ar') : EN[k] ? EN[k] : WORD.test(k) && k.includes('_') ? k[0].toUpperCase() + k.slice(1).replace(/_/g, ' ') : k.replace(/_/g, ' ').replace(/^(open|confirmed|checked in|in progress|completed|delayed|canceled|no show|waiting list|note|male|female|draft|sent|received|delivered|remake|new|contacted|interested|booked|won|lost|submitted|approved|rejected|expired|used|done|low|normal|high|call|whatsapp|sms|visit|custom|periapical|bitewing|panoramic|cephalometric|photo|scan|document|purchase|usage|transfer|adjustment|opening|salary|deposit|withdrawal|bank|none|mild|moderate|severe|good|fair|poor|healthy|gingivitis|periodontitis|clicking|painful|medium|grey|teal|blue|green|amber|red|purple|planned|paid|part paid|unpaid|cash|card|bank transfer|wallet|insurance|tooth|surface|mouth|fill|endo|crown|bridge|implant|extract|veneer|badge)$/, (s) => s[0].toUpperCase() + s.slice(1)));
 /** Names: Arabic screens show the Arabic name when one exists. */
 export const nm = (o: any, lang: Lang, key = 'name') => (lang === 'ar' && o?.[`${key}_ar`]) || o?.[key] || '';
 
 (globalThis as any).__missingArabic = missingArabic;
+
+// ---------- server sentences
+// Every sentence the server sends to a screen (an error, a reason) passes through srv(). On an Arabic screen the exact
+// sentence is looked up in the dictionary (web/src/ar_srv.ts and the feature files); a sentence with variable parts is
+// matched against AR_SRV_PATTERNS, where {} is the variable part. A sentence with no Arabic is noted like any other text.
+const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const SRV_RX: [RegExp, string][] = AR_SRV_PATTERNS.map(([en, ar]) => [new RegExp(`^${en.split('{}').map(esc).join('(.+?)')}$`, 's'), ar]);
+export function srvText(msg: string, lang: string): string {
+  if (lang !== 'ar' || !msg || /[؀-ۿ]/.test(msg)) return msg;
+  const m = msg.trim(), hit = AR[m] ?? AR[m.replace(/\.$/, '')] ?? AR[`${m}.`];
+  if (hit) return hit;
+  // a variable part that is itself a known word (an organisation type) is shown in Arabic too
+  for (const [rx, ar] of SRV_RX) { const g = rx.exec(m); if (g) { let i = 1; return ar.replace(/\{\}/g, () => (g[i++] ?? '').split(' or ').map((x) => AR[x] ?? x).join(' أو ')); } }
+  if (!/^[\d\s#%·./:+-]*$/.test(m)) missingArabic.add(m);
+  return msg;
+}
+/** For data that is usually free text (a message body) but can be a fixed system note: Arabic when the dictionary knows it, the text itself otherwise, and nothing is noted as missing. */
+export const known = (m: string) => (typeof document !== 'undefined' && document.documentElement.lang === 'ar' && m && AR[m]) || m;
+/** The language of the page decides: lib.ts has no React state, so it reads what App.tsx and the portal set on <html lang>. */
+export const srv = (msg: string) => srvText(msg, typeof document !== 'undefined' ? document.documentElement.lang : 'en');

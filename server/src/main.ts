@@ -8,7 +8,7 @@ import * as path from 'path';
 import { AppModule } from './app.module';
 import { migrate } from './db/migrate';
 import { ensureDatabase } from './db/embedded';
-import { pool } from './db/db';
+import { pool, poolStopping } from './db/db';
 import { scheduleDaily } from './db/backup';
 import { startMessagingWorker } from './modules/messaging';
 
@@ -37,11 +37,18 @@ export async function createApp() {
 // start the server too, not just define it.
 export async function start() {
   const stopDb = await ensureDatabase();
-  if (stopDb) for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => stopDb().finally(() => process.exit(0)));
+  // A clean stop: stop taking requests, close our database connections, and only then stop the built in database, so it shuts down without errors.
+  let running: { close(): Promise<unknown> } | null = null, stopping = false;
+  if (stopDb) for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, async () => {
+    if (stopping) return; stopping = true; poolStopping();
+    try { await running?.close(); } catch { /* already closed */ }
+    try { await pool.end(); } catch { /* already ended */ }
+    try { await stopDb(); } finally { process.exit(0); }
+  });
   await migrate();
   // The desktop app loads the fake sample data by itself on its first start, so a new user never meets an empty screen.
   if (process.env.DH_SEED_ON_EMPTY === '1' && !(await pool.query('select 1 from organisations limit 1')).rows.length) { console.log('First start: loading sample data. This takes a few minutes.'); await (await import('./db/seed.js')).seed(); }
-  const app = await createApp();
+  const app = await createApp(); running = app;
   const port = Number(process.env.PORT || 4300);
   await app.listen(port, process.env.HOST || '0.0.0.0');
   console.log(`Dental Hub is running on http://localhost:${port}`);
@@ -50,6 +57,7 @@ export async function start() {
   return app;
 }
 
+// Every way of starting the server (node server/dist/main.js, launcher.js, the installers) goes through start().
 if (require.main === module) {
   start().catch((e) => { console.error(e); process.exit(1); });
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { MsgState, OutboxPanel, SendFromSystem } from './Messaging';
 import { InboxPanel } from './AutoMsg';
+import { EmailFixList } from './ClinicDay';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, cairoDay, fmtDateTime, nm, useApp, useLoad } from '../lib';
 import { Col, DataList } from '../ui/DataList';
@@ -78,7 +79,7 @@ function Reminders() {
 
 export function CrmPage() {
   const { t, lang, branch, lookups, can } = useApp();
-  const all: [string, boolean][] = [['Board', can('crm.view')], ['Leads', can('crm.view')], ['Reminders', can('messages.send')], ['Message templates', can('messages.send')], ['Sent messages', can('messages.send') || can('logs.messages.view')], ['Outbox', can('messages.send') || can('logs.messages.view')], ['Inbox', can('messages.send') || can('logs.messages.view')]], tabs = all.filter(([, ok]) => ok).map(([x]) => x);
+  const all: [string, boolean][] = [['Board', can('crm.view')], ['Leads', can('crm.view')], ['Reminders', can('messages.send')], ['Message templates', can('messages.send')], ['Sent messages', can('messages.send') || can('logs.messages.view')], ['Outbox', can('messages.send') || can('logs.messages.view')], ['Inbox', can('messages.send') || can('logs.messages.view')], ['Addresses to fix', can('messages.send') || can('logs.messages.view')]], tabs = all.filter(([, ok]) => ok).map(([x]) => x);
   const [tab, setTab] = useState(tabs[0] ?? ''), [open, setOpen] = useState<string | null>(null), [add, setAdd] = useState(false), [key, setKey] = useState(0);
   const leadFields: FieldDef[] = [{ n: 'name', label: t('Name'), req: true, rtl: true }, { n: 'phone', label: t('Phone'), hint: '+20100…' }, { n: 'deal_size', label: t('Deal size (EGP)'), type: 'number' }, { n: 'score', label: t('Score (1 to 5 stars)'), type: 'select', options: ['1', '2', '3', '4', '5'].map((v) => ({ value: v, label: '★'.repeat(Number(v)) })) }, { n: 'source', label: t('Source'), type: 'select', options: opts(SOURCES, t) }, { n: 'interest', label: t('Interested in'), type: 'select', options: opts(INTERESTS, t) },
     { n: 'owner_id', label: t('Owner'), type: 'select', options: lookups.staff.map((s: any) => ({ value: s.id, label: s.name })) }, { n: 'next_follow_up', label: t('Next follow up'), type: 'date' }, { n: 'note', label: t('Note'), type: 'textarea' }];
@@ -103,6 +104,7 @@ export function CrmPage() {
         columns={[{ key: 'sent_at', label: t('When'), render: (r) => <span className="num">{fmtDateTime(r.sent_at)}</span> }, { key: 'to_name', label: t('Name') }, { key: 'phone', label: t('Phone'), render: (r) => <span className="num">{r.phone}</span> }, { key: 'channel', label: t('Channel'), render: (r) => <span className="chip">{t(r.channel)}</span> }, { key: 'kind', label: t('Used for'), render: (r) => t(REMINDERS.find(([k]) => k === r.kind)?.[1] ?? r.kind) }, { key: 'body', label: t('Message'), render: (r) => <span dir="auto" style={{ whiteSpace: 'normal' }}>{r.body}</span> }, { key: 'state', label: t('Status'), sortable: false, render: (r) => <MsgState row={r} /> }, { key: 'user', label: t('User') }]} />}
       {tab === 'Outbox' && <OutboxPanel />}
       {tab === 'Inbox' && <InboxPanel />}
+      {tab === 'Addresses to fix' && <EmailFixList />}
       {open && <LeadModal id={open} onClose={() => { setOpen(null); setKey(key + 1); }} />}
       {add && <FormModal title={`${t('Lead')} · ${t('New')}`} fields={leadFields} initial={{ branch_id: branch || undefined }} onClose={() => setAdd(false)} onSave={async (b) => { await api('/api/r/leads', { method: 'POST', body: { ...b, branch_id: branch || undefined } }); setAdd(false); setKey(key + 1); }} />}
       {!tabs.length && <div className="banner warn">{t('Missing permission')}</div>}

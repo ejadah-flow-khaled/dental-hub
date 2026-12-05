@@ -5,9 +5,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as jwt from 'jsonwebtoken';
 import { tx, Q } from '../db/db';
+import { WRONG_ORG_TYPE, allowedTypes, declaredRoute, orgTypeOf, wrongTypeSentence } from './orgtypes';
 
 /** Where the user stands with the rule "two factor required" of their groups. `limited` means: past the deadline and not set up, so only the set up steps are open. */
-export type TwoFactorState = { required: boolean; enabled: boolean; limited: boolean; deadline: string | null; daysLeft: number | null };
+export type TwoFactorState = { required: boolean; enabled: boolean; limited: boolean; deadline: string | null; daysLeft: number | null; by?: 'group' | 'clinic' };
 export type Auth = { userId: string; orgId: string; membershipId: string; branchIds: string[]; perms: Set<string>; isDoctor: boolean; name: string; twoFactor?: TwoFactorState };
 /** The code the web app understands in a 403 answer: show the two factor set up screen and nothing else. */
 export const TWO_FACTOR_SETUP_REQUIRED = 'two_factor_setup_required';
@@ -58,14 +59,17 @@ export async function loadAuth(uid: string, org: string): Promise<Auth | null> {
     const [m] = await q(
       `select m.id, m.branch_ids, m.is_doctor, u.name, u.totp_enabled,
               (select min(g.require_2fa_since + make_interval(days => g.require_2fa_grace_days)) from permission_groups g where g.id = any(m.group_ids) and g.deleted_at is null and g.require_2fa) as tf_deadline,
+              (select o.require_2fa_since + make_interval(days => o.require_2fa_grace_days) from organisations o where o.id = m.org_id and o.require_2fa) as tf_org_deadline,
               coalesce((select array_agg(distinct p) from permission_groups g, unnest(g.permissions) p where g.id = any(m.group_ids) and g.deleted_at is null), '{}') as perms
          from memberships m join users u on u.id = m.user_id
         where m.user_id = $1 and m.org_id = $2 and m.deleted_at is null and u.disabled_at is null`, [uid, org]);
     if (!m) return null;
-    // The rule of the user's groups: before the deadline a reminder, after it a limited session until two factor is set up.
-    const deadline: Date | null = m.tf_deadline ? new Date(m.tf_deadline) : null, required = !!deadline, enabled = !!m.totp_enabled, open = required && !enabled;
+    // The rule of the user's groups, and the rule for everyone in the organisation: the earliest deadline counts.
+    // Before it a reminder, after it a limited session until two factor is set up.
+    const byGroup: Date | null = m.tf_deadline ? new Date(m.tf_deadline) : null, byClinic: Date | null = m.tf_org_deadline ? new Date(m.tf_org_deadline) : null;
+    const deadline: Date | null = byGroup && byClinic ? (byClinic < byGroup ? byClinic : byGroup) : byGroup ?? byClinic, required = !!deadline, enabled = !!m.totp_enabled, open = required && !enabled;
     const twoFactor: TwoFactorState = { required, enabled, limited: open && deadline! <= new Date(), deadline: deadline ? deadline.toISOString() : null,
-      daysLeft: open && deadline! > new Date() ? Math.ceil((deadline!.getTime() - Date.now()) / 86400000) : null };
+      daysLeft: open && deadline! > new Date() ? Math.ceil((deadline!.getTime() - Date.now()) / 86400000) : null, by: deadline ? (deadline === byClinic ? 'clinic' : 'group') : undefined };
     return { userId: uid, orgId: org, membershipId: m.id, branchIds: m.branch_ids, perms: new Set<string>(m.perms), isDoctor: m.is_doctor, name: m.name, twoFactor };
   });
 }
@@ -88,7 +92,10 @@ export class AuthGuard implements CanActivate {
     req.auth = auth;
     // A member of a group that requires two factor, past the deadline and without it: nothing opens except the set up steps.
     if (auth.twoFactor?.limited && !this.reflector.getAllAndOverride<boolean>('limited_ok', [ctx.getHandler(), ctx.getClass()]))
-      throw new ForbiddenException({ statusCode: 403, code: TWO_FACTOR_SETUP_REQUIRED, message: 'Your group requires two factor login. Set it up to continue.' });
+      throw new ForbiddenException({ statusCode: 403, code: TWO_FACTOR_SETUP_REQUIRED, message: auth.twoFactor.by === 'clinic' ? 'This clinic requires two factor login for everyone. Set it up to continue.' : 'Your group requires two factor login. Set it up to continue.' });
+    // Each part of the app belongs to some organisation types (core/orgtypes.ts): a lab gets no patient screens, a clinic no lab production, and so on.
+    const [method, route] = declaredRoute(ctx.getClass(), ctx.getHandler()), allowed = allowedTypes(method, route, req.params ?? {}), type = await orgTypeOf(auth.orgId);
+    if (!allowed || !type || !allowed.includes(type)) throw new ForbiddenException({ statusCode: 403, code: WRONG_ORG_TYPE, message: wrongTypeSentence(type, allowed ?? []) });
     const need = this.reflector.getAllAndOverride<string[]>('perms', [ctx.getHandler(), ctx.getClass()]);
     if (need?.length && !need.some((k) => auth.perms.has(k))) throw new ForbiddenException(`Missing permission: ${need.join(' or ')}`);
     return true;

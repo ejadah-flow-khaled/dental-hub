@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { api, cairoDay, nm, useApp, useLoad } from '../lib';
+import { api, cairoDay, nm, srv, useApp, useLoad } from '../lib';
 import { Dicom, paintDicom, parseDicom } from '../dicom';
 import { Err, Field, Modal } from '../ui/bits';
 import { teethText } from '../ui/Crud';
@@ -70,14 +70,14 @@ function Pane({ file, url, tool, t, onCal, marks, sel, onPick, onSource, onMark 
       for (let i = 0; i < n; i++) { let sum = 0, cnt = 0; for (let k = -3; k <= 3; k++) { const x = Math.round(a0[0] + (ux * len * i) / (n - 1) - uy * k), y = Math.round(a0[1] + (uy * len * i) / (n - 1) + ux * k); if (x >= 0 && y >= 0 && x < W && y < H) { const o = (y * W + x) * 4; sum += (img[o] * 3 + img[o + 1] * 6 + img[o + 2]) / 10; cnt++; } } profile.push(cnt ? sum / cnt : 0); }
       setPts([a0, b0]);
       api('/api/ai/bone-level', { method: 'POST', body: { profile } }).then((r: any) => {
-        if (r.crest == null) { setHint(r.reason); return; }
+        if (r.crest == null) { setHint(srv(r.reason)); return; }
         const t2 = r.crest / (n - 1), crest = [a0[0] + (b0[0] - a0[0]) * t2, a0[1] + (b0[1] - a0[1]) * t2], f = [a0, crest, b0].map(frac), xs = f.map((v) => v[0]), ys = f.map((v) => v[1]); setPts([a0, crest, b0]);
-        onMark?.({ kind: 'bone_loss', label: 'Bone loss', x: Math.min(...xs), y: Math.min(...ys), w: Math.max(0.01, Math.max(...xs) - Math.min(...xs)), h: Math.max(0.01, Math.max(...ys) - Math.min(...ys)), note: `${r.percent}% of the root length. ${r.stage}. Bone edge found by brightness rules, ${Math.round(r.confidence * 100)}% confidence`, data: { points: f, percent: r.percent, auto: true, confidence: r.confidence } });
+        onMark?.({ kind: 'bone_loss', label: 'Bone loss', x: Math.min(...xs), y: Math.min(...ys), w: Math.max(0.01, Math.max(...xs) - Math.min(...xs)), h: Math.max(0.01, Math.max(...ys) - Math.min(...ys)), note: `${r.percent}% ${t('of the root length')}. ${t(r.stage)}. ${t('Bone edge found by brightness rules')}, ${t('confidence')} ${Math.round(r.confidence * 100)}%`, data: { points: f, percent: r.percent, auto: true, confidence: r.confidence } });
       }).catch((er: any) => setHint(er.message)); return; }
     if (tool === 'angle' || tool === 'bone' || tool === 'number') { const q = toImage(e.clientX, e.clientY), next = pts.length >= 3 ? [q] : [...pts, q]; setPts(next);
       if (tool === 'number' && next.length === 3) { const f = next.map(frac); onMark?.({ kind: 'tooth_map', label: 'Tooth numbering guide', x: 0, y: 0, w: 1, h: 1, data: { right: f[0], mid: f[1], left: f[2] } }); }
       if (tool === 'bone' && next.length === 3) { const [cej, crest, apex] = next, pct = Math.round((Math.hypot(crest[0] - cej[0], crest[1] - cej[1]) / (Math.hypot(apex[0] - cej[0], apex[1] - cej[1]) || 1)) * 100), f = next.map(frac), xs = f.map((v) => v[0]), ys = f.map((v) => v[1]);
-        onMark?.({ kind: 'bone_loss', label: 'Bone loss', x: Math.min(...xs), y: Math.min(...ys), w: Math.max(0.01, Math.max(...xs) - Math.min(...xs)), h: Math.max(0.01, Math.max(...ys) - Math.min(...ys)), note: `${pct}% of the root length. ${pct < 15 ? 'Stage I range (under 15%)' : pct <= 33 ? 'Stage II range (15 to 33%)' : 'Stage III or IV range (over 33%)'}`, data: { points: f, percent: pct } }); }
+        onMark?.({ kind: 'bone_loss', label: 'Bone loss', x: Math.min(...xs), y: Math.min(...ys), w: Math.max(0.01, Math.max(...xs) - Math.min(...xs)), h: Math.max(0.01, Math.max(...ys) - Math.min(...ys)), note: `${pct}% ${t('of the root length')}. ${t(pct < 15 ? 'Stage I range (under 15%)' : pct <= 33 ? 'Stage II range (15 to 33%)' : 'Stage III or IV range (over 33%)')}`, data: { points: f, percent: pct } }); }
       return; } if (marks?.length && onPick && tool !== 'ruler') { const [ix, iy] = toImage(e.clientX, e.clientY), fx = ix / src.current.width, fy = iy / src.current.height, hit = marks.filter((m) => m.status !== 'rejected' && fx >= m.x && fx <= m.x + m.w && fy >= m.y && fy <= m.y + m.h).sort((a, b) => a.w * a.h - b.w * b.h)[0]; if (hit) onPick(hit.id); } if (tool === 'ruler') { const [x, y] = toImage(e.clientX, e.clientY); setLine([x, y, x, y]); drag.current = { ruler: true }; } else drag.current = { x: e.clientX, y: e.clientY, s }; };
   const move = (e: React.PointerEvent) => { const d = drag.current; if (!d) return; if (d.mark) { const q = toImage(e.clientX, e.clientY); setRect((r) => r && [r[0], r[1], q[0], q[1]]); return; }
     if (d.ruler) { const [x, y] = toImage(e.clientX, e.clientY); setLine((l) => (l ? [l[0], l[1], x, y] : l)); }
@@ -143,7 +143,7 @@ export function ImagingTab({ patientId, group }: { patientId: string; group: 'xr
   const list = useLoad<any>(`/api/r/studies?f_patient=${patientId}&f_group=${group}&pageSize=100`), [open, setOpen] = useState<string | null>(null), [add, setAdd] = useState<any>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const study = useLoad<any>(open ? `/api/studies/${open}` : null), [link, setLink] = useState(''), [mpr, setMpr] = useState(false);
   const kinds = group === 'xray' ? KINDS.slice(0, 5) : KINDS.slice(5);
-  const upload = async (studyId: string, files: FileList | File[]) => { for (const f of Array.from(files)) { const r = await fetch(`/api/studies/${studyId}/files`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': f.type || (/\.dcm$/i.test(f.name) ? 'application/dicom' : /\.stl$/i.test(f.name) ? 'model/stl' : /\.glb$/i.test(f.name) ? 'model/gltf-binary' : /\.obj$/i.test(f.name) ? 'model/obj' : /\.ply$/i.test(f.name) ? 'model/ply' : 'application/octet-stream'), 'x-file-name': encodeURIComponent(f.name) }, body: f }); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || 'Upload failed'); } };
+  const upload = async (studyId: string, files: FileList | File[]) => { for (const f of Array.from(files)) { const r = await fetch(`/api/studies/${studyId}/files`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': f.type || (/\.dcm$/i.test(f.name) ? 'application/dicom' : /\.stl$/i.test(f.name) ? 'model/stl' : /\.glb$/i.test(f.name) ? 'model/gltf-binary' : /\.obj$/i.test(f.name) ? 'model/obj' : /\.ply$/i.test(f.name) ? 'model/ply' : 'application/octet-stream'), 'x-file-name': encodeURIComponent(f.name) }, body: f }); if (!r.ok) throw new Error(srv((await r.json().catch(() => ({}))).message || 'Upload failed')); } };
   const run = async (fn: () => Promise<any>) => { setBusy(true); try { await fn(); setErr(''); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
   const create = () => run(async () => { const { id } = await api('/api/r/studies', { method: 'POST', body: { patient_id: patientId, kind: add.kind, title: add.title || null, taken_on: add.taken_on, note: add.note || null, doctor_id: add.doctor_id || null, teeth: String(add.teeth || '').split(/[^0-9]+/).filter(Boolean).map(Number) } }); if (add.files?.length) await upload(id, add.files); setAdd(null); list.reload(); });
   const share = () => run(async () => { const r = await api(`/api/studies/${open}/share`, { method: 'POST', body: { days: 7 } }); setLink(`${location.origin}/share/${r.token}`); study.reload(); });
@@ -173,7 +173,7 @@ export function ImagingTab({ patientId, group }: { patientId: string; group: 'xr
           {can('imaging.delete') && <button className="vbtn wide danger" onClick={() => run(async () => { await api(`/api/r/studies/${open}`, { method: 'DELETE' }); setOpen(null); list.reload(); })}>{t('Delete study')}</button>}
           {err && <small style={{ color: '#ff9a8f' }}>{t(err)}</small>}
         </div>} />}
-      {mpr && open && study.data && <Suspense fallback={null}><VolumeViewer title={`${study.data.patient} · ${study.data.title || t('cbct')}`} files={study.data.files} urlFor={(f) => `/api/files/${f.id}`} t={t} onClose={() => setMpr(false)} studyId={open} canRun={can('ai.run')} /></Suspense>}
+      {mpr && open && study.data && <Suspense fallback={null}><VolumeViewer title={`${study.data.patient} · ${study.data.title || t('cbct')}`} files={study.data.files} urlFor={(f) => `/api/files/${f.id}`} t={t} onClose={() => setMpr(false)} studyId={open} canRun={can('ai.run')} patientId={study.data.patient_id} canPlan={can('designs.manage')} canSeePlans={can('designs.view')} /></Suspense>}
     </div>
   );
 }
@@ -181,7 +181,7 @@ export function ImagingTab({ patientId, group }: { patientId: string; group: 'xr
 /** Public page behind a share link. No login, read only. */
 export function SharePage({ token, t }: { token: string; t: TFn }) {
   const [data, setData] = useState<any>(null), [err, setErr] = useState('');
-  useEffect(() => { fetch(`/api/share/${token}`).then(async (r) => (r.ok ? setData(await r.json()) : setErr((await r.json().catch(() => ({}))).message || 'This link is not valid any more'))).catch(() => setErr('This link is not valid any more')); }, [token]);
+  useEffect(() => { fetch(`/api/share/${token}`).then(async (r) => (r.ok ? setData(await r.json()) : setErr(srv((await r.json().catch(() => ({}))).message || 'This link is not valid any more')))).catch(() => setErr('This link is not valid any more')); }, [token]);
   if (err) return <div className="viewer"><div className="vmsg" style={{ margin: 'auto' }}>{t(err)}</div></div>;
   if (!data) return <div className="viewer"><div className="vmsg" style={{ margin: 'auto' }}>{t('Loading')}</div></div>;
   return <Viewer title={`${data.clinic} · ${t(data.kind)}`} sub={`${t('Patient')} ${data.initials}. · ${data.age ?? ''} ${t('years')} · ${cairoDay(data.taken_on)}${data.teeth?.length ? ' · ' + teethText(data.teeth) : ''}${data.title ? ' · ' + data.title : ''}`} files={data.files} urlFor={(f) => `/api/share/${token}/files/${f.id}`} t={t}

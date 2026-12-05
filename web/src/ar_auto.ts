@@ -27,7 +27,7 @@ export const ar_auto: Record<string, string> = {
   'When this is on, the system reads the clinic\'s mailbox over IMAP every two minutes: replies from patients go to the inbox under CRM, and a message that came back because the address does not exist marks that address in the patient file. Only mail that arrives after you switch it on is read. Nothing is deleted from the mailbox, and attachments stay there.': 'لما ده يشتغل، السيستم بيقرا صندوق بريد العيادة عن طريق IMAP كل دقيقتين: ردود المرضى بتروح للوارد اللي تحت CRM، والرسالة اللي رجعت عشان العنوان مش موجود بتعلّم على العنوان ده في ملف المريض. بيتقرا بس البريد اللي ييجي بعد ما تشغله. مفيش حاجة بتتمسح من صندوق البريد، والمرفقات بتفضل هناك.',
   'Read the mailbox': 'اقرا صندوق البريد', 'Mail server for reading (IMAP)': 'سيرفر قراية البريد (IMAP)', 'Port': 'البورت', 'Protection of the connection': 'تأمين الاتصال',
   'TLS from the start (port 993, usual)': 'TLS من الأول (بورت 993، المعتاد)', 'STARTTLS (port 143)': 'STARTTLS (بورت 143)', 'None (only for a test server on this machine)': 'من غير تأمين (لسيرفر تجربة على نفس الجهاز بس)',
-  'User name of the mailbox': 'اسم المستخدم لصندوق البريد', 'Password of the mailbox': 'باسورد صندوق البريد', 'Stored. Type a new one to replace it': 'محفوظ. اكتب واحد جديد لو عايز تغيره', 'Not stored yet': 'لسه مش محفوظ',
+  'User name of the mailbox': 'اسم المستخدم لصندوق البريد', 'Password of the mailbox': 'كلمة سر صندوق البريد', 'Stored. Type a new one to replace it': 'محفوظ. اكتب واحد جديد لو عايز تغيره', 'Not stored yet': 'لسه مش محفوظ',
   'Mail folder': 'فولدر البريد', 'Most messages per visit': 'أقصى عدد رسائل في المرة',
   'Mark what was read here as read in the mailbox too (off: the mailbox is not touched at all)': 'علّم على اللي اتقرا هنا إنه مقري في صندوق البريد كمان (لو مقفول: صندوق البريد مبيتلمسش خالص)',
   'The last visit to the mailbox failed': 'آخر محاولة لقراية صندوق البريد فشلت', 'Last successful visit': 'آخر قراية ناجحة', 'Save and test the connection': 'احفظ وجرب الاتصال', 'Read the mailbox now': 'اقرا صندوق البريد دلوقتي',
@@ -44,7 +44,7 @@ export const ar_auto: Record<string, string> = {
   'The last email to this address came back. Correct the address in the patient file first.': 'آخر إيميل للعنوان ده رجع. صحح العنوان في ملف المريض الأول.',
   // patient file
   'Language of automatic messages': 'لغة الرسائل الأوتوماتيك', 'By the name': 'حسب الاسم', 'Arabic': 'عربي', 'English': 'إنجليزي',
-  'The last email to this address came back: the mail server says the address does not exist. Nothing more is sent to it. Correct the address, or confirm that it is right.': 'آخر إيميل للعنوان ده رجع: سيرفر البريد بيقول إن العنوان مش موجود. مفيش حاجة تانية هتتبعتله. صحح العنوان، أو أكد إنه صح.',
+  'The last email to this address came back: the mail server says the address does not exist. Nothing more is sent to it. Correct the address, or confirm that it is right.': 'آخر إيميل للعنوان ده رجع: سيرفر الإيميل بيقول إن العنوان مش موجود. مفيش حاجة تانية هتتبعتله. صحح العنوان، أو أكد إنه صح.',
   'The address is right, send again': 'العنوان صح، ابعت تاني',
   // sentences the server answers: refusals and reasons
   'Unknown automatic rule': 'قاعدة أوتوماتيك مش معروفة',
@@ -57,8 +57,8 @@ export const ar_auto: Record<string, string> = {
   'This patient asked not to get offers': 'المريض ده طلب ميوصلوش عروض', 'This patient has no email address': 'المريض ده معندوش إيميل', 'The email address of this patient is not valid': 'إيميل المريض ده مش مكتوب صح', 'This patient asked not to get emails': 'المريض ده طلب ميوصلوش إيميلات',
   'This patient asked not to get WhatsApp messages': 'المريض ده طلب ميوصلوش واتساب', 'This patient has no mobile number': 'المريض ده معندوش رقم موبايل', 'The mobile number of this patient is not valid': 'رقم موبايل المريض ده مش صح',
   'The last email to this address came back as not deliverable. Correct the address in the patient file first': 'آخر إيميل للعنوان ده رجع ومتسلمش. صحح العنوان في ملف المريض الأول',
-  'Write the mail server, the user name and the password before switching the inbox on': 'اكتب سيرفر البريد واسم المستخدم والباسورد قبل ما تشغل الوارد', 'Write the mail server, the user name and the password first, then save': 'اكتب سيرفر البريد واسم المستخدم والباسورد الأول، وبعدين احفظ',
-  'The mail server refused the user name or the password of the mailbox': 'سيرفر البريد رفض اسم المستخدم أو الباسورد بتاع صندوق البريد', 'Could not reach the mail server': 'مقدرناش نوصل لسيرفر البريد', 'Reading the mailbox failed': 'قراية صندوق البريد فشلت',
-  'The mail server does not accept this kind of protected connection': 'سيرفر البريد مش قابل نوع التأمين ده', 'The mail came back: the address': 'الإيميل رجع: العنوان', 'The mail server reports a delay and is still trying': 'سيرفر البريد بيقول في تأخير ولسه بيحاول',
+  'Write the mail server, the user name and the password before switching the inbox on': 'اكتب سيرفر الإيميل واسم المستخدم وكلمة السر قبل ما تشغل الوارد', 'Write the mail server, the user name and the password first, then save': 'اكتب سيرفر الإيميل واسم المستخدم وكلمة السر الأول، وبعدين احفظ',
+  'The mail server refused the user name or the password of the mailbox': 'سيرفر الإيميل رفض اسم المستخدم أو كلمة سر صندوق البريد', 'Could not reach the mail server': 'مقدرناش نوصل لسيرفر الإيميل', 'Reading the mailbox failed': 'قراية صندوق البريد فشلت',
+  'The mail server does not accept this kind of protected connection': 'سيرفر الإيميل مش قابل نوع التأمين ده', 'The mail came back: the address': 'الإيميل رجع: العنوان', 'The mail server reports a delay and is still trying': 'سيرفر الإيميل بيقول في تأخير ولسه بيحاول',
   'This user is not in the clinic': 'المستخدم ده مش في العيادة', 'This message is already linked to a patient': 'الرسالة دي مربوطة بمريض قبل كده', 'No messages from this patient': 'مفيش رسائل من المريض ده',
 };

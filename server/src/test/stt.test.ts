@@ -49,7 +49,7 @@ before(async () => {
 });
 after(async () => {
   delete process.env.DH_SPEECH_DIR; delete process.env.DH_SPEECH_MODEL;
-  await pool.query(`update organisations set settings = settings - 'speech' where settings ? 'speech'`);
+  await pool.query(`update organisations set settings = settings - 'speech' where settings ? 'speech' and name like 'Smile%'`);   // only the clinic this file changed: other test files use clinics of their own
   await app.close(); await pool.end(); fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(loopDir, { recursive: true, force: true });
 });
 
@@ -155,7 +155,7 @@ test('with no model on the server the answer is one clear sentence with the inst
   const half = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-speech-half-')); fs.cpSync(dir, half, { recursive: true }); fs.rmSync(path.join(half, 'onnx', 'decoder_model.onnx')); delete process.env.DH_SPEECH_MODEL; process.env.DH_SPEECH_DIR = half;
   assert.equal((await api(DOCTOR, 'GET', URL)).data.installed, false); assert.equal((await send(DOCTOR, LOUD)).status, 503); fs.rmSync(half, { recursive: true, force: true }); delete process.env.DH_SPEECH_DIR;
   // the manifest names the engines the install command knows, with their licences and the note that they are not medical devices
-  const known = speechEngines(); assert.deepEqual(known.map((e) => e.key), ['whisper-small', 'whisper-base', 'whisper-tiny']);
+  const known = speechEngines(); assert.deepEqual(known.map((e) => e.key), ['whisper-small', 'whisper-base', 'whisper-tiny', 'whisper-medium', 'whisper-large-v3-turbo']);
   for (const e of known) { assert.match(e.licence, /MIT/); assert.match(e.note, /[Nn]ot a medical device/); assert.deepEqual(e.languages, ['en', 'ar']); assert.ok(e.research_only); }
 });
 

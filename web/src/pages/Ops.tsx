@@ -1,17 +1,20 @@
 import { useState } from 'react';
+import { FacultyPartnersTab } from './Faculty';
 import { Link } from 'react-router-dom';
 import { api, cairoDay, fmtDateTime, money, nm, useApp, useLoad } from '../lib';
 import { Col, DataList } from '../ui/DataList';
 import { Crud, FieldDef, FormModal, opts, teethText, useRows } from '../ui/Crud';
 import { Err, Field, Modal } from '../ui/bits';
 import { LabLinkExtra, LabOrderExtra } from './LabLink';
+import { RadCentreCardExtra } from './RadLink';
 import { OrderMarks } from './LabCancel';
+import { tabsFor, useOrgRules } from '../orgtypes';
 
 export const LAB_STATUSES = ['draft', 'sent', 'in_lab', 'received', 'try_in', 'delivered', 'remake', 'canceled'];
 const LAB_COLOR: Record<string, string> = { draft: '', sent: 'blue', in_lab: 'purple', received: 'teal', try_in: 'amber', delivered: 'green', remake: 'red', canceled: '' };
 const day = (v: any) => (v ? <span className="num">{cairoDay(v)}</span> : '');
 const ptLink = (r: any) => (r.patient_id ? <Link to={`/patients/${r.patient_id}`} onClick={(e) => e.stopPropagation()}>{r.patient}</Link> : r.patient);
-const useTabs = (all: [string, boolean][]) => { const tabs = all.filter(([, ok]) => ok).map(([x]) => x); const [tab, setTab] = useState(tabs[0] ?? ''); return { tabs, tab, setTab }; };
+const useTabs = (all: [string, boolean][]) => { const tabs = all.filter(([, ok]) => ok).map(([x]) => x); const [tab0, setTab] = useState(tabs[0] ?? ''); const tab = tabs.includes(tab0) ? tab0 : tabs[0] ?? ''; return { tabs, tab, setTab }; };
 export const Tabs = ({ tabs, tab, setTab }: { tabs: string[]; tab: string; setTab: (x: string) => void }) => { const { t } = useApp(); return <div className="tabs" role="tablist">{tabs.map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)}>{t(x)}</button>)}</div>; };
 
 // ---------- lab orders
@@ -21,7 +24,7 @@ export function LabOrders({ patientId }: { patientId?: string }) {
   // price lists of the labs linked on the hub, with this clinic's own prices: choosing a product fills the item, the expected cost and the due day
   const lists = useLoad<Record<string, any[]>>(can('lab.view') ? '/api/lab-price-lists' : null).data ?? {};
   const setStatus = async (r: any, status: string) => { try { await api(`/api/r/lab-orders/${r.id}`, { method: 'PATCH', body: { status } }); setKey(key + 1); setErr(''); } catch (e: any) { setErr(e.message); } };
-  const fields: FieldDef[] = [...(patientId ? [] : [{ n: 'patient_id', label: t('Patient'), type: 'patient', req: true } as FieldDef]), { n: 'item', label: t('Lab item'), req: true, hint: 'Zirconia crown' }, { n: 'lab_id', label: t('Lab'), type: 'select', options: labs.map((l) => ({ value: l.id, label: nm(l, lang) })), onPick: () => ({ lab_product_id: '' }) },
+  const fields: FieldDef[] = [...(patientId ? [] : [{ n: 'patient_id', label: t('Patient'), type: 'patient', req: true } as FieldDef]), { n: 'item', label: t('Lab item'), req: true, hint: t('Zirconia crown') }, { n: 'lab_id', label: t('Lab'), type: 'select', options: labs.map((l) => ({ value: l.id, label: nm(l, lang) })), onPick: () => ({ lab_product_id: '' }) },
     { n: 'lab_product_id', label: t('Product from the lab price list'), type: 'select', show: (v) => !!lists[v.lab_id]?.length, options: (v) => (lists[v.lab_id] ?? []).map((p) => ({ value: p.id, label: `${nm(p, lang)} · ${money(p.price)} EGP` })),
       onPick: (x, v) => { const p = (lists[v.lab_id] ?? []).find((y) => y.id === x); return p ? { item: p.name, cost: Number(p.price), ...(p.days && !v.due_on ? { due_on: cairoDay(new Date(Date.now() + p.days * 86400000)) } : {}) } : {}; } },
     { n: 'doctor_id', label: t('Doctor'), type: 'select', options: lookups.doctors.map((d: any) => ({ value: d.id, label: nm(d, lang) })) }, { n: 'teeth', label: t('Teeth'), type: 'teeth', hint: '11, 21' }, { n: 'shade', label: t('Shade'), hint: 'A2' },
@@ -85,7 +88,7 @@ function AssociateList({ kind }: { kind: string }) {
     ...(kind !== 'insurance' && kind !== 'doctor' ? [{ key: 'spent', label: t('Total billed'), end: true, render: (r: any) => money(r.spent) }, { key: 'owed', label: t('We owe'), end: true, render: (r: any) => <b style={{ color: Number(r.owed) > 0 ? 'var(--danger)' : undefined }}>{money(r.owed)}</b> }] as Col[] : []),
     { key: 'id', label: '', sortable: false, render: (r) => <button className="btn small" onClick={(e) => { e.stopPropagation(); setOpen(r); }}>{t('Statement')}</button> }];
   return <>
-    <Crud id={`assoc-${kind}`} res="associates" formExtra={kind === 'lab' ? (row, reload) => <LabLinkExtra row={row} reload={reload} /> : undefined} noun={kind === 'lab' ? 'Lab' : kind === 'supplier' ? 'Supplier' : kind === 'insurance' ? 'Insurance company' : 'Referring doctor'} columns={cols} fields={fields} manage={can('associates.manage')} extra={{ f_kind: kind }} defaults={{ kind }} dateRange={false}
+    <Crud id={`assoc-${kind}`} res="associates" formExtra={kind === 'lab' ? (row, reload) => <LabLinkExtra row={row} reload={reload} /> : kind === 'radiology' ? (row, reload) => <RadCentreCardExtra row={row} reload={reload} /> : undefined} noun={kind === 'lab' ? 'Lab' : kind === 'radiology' ? 'Radiology centre' : kind === 'supplier' ? 'Supplier' : kind === 'insurance' ? 'Insurance company' : 'Referring doctor'} columns={cols} fields={fields} manage={can('associates.manage')} extra={{ f_kind: kind }} defaults={{ kind }} dateRange={false}
       totals={kind === 'lab' || kind === 'supplier' ? (x) => <><span style={{ color: 'var(--danger)' }}>{t('We owe')} <b className="num">{money(x.owed)}</b></span><span className="muted">EGP</span></> : undefined} />
     {open && <Modal wide title={`${nm(open, lang)} · ${t('Statement')}`} onClose={() => setOpen(null)}>
       {!st.data ? <div className="muted">{t('Loading')}</div> : <div className="col">
@@ -123,12 +126,14 @@ function Salaries() {
   );
 }
 export function AssociatesPage() {
-  const { t, lang, branch, lookups, can } = useApp();
-  const { tabs, tab, setTab } = useTabs([['Labs', can('associates.view')], ['Suppliers', can('associates.view')], ['Insurance companies', can('associates.view')], ['Referring doctors', can('associates.view')], ['Attendance', can('attendance.view')], ['Salaries', can('salaries.view')]]);
+  const { t, lang, branch, lookups, can, me } = useApp();
+  // the tabs that hold a link to a lab, a centre or a faculty are a clinic's; the list on the server (core/orgtypes.ts) says which type gets which tab
+  const rules = useOrgRules(me.org?.id), typeOk = (tab: string) => tabsFor(rules, 'associates', [tab]).length > 0;
+  const { tabs, tab, setTab } = useTabs(([['Labs', can('associates.view')], ['Suppliers', can('associates.view')], ['Insurance companies', can('associates.view')], ['Referring doctors', can('associates.view')], ['Attendance', can('attendance.view')], ['Salaries', can('salaries.view')], ['Radiology centres', can('associates.view')], ['Teaching faculties', can('associates.view') || can('faculty.refer')]] as [string, boolean][]).map(([x, ok]) => [x, ok && typeOk(x)] as [string, boolean]));   // new tabs go last so the others keep their place
   return (
     <div className="page">
       <h1>{t('Associates')}</h1><Tabs tabs={tabs} tab={tab} setTab={setTab} />
-      {tab === 'Labs' && <AssociateList key="lab" kind="lab" />}{tab === 'Suppliers' && <AssociateList key="supplier" kind="supplier" />}{tab === 'Insurance companies' && <AssociateList key="insurance" kind="insurance" />}{tab === 'Referring doctors' && <AssociateList key="doctor" kind="doctor" />}
+      {tab === 'Labs' && <AssociateList key="lab" kind="lab" />}{tab === 'Suppliers' && <AssociateList key="supplier" kind="supplier" />}{tab === 'Insurance companies' && <AssociateList key="insurance" kind="insurance" />}{tab === 'Referring doctors' && <AssociateList key="doctor" kind="doctor" />}{tab === 'Radiology centres' && <AssociateList key="radiology" kind="radiology" />}{tab === 'Teaching faculties' && <FacultyPartnersTab />}
       {tab === 'Attendance' && <DataList id="attendance" endpoint="/api/attendance" extra={{ branch }} filters={[{ name: 'user', label: t('User'), options: lookups.staff.map((s: any) => ({ value: s.id, label: s.name })) }]}
         columns={[{ key: 'user', label: t('Name'), render: (r) => nm(r, lang, 'user') }, { key: 'clock_in', label: t('Clock in'), render: (r) => <span className="num">{fmtDateTime(r.clock_in)}</span> }, { key: 'clock_out', label: t('Clock out'), render: (r) => r.clock_out ? <span className="num">{fmtDateTime(r.clock_out)}</span> : <span className="chip green">{t('At work')}</span> }, { key: 'hours', label: t('Hours'), end: true }, { key: 'branch', label: t('Branch'), render: (r) => nm(r, lang, 'branch') }]}
         totals={(x, n) => <><span>{t('Days')} <b className="num">{n}</b></span><span>{t('Hours')} <b className="num">{Number(x.hours).toLocaleString('en-US')}</b></span></>} />}

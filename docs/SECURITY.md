@@ -11,7 +11,7 @@ A second step after the password: a 6 digit code from an authenticator app on th
 - Lost phone: the user types a recovery code (each works once). If those are lost too, IT opens Settings, Users, the user, "Reset two factor login". The user then logs in with the password alone and sets it up again.
 - The key is stored encrypted (AES 256 GCM) with a key derived from the server's session secret (the environment variable `JWT_SECRET`, or the git ignored file `.session-secret` created on the machine), and never leaves the server after the set up. Recovery codes are stored as hashes. If that secret is changed, every user must set up two factor again (IT resets them).
 - Every step is in the audit log: set up started, turned on, turned off, wrong code, lock, recovery code used, reset by IT.
-- The sample users come without two factor. The organisation rule "two factor required for a group" is described in the next section.
+- The sample users come without two factor. The organisation rule "two factor required for a group" is described in the next section, and the switch for everyone in an organisation after it.
 
 ## Two factor required for a group
 
@@ -33,6 +33,18 @@ Limits
 - The limited session cannot switch to another clinic of the same user until two factor is set up.
 - If the only administrator loses the phone and the recovery codes, nobody inside the app can reset it; that is the same as before this rule, and the way out is the database owner.
 - The rule is per group. There is no single switch "everyone in the clinic".
+
+## Two factor required for everyone in an organisation
+
+Added on 5 December 2026. In Settings, Permission groups, IT (whoever may manage permission groups) can switch on "Two factor login for everyone in this clinic".
+
+1. It applies to every member of the organisation, whatever their group, on top of the group rules. Each organisation has its own switch: a clinic, a lab, a faculty and a radiology centre are organisations too. A person who belongs to two organisations meets the rule of the one they are logged in to; switching two factor off is refused while any organisation of that person requires it.
+2. The deadline is the moment the switch was turned on plus the grace days (0 to 30). When a group rule also applies, the earliest deadline counts.
+3. Everything else is the group rule's own code, not a copy: the reminder during the grace days, the limited session after the deadline (only "who am I", the set up steps, the language button and log out), the set up screen, setting up lifts the limit on the same session, a member cannot switch it off, the IT reset sends the person back to the set up at the next login. The screens say "This clinic requires two factor login for everyone" instead of "Your group requires".
+4. The same guard as for a group: whoever switches it on must already have two factor on. Before it is switched on, the screen shows how many people have not set it up yet, and the server refuses unless that count was confirmed.
+5. Switching on and off is written in the audit log with the count of people without two factor.
+6. The sample organisations have it off, so the demo logins keep working.
+7. Tested by `security3.test.ts` (4 tests, in a clinic made by the test): grace days, the limited session for someone in no group with a rule, set up lifts it, it cannot be switched off, IT reset, the earlier deadline between a group rule and this switch, switching off frees the same session, another organisation unaffected, audit.
 
 ## Session time
 

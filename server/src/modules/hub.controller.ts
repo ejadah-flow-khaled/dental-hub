@@ -9,6 +9,7 @@ import { FILES_DIR, storeFile } from './records.controller';
 import { planTotals } from './resources';
 import { downs, mcnamara, superimpose } from '../core/ceph';
 import { proposeForTooth } from '../core/cad3';
+import { facDean, facProgress, signStep } from './faculty';
 
 type Q = (sql: string, params?: any[]) => Promise<any[]>;
 const hash = (t: string) => crypto.createHash('sha256').update(t).digest('hex');
@@ -82,6 +83,7 @@ export function structureNote(text: string, procedures: { id: string; name: stri
 }
 
 import { clinicStatement } from './labbilling';
+import { radReportSigned } from './radlink';
 /** Who is looking at the portal: a private link (it has an id and an expiry day) or a logged in portal session. Both see one patient of one clinic. */
 export type PortalViewer = { org_id: string; patient_id: string; id?: string; expires_at?: any };
 /** What the patient sees in the portal. The same for the private link and for the portal login. */
@@ -145,7 +147,9 @@ export class HubController {
   sign(@CurrentAuth() a: Auth, @Param('id') id: string) {
     if (!a.isDoctor) throw new ForbiddenException('Only a dentist or radiologist can sign a report');
     return tx(a, async (q) => { const [r] = await q('select status, findings, impression from reports where id = $1 and deleted_at is null', [id]); if (!r) throw new NotFoundException(); if (r.status === 'signed') throw new BadRequestException('Already signed');
-      if (!r.findings || !r.impression) throw new BadRequestException('Write the findings and the impression before signing'); await q(`update reports set status = 'signed', signed_by = $2, signed_at = now() where id = $1`, [id, a.userId]); await audit(q, a, 'sign', 'report', id); return { status: 'signed' }; });
+      if (!r.findings || !r.impression) throw new BadRequestException('Write the findings and the impression before signing'); await q(`update reports set status = 'signed', signed_by = $2, signed_at = now() where id = $1`, [id, a.userId]); await audit(q, a, 'sign', 'report', id);
+      await radReportSigned(q, a, id);   // a referral that came from a clinic on the hub: the signed report is delivered to that clinic (radlink.ts)
+      return { status: 'signed' }; });
   }
 
   // ---------- 16 to 19. designs: review by a consultant, cephalometric analysis, implant safety check
@@ -299,32 +303,13 @@ export class HubController {
       totals: (await q(`select count(*)::int as cases, count(*) filter (where is_remake)::int as remakes, count(*) filter (where stage = 'delivered')::int as delivered, count(*) filter (where stage = 'delivered' and delivered_at::date <= due_on)::int as on_time, count(*) filter (where due_on < current_date and stage <> 'delivered')::int as late from lab_cases where deleted_at is null and cancelled_at is null`))[0] }));
   }
 
-  // ---------- 22. faculty: supervisor sign off, progress, dean report
+  // ---------- 22. faculty: supervisor sign off, progress, dean report (the rules, with the wall inside a faculty organisation, are in faculty.ts)
   @Perm('faculty.supervise') @Post('faculty/cases/:id/sign')
-  facSign(@CurrentAuth() a: Auth, @Param('id') id: string, @Body() b: any) {
-    if (!a.isDoctor) throw new ForbiddenException('Only a supervisor who is a dentist can sign a step');
-    const grade = b.grade == null || b.grade === '' ? null : Number(b.grade); if (grade != null && !(grade >= 0 && grade <= 100)) throw new BadRequestException('The grade is from 0 to 100');
-    return tx(a, async (q) => { const [c] = await q('select steps, status from fac_cases where id = $1 and deleted_at is null for update', [id]); if (!c) throw new NotFoundException();
-      const i = Number(b.step), steps = c.steps as any[]; if (!steps[i]) throw new BadRequestException('Unknown step'); if (steps[i].signed_by) throw new BadRequestException('This step is already signed');
-      if (steps.slice(0, i).some((s) => !s.signed_by)) throw new BadRequestException('The earlier steps must be signed first');
-      steps[i] = { ...steps[i], signed_by: a.name, signed_at: new Date().toISOString(), grade }; const done = steps.every((s) => s.signed_by), grades = steps.map((s) => s.grade).filter((g) => g != null);
-      await q('update fac_cases set steps = $2, status = $3, grade = $4, supervisor_id = coalesce(supervisor_id, $5) where id = $1', [id, JSON.stringify(steps), done ? 'completed' : 'in_progress', done && grades.length ? grades.reduce((x, y) => x + y, 0) / grades.length : null, a.userId]);
-      await audit(q, a, 'sign', 'student_case', id, `step ${i + 1}: ${steps[i].name}`); return { status: done ? 'completed' : 'in_progress', steps }; });
-  }
+  facSign(@CurrentAuth() a: Auth, @Param('id') id: string, @Body() b: any) { return tx(a, (q) => signStep(q, a, id, b ?? {})); }
   @Perm('faculty.view') @Get('faculty/progress')
-  facProgress(@CurrentAuth() a: Auth, @Query('student') student?: string) {
-    return tx(a, (q) => q(`select s.id as student_id, s.name as student, s.level, r.id as requirement_id, r.department, r.title, r.quota, count(c.id) filter (where c.status = 'completed')::int as done, count(c.id) filter (where c.status in ('assigned','in_progress'))::int as running
-      from fac_students s join fac_requirements r on r.deleted_at is null and (r.level is null or r.level = s.level) left join fac_cases c on c.student_id = s.id and c.requirement_id = r.id and c.deleted_at is null
-      where s.deleted_at is null and ($1::uuid is null or s.id = $1) group by s.id, r.id order by s.name, r.department, r.title`, [student || null]));
-  }
+  facProgress(@CurrentAuth() a: Auth, @Query('student') student?: string) { return tx(a, (q) => facProgress(q, a, student)); }
   @Perm('faculty.view') @Get('faculty/dean')
-  dean(@CurrentAuth() a: Auth) {
-    return tx(a, async (q) => ({
-      behind: await q(`select s.name as student, s.level, sum(r.quota)::int as required, coalesce(sum(d.done), 0)::int as done, round(100.0 * coalesce(sum(d.done), 0) / nullif(sum(r.quota), 0))::int as percent from fac_students s join fac_requirements r on r.deleted_at is null and (r.level is null or r.level = s.level)
-        left join lateral (select least(count(*), r.quota)::int as done from fac_cases c where c.student_id = s.id and c.requirement_id = r.id and c.status = 'completed' and c.deleted_at is null) d on true where s.deleted_at is null group by s.id order by 5 nulls first, 1 limit 50`),
-      supervisors: await q(`select u.name as supervisor, count(*)::int as cases, count(*) filter (where c.status in ('assigned','in_progress'))::int as open from fac_cases c join users u on u.id = c.supervisor_id where c.deleted_at is null group by 1 order by 2 desc`),
-      waiting: await q(`select r.department, count(*)::int as waiting from fac_cases c join fac_requirements r on r.id = c.requirement_id where c.status = 'assigned' and c.deleted_at is null group by 1 order by 2 desc`) }));
-  }
+  dean(@CurrentAuth() a: Auth) { return tx(a, (q) => facDean(q, a)); }
 
   // ---------- 23. radiology centre numbers
   @Perm('radiology.view') @Get('radiology/stats')

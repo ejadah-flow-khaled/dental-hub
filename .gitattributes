@@ -1,0 +1,3 @@
+# Windows line ends are part of these files: cmd.exe and Windows PowerShell expect them. Git must not change them.
+*.cmd -text
+*.ps1 -text

@@ -1,11 +1,14 @@
 /** Loads fake sample data only: 16,000 patients with Arabic names, 32,000 invoices, about 8,000 appointments. No real person appears here. */
 import { ensureDatabase } from './embedded';
+import { seedFaculty } from './seed4_fac';
 import { pool } from './db';
 import { migrate } from './migrate';
 import { hashPassword } from '../core/auth';
 import { DEFAULT_GROUPS } from '../core/permissions';
 import { seedRest } from './seed2';
 import { seedHub } from './seed3';
+import { seedRadiologyCentre } from './seed4_rad';
+import { seedDentalLab } from './seed4_lab';
 import { FILES_DIR } from '../modules/records.controller';
 import * as fs from 'fs';
 
@@ -182,6 +185,9 @@ export async function seed() {
     await seedOrg(c, { type: 'clinic_chain', name: 'Smile Point Clinics', name_ar: 'عيادات سمايل بوينت', domain: 'smilepoint.test', patients: PATIENTS, invoices: INVOICES, branches: [['Maadi branch', 'فرع المعادي', 'MAA'], ['Nasr City branch', 'فرع مدينة نصر', 'NSR']] });
     // A second, small organisation proves that one organisation can never read another's data.
     await seedOrg(c, { type: 'clinic', name: 'Delta Dental Clinic', name_ar: 'عيادة دلتا للأسنان', domain: 'deltadental.test', patients: 60, invoices: 90, branches: [['Tanta branch', 'فرع طنطا', 'TNT']] });
+    await seedDentalLab(c, DEMO_PASSWORD);   // a dental lab as its own organisation, with its own logins (seed4_lab.ts); Delta stays a clinic
+    await seedRadiologyCentre(c, DEMO_PASSWORD);   // a radiology centre as its own organisation, with its own logins (seed4_rad.ts)
+    await seedFaculty(c, DEMO_PASSWORD);   // a dental faculty as its own organisation (seed4_fac.ts)
     await c.query('commit');
     console.log(`Seeded. Log in as it@smilepoint.test with password ${DEMO_PASSWORD}`);
   } catch (e) { await c.query('rollback'); throw e; } finally { c.release(); }

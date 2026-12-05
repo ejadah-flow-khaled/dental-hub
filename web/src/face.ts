@@ -1,3 +1,4 @@
+import { srv } from './lib';
 /** Face and smile landmarks for the smile design tool. The photo goes to our own server only, as plain RGB bytes, and is not stored. */
 export type FaceModel = { key: string; name: string; version: string | null; licence: string; source: string; runs_on: string };
 export type FaceInfo = { installed: boolean; max_side: number; model: FaceModel };
@@ -6,7 +7,7 @@ export type FacePlaced = { found: boolean; message?: string; confidence?: number
   /** the same points in pixels of the full size photo, ready for the drawing tool */
   px?: { p1: number[]; p2: number[]; c1: number[]; c2: number[]; mid: number[][]; upper: number[][]; lower: number[][] } };
 
-const read = async (r: Response) => { const text = await r.text(); let data: any = null; try { data = text ? JSON.parse(text) : null; } catch { /* plain text */ } if (!r.ok) throw new Error(data?.message ? String(data.message) : `Error ${r.status}`); return data; };
+const read = async (r: Response) => { const text = await r.text(); let data: any = null; try { data = text ? JSON.parse(text) : null; } catch { /* plain text */ } if (!r.ok) throw new Error(srv(data?.message ? String(data.message) : `Error ${r.status}`)); return data; };
 
 export const faceInfo = async (): Promise<FaceInfo> => read(await fetch('/api/ai/face-landmarks', { credentials: 'same-origin' }));
 

@@ -92,22 +92,29 @@ with sync_playwright() as p:
         pub.goto(f"{BASE}/case/{token}"); pub.wait_for_selector(".casepic img"); pub.click(".casepic", position={"x": 60, "y": 50}); pub.fill("textarea", "About 3 mm above the canal."); pub.click(".pubform button.primary"); pub.wait_for_selector(".casecomments li >> nth=1"); snap(pub, "20-case-guest"); facts["guest page shows the patient name"] = "كريم" in pub.inner_text("body") and False
     step("20 case room: pinned comment, guest link, guest comment", cases)
     # ---------- 21 lab production
+    # lab production lives in the lab's own organisation (type dental_lab), not in a clinic
     def lab():
-        js(it, "/api/r/lab-cases", "POST", {"client": "Browser Test Clinic", "patient_ref": f"Case {stamp}", "teeth": [11], "shade": "A2"})
-        it.goto(BASE + "/labprod"); it.wait_for_selector(".labcard"); n = it.locator(".labcol >> nth=1 >> .labcard").count(); it.click(".labcol >> nth=0 >> .labcard >> nth=0 >> button"); it.wait_for_timeout(900); facts["lab card moved to the next stage"] = it.locator(".labcol >> nth=1 >> .labcard").count() == n + 1; snap(it, "21-lab-board")
-        tab(it, 1); it.wait_for_selector("table tbody tr"); it.click("table tbody tr >> nth=0"); it.wait_for_selector(".delnote img"); snap(it, "21-lab-case"); close(it); tab(it, 2); snap(it, "21-lab-products"); tab(it, 3); it.wait_for_selector("table.mini"); snap(it, "21-lab-numbers")
+        lb = login("it@deltalab.test"); facts["clinic menu has no Lab production"] = it.locator("nav.nav a[href='/labprod']").count() == 0
+        js(lb, "/api/r/lab-cases", "POST", {"client": "Browser Test Clinic", "patient_ref": f"Case {stamp}", "teeth": [11], "shade": "A2"})
+        lb.goto(BASE + "/labprod"); lb.wait_for_selector(".labcard"); n = lb.locator(".labcol >> nth=1 >> .labcard").count(); lb.click(".labcol >> nth=0 >> .labcard >> nth=0 >> button"); lb.wait_for_timeout(900); facts["lab card moved to the next stage"] = lb.locator(".labcol >> nth=1 >> .labcard").count() == n + 1; snap(lb, "21-lab-board")
+        tab(lb, 1); lb.wait_for_selector("table tbody tr"); lb.click("table tbody tr >> nth=0"); lb.wait_for_selector(".delnote img"); snap(lb, "21-lab-case"); close(lb); tab(lb, 2); snap(lb, "21-lab-products"); tab(lb, 3); lb.wait_for_selector("table.mini"); snap(lb, "21-lab-numbers")
     step("21 lab production: board move, case with quality check and delivery note, numbers", lab)
     # ---------- 22 faculty
+    # the faculty is its own organisation (type faculty): the clinic gets no Faculty menu, and the faculty's screens are checked step by step in scripts/check-fac.py
     def fac():
-        st = js(it, "/api/r/fac-students?pageSize=1")["rows"][0]; rq = js(it, "/api/r/fac-requirements?pageSize=1")["rows"][0]; js(it, "/api/r/fac-cases", "POST", {"student_id": st["id"], "requirement_id": rq["id"]})   # a fresh case, so the step does not depend on earlier runs
-        doc.goto(BASE + "/faculty"); doc.wait_for_selector("table tbody tr"); doc.click("table tbody tr:has(.chip:not(.green)) >> nth=0"); doc.wait_for_selector(".stepsbox"); before = doc.locator(".stepsbox li.done").count(); doc.fill(".stepsbox input[type=number]", "85"); doc.click(".stepsbox button.primary"); doc.wait_for_timeout(900); facts["faculty step signed in the browser"] = doc.locator(".stepsbox li.done").count() == before + 1; snap(doc, "22-faculty-sign"); close(doc)
-        for i, n in [(4, "22-faculty-progress"), (5, "22-faculty-dean")]: tab(doc, i); doc.wait_for_timeout(600); snap(doc, n)
-    step("22 faculty: supervisor signs a step, progress, dean report", fac)
+        facts["clinic menu has no Faculty"] = it.locator("nav.nav a[href='/faculty']").count() == 0
+        dean = login("dean@nilefaculty.test"); dean.goto(BASE + "/faculty"); dean.wait_for_selector(".page h1"); dean.wait_for_timeout(900); snap(dean, "22-faculty-dean-home")
+        facts["faculty menu has no Patients from a clinic"] = dean.locator("nav.nav a[href='/lab']").count() == 0
+    step("22 faculty: its own organisation, no Faculty menu in a clinic, the dean's home", fac)
     # ---------- 23 radiology
+    # the referral work is the radiology centre's own organisation (type radiology_centre); a clinic keeps its own written reports and the referrals it sent
     def rad():
-        ref = js(it, "/api/r/rad-referrals", "POST", {"patient_id": pid, "dentist": "Dr Sameh Fouad", "dentist_phone": "+201001112223", "image_type": "Panoramic", "price": 350})
-        it.goto(BASE + "/radiology"); it.wait_for_selector("table tbody tr"); it.click("table tbody tr >> nth=0"); it.wait_for_selector(".reportextra select"); snap(it, "23-referral"); close(it)
-        for i, n in [(1, "14-reports"), (2, "14-report-templates"), (3, "23-radiology-numbers")]: tab(it, i); it.wait_for_timeout(600); snap(it, n)
+        ce = login("it@nilescan.test"); cp = js(ce, "/api/patients?pageSize=1")["rows"][0]["id"]
+        ref = js(ce, "/api/r/rad-referrals", "POST", {"patient_id": cp, "dentist": "Dr Sameh Fouad", "dentist_phone": "+201001112223", "image_type": "Panoramic", "price": 350})
+        ce.goto(BASE + "/radiology"); ce.wait_for_selector("table tbody tr"); ce.click("table tbody tr >> nth=0"); ce.wait_for_selector(".reportextra select"); snap(ce, "23-referral"); close(ce)
+        tab(ce, 3); ce.wait_for_timeout(600); snap(ce, "23-radiology-numbers")
+        it.goto(BASE + "/radiology"); it.wait_for_selector(".page > .tabs"); facts["clinic radiology tabs"] = it.inner_text(".page > .tabs").replace("\n", " | ")
+        for i, n in [(0, "14-reports"), (1, "14-report-templates")]: tab(it, i); it.wait_for_timeout(600); snap(it, n)
     step("23 radiology: referral with pictures and report, reports, templates, numbers", rad)
     # ---------- 24 portal
     def portal():

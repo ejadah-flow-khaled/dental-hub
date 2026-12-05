@@ -260,6 +260,48 @@ Not tried, and said plainly:
 3. Large mailboxes and slow mail servers.
 4. WhatsApp was not switched on anywhere, and no rule or default uses it.
 
+## 14. Attachments of incoming mail (added on 5 December 2026)
+
+Until now the inbox listed attachments by name and size and left them in the mailbox. Now a person can open them.
+
+1. Nothing is fetched on the timer. When a person presses "Open" on one attachment, the server connects to the mailbox, opens the folder read only, and asks for that one part of that one message (by the message's UID and the part number). The rest of the message and the other attachments stay in the mailbox.
+2. What the file is comes from its first bytes, never from its name or from the type the sender declared. A program renamed `photo.jpg` is still a program.
+3. Always refused: programs and scripts (Windows, Linux and Mac programs, scripts, shortcuts, Java and Android packages, SVG drawings and web pages, because both can carry script), and any file whose name ends like a program or a script (for example `invoice.pdf.exe`), whatever is inside.
+4. Refused unless IT allows them: archives (ZIP, RAR, 7z, GZIP and the like, because they can hide programs), and Office files that can carry macros (old Word and Excel files, and new ones with macros inside).
+5. Size limits set by IT in Settings, Messaging, "Attachments of incoming mail": the largest attachment (15 MB by default) and the largest message with all its attachments (40 MB by default). A file over the limit is refused without being fetched. When IT raises a limit or allows archives, the person can open the file again.
+6. A file that is allowed is kept once per clinic and content (its sha256), in the clinic's file folder, outside the database. A second message with the same picture uses the same copy.
+7. The server never runs, opens or previews a file. Only pictures (JPEG, PNG, GIF, WEBP, BMP) and PDFs can be shown in the browser, from our own copy. Everything else is downloaded only. A download is always sent as an attachment with a safe file name (no folders, no control characters, no right to left tricks, the extension of what the file really is).
+8. "Save to the patient file" turns a picture into a photo study and a PDF into a document study in the patient's imaging, titled "From email: name", with the sender, the date and the message in its note. It needs the permission to add studies, and the message must be linked to a patient first. It is saved once.
+9. If the message was deleted or moved in the mailbox, the screen says so: "This message is no longer in the mailbox: it was deleted or moved there. The attachment cannot be fetched". Messages read before this change have no position in the mailbox, and the screen says to open them in the mailbox itself.
+10. Every fetch, refusal, download, preview and save is written in the audit log, with the file's name and never its content. Another clinic cannot see the attachments or the files.
+11. There is no virus scanner in this system. The rules above remove the usual ways a file attacks a computer (programs, scripts, macros, archives), but a PDF or a picture made to attack a weak viewer can still exist. Keep the clinic computers and their PDF viewers up to date, and keep the antivirus of the operating system on.
+
+## 15. Email addresses to fix (added on 5 December 2026)
+
+A mail that came back used to flag the patient's address and stop sending to it, and then nothing reminded anyone to fix it. Now there is a list: CRM, tab "Addresses to fix", with a count on the CRM menu badge, and the same item in the patient file.
+
+1. An address goes on the list when a mail server refuses it for good: a delivery failure report that says "failed" with a 5.x.x code, or a refusal at the moment of sending ("user unknown", "address refused", 5.1.x). The patient's address is flagged and nothing more is sent to it.
+2. A delay ("the mail server is still trying", 4.x.x) is never a failure and never flags the address: the mail servers keep trying by themselves, and a temporary failure at the moment of sending is tried again by the outbox (three tries). After 3 delay reports for the same address within 3 days the address goes on the list too, still without a flag, so a person can check it with the patient.
+3. One item per patient. A second failure counts on the same item.
+4. Actions, for anyone who may edit patients:
+   - Correct the address. The flag is cleared, and the screen offers to send again the failed messages to the old address that still make sense. Not sent again: a reminder for an appointment that is over, cancelled or finished; a portal code (codes expire, so a new code is made from the patient's portal account); a test message; a campaign message older than 7 days; a treatment plan message older than 14 days (its link has expired). A message is never sent again twice.
+   - The address is right: after a tick "I checked this address with the patient", the flag is cleared and sending is allowed again.
+   - No email for this patient: the patient gets no email from now on.
+   - Give to a person (only users of this clinic).
+5. Whichever screen changes the patient (the list, the patient file, the patient's edit form), the item closes by itself, through a rule in the database.
+6. Every step is written in the audit log. The list is behind the clinic's wall like every clinic table.
+7. The automatic message rules still skip a flagged address and write why.
+
+## 16. What was tested for sections 14 and 15, and how
+
+| What | How | Result |
+|---|---|---|
+| Attachments | `attach.test.ts`, 5 tests. The stand in IMAP server of the tests (`server/src/test/fakeimap.ts`) now holds messages with a real MIME structure: a nested multipart, base64 and quoted printable parts, a picture shown inside an HTML message, a PDF whose Arabic name is encoded per RFC 2231, a second Arabic name split in two pieces (RFC 2231 continuations), a program disguised as `photo.jpg`, `invoice.pdf.exe`, a ZIP. The product's real IMAP client (imapflow) fetches single parts from it by UID. | Pass: names read, one part fetched at a time from a folder opened read only, bytes identical, kept once, refusals, size limits (a file over the limit is not fetched at all), deleted message, saving, audit, permissions, wall |
+| Addresses to fix | `bounce2.test.ts`, 3 tests, with a stand in mail server that refuses one address at the moment of sending and the stand in IMAP server for failure reports. | Pass: item opened by a report and by a refusal at sending, delays counted, resend rules, confirm, no email, give to a person, closing by an edit elsewhere, badge, permissions, wall |
+| Browser | `scripts/check-day.py`, English and Arabic, with the stand in mail server and mailbox | Pass, no browser errors, no text without Arabic |
+
+Not tried, because no real account exists in the workspace: real mailboxes and real attachments from real providers (Gmail, Outlook and others), real failure reports from real mail servers, very large mailboxes, attachments over a few megabytes from a real server. The stand in IMAP server has no TLS and returns a whole part when a client asks for a piece of it; Dental Hub asks for whole parts, so this does not change the result, but a real server's behaviour with very large parts was not measured.
+
 ## Assumptions
 
 1. Stopping email through the unsubscribe link stops all email to that patient, not only offers.
