@@ -76,6 +76,8 @@ jobs:
           net user dhsmoke | Select-String -Pattern "User name|Local Group|Account active"
           icacls C:\dh /grant "dhsmoke:(OI)(CI)F" /T /Q | Select-Object -Last 2
           if (Test-Path C:\dh\app\data) { Remove-Item -Recurse -Force C:\dh\app\data }
+          New-Item -ItemType Directory -Force -Path C:\dh\tmp | Out-Null
+          icacls C:\dh\tmp /grant "dhsmoke:(OI)(CI)F" /Q | Out-Null
           $bat = @(
             '@echo off',
             'set DH_DATA_DIR=C:\dh\app\data',
@@ -83,6 +85,8 @@ jobs:
             'set HOST=127.0.0.1',
             'set DH_SEED_ON_EMPTY=1',
             'set DH_PG_DEBUG=1',
+            'set TEMP=C:\dh\tmp',
+            'set TMP=C:\dh\tmp',
             'cd /d C:\dh\app',
             'C:\dh\app\node.exe launcher.js > C:\dh\stdout.log 2> C:\dh\stderr.log'
           )
