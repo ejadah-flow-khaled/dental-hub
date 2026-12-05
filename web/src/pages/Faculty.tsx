@@ -9,6 +9,7 @@ import { api, cairoDay, fmtDateTime, money, nm, useApp, useLoad } from '../lib';
 import { Field, Modal, PatientPicker } from '../ui/bits';
 import { Crud, FormModal, useRows } from '../ui/Crud';
 import { FacultyPage } from './Hub2';
+import { StudentLabOrders, SupervisorLabOrders } from './FacultyLab';
 import { ar_fac } from '../ar_fac';
 import '../faculty.css';
 
@@ -31,13 +32,13 @@ export function FacultyHome() {
   if (me.data.org_type !== 'faculty') return can('faculty.view') ? <FacultyPage /> : <div className="page"><p className="muted">{tf('Nothing to show here for this login')}</p></div>;   // the older screens inside a clinic stay as they were
   const whole = me.data.role === 'all', staff = me.data.role === 'staff';
   const tabs = ([['Sign off', can('faculty.supervise') && (whole || staff)], ['Students and cases', can('faculty.view') && (whole || staff)], ['Screening clinic', can('faculty.intake') || can('faculty.manage')], ['Sessions', (can('faculty.supervise') || can('faculty.manage')) && (whole || staff)],
-    ['Structure', can('faculty.manage') && whole], ['Linked clinics', can('faculty.manage') || can('faculty.intake')], ['Reports', can('faculty.view') && (whole || staff)]] as [string, boolean][]).filter(([, ok]) => ok).map(([x]) => x);
+    ['Structure', can('faculty.manage') && whole], ['Linked clinics', can('faculty.manage') || can('faculty.intake')], ['Lab orders', (can('faculty.supervise') || can('faculty.manage')) && (whole || staff)], ['Reports', can('faculty.view') && (whole || staff)]] as [string, boolean][]).filter(([, ok]) => ok).map(([x]) => x);
   const cur = tabs.includes(tab) ? tab : tabs[0] ?? '';
   const who = me.data.staff.map((s: any) => `${tf(ROLE_TEXT[s.role])}${s.department ? ` · ${td(s.department)}` : ''}${s.grp ? ` · ${tf('Group')} ${s.grp}` : ''}`).join(' / ');
   return <div className="page facpage"><h1>{tf('Faculty and teaching clinics')}</h1>{who && <p className="muted facwho">{tf('Your role here')}: <b>{who}</b>{staff && <> · {tf('You see your own department only.')}</>}</p>}
     <FTabs tabs={tabs} tab={cur} setTab={setTab} />
     {cur === 'Sign off' && <SignQueue />}{cur === 'Students and cases' && <FacultyPage embedded />}{cur === 'Screening clinic' && <Screening />}{cur === 'Sessions' && <Sessions />}
-    {cur === 'Structure' && <Structure />}{cur === 'Linked clinics' && <FacultyLink />}{cur === 'Reports' && <Reports />}
+    {cur === 'Structure' && <Structure />}{cur === 'Linked clinics' && <FacultyLink />}{cur === 'Lab orders' && <SupervisorLabOrders />}{cur === 'Reports' && <Reports />}
     {!tabs.length && <p className="muted">{tf('Nothing to show here for this login')}</p>}</div>;
 }
 
@@ -68,6 +69,7 @@ function StudentHome() {
           <button className="btn primary" data-act="ask" disabled={busy} onClick={() => run(() => api(`/api/faculty/my/cases/${c.id}/ask`, { method: 'POST', body: { step: i, note: note[c.id] } }))}>{tf('Ask the supervisor to sign')}</button></div>}
         {i > next && next >= 0 && i === next + 1 && <small className="muted">{tf('This step opens after the supervisor signs the step before it.')}</small>}</li>)}</ol></div>; })}
     {!open.length && <p className="muted">{tf('No open case. The screening clinic gives you a patient when one needs a treatment you still lack.')}</p>}
+    <StudentLabOrders />
     <div className="grid2"><div className="card"><h3>{tf('Finished cases')}</h3><table className="mini"><thead><tr><th>{tf('Requirement')}</th><th>{tf('Steps signed')}</th><th>{tf('Grade %')}</th></tr></thead><tbody>
         {closed.map((c: any) => <tr key={c.id}><td>{td(c.requirement)}</td><td className="num">{(c.steps as any[]).filter((s) => s.signed_by).length} / {c.steps.length}</td><td className="num">{c.grade != null ? Math.round(c.grade) : ''}</td></tr>)}{!closed.length && <tr><td colSpan={3} className="muted">{tf('None')}</td></tr>}</tbody></table>
         <small className="muted">{tf('The patient of a closed case is no longer shown to you.')}</small></div>
@@ -92,6 +94,7 @@ function SignQueue() {
   const tf = useFacT(), td = useFacD(), d = useLoad<any[]>('/api/faculty/queue'), s = useLoad<any[]>('/api/faculty/summaries'), [text, setText] = useState<Record<string, string>>({}), { err, busy, run } = useRun(() => s.reload());
   const due = (s.data ?? []).filter((x) => !x.summary);
   return <div className="facqueue"><p className="muted">{tf('Steps a student asked you to check. Sign with a mark for each line, or send the step back with a note. The student cannot start the next step before you sign.')}</p>
+    <SupervisorLabOrders waitingOnly />
     {(d.data ?? []).map((x) => <QueueCard key={`${x.case_id}:${x.step}`} x={x} reload={() => d.reload()} />)}{d.data && !d.data.length && <div className="banner ok">{tf('Nothing is waiting for your signature.')}</div>}
     {due.length > 0 && <><h3>{tf('Finished cases waiting for a treatment summary')}</h3><FErr msg={err} />{due.map((x) => <div key={x.id} className="card facq"><b>{x.patient} · {td(x.requirement)}</b>
       <p className="muted">{tf('Student')}: {x.student}{x.source_clinic ? ` · ${tf('Referred by')} ${x.source_clinic}: ${tf('this summary is sent to that clinic')}` : ''}</p>

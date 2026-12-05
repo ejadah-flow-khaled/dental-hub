@@ -13,7 +13,7 @@ Written on 5 December 2026. Dental Hub holds five kinds of organisation: a clini
 
 - A clinic and a clinic chain get everything a clinic does: patients, calendar, chart, plans, designs, cases, pictures and analysis, their own written radiology reports on their own pictures (Module 14), finances, CRM, campaigns, the patient portal, lab orders to an outside lab, and the clinic side of each link: a lab card with a link code, a radiology centre card, a teaching faculty card, referring a patient, the live state of the order or referral, and the results that come back. In a clinic the menu item "Radiology" is named "Radiology reports" and holds the clinic's own reports, the report templates and "Sent to a centre".
 - A dental lab gets lab production (board, cases, products, prices per clinic, invoices to clinics, answers to cancellation requests, photos, its link code), stock, suppliers, expenses and money boxes, staff attendance and salaries, settings, logs and the hub numbers of analytics. A lab keeps no patient files, so it gets no patients, calendar, chart, finances of patients, CRM or messages to patients.
-- A dental faculty gets its teaching screens (structure, students, requirements, cases with step sign off, screening clinic, attendance, materials, exams, dean and department reports, research export, its link code) and, because the faculty's teaching clinics treat patients, the patient file, calendar, chart, plans, designs, pictures, notes and dictation, finances of patients and messages to patients. It gets no CRM leads, campaigns, patient portal or lab orders in this round.
+- A dental faculty gets its teaching screens (structure, students, requirements, cases with step sign off, screening clinic, attendance, materials, exams, dean and department reports, research export, its link code) and, because the faculty's teaching clinics treat patients, the patient file, calendar, chart, plans, designs, pictures, notes and dictation, finances of patients and messages to patients. Since the seventh round it also gets the patient portal, the CRM (leads used as the screening clinic's waiting list, reminders, campaigns, automatic messages) and lab orders to a linked lab (the clinic side of the lab link). Insurance claims stay with clinics.
 - A radiology centre gets its work screens (referrals from linked clinics and by phone, booking and check in, prices for clinics, statements, statistics, its link code), patient files of its own, the calendar, pictures, analysis and written reports, finances of patients and messages to patients. It gets no chart, plans, designs or teaching.
 - Every kind gets users, permission groups, branches, logs, alerts, staff attendance and salaries, the organisation profile, stock, suppliers, expenses and money boxes.
 - The address that turned a clinic's own lab order into a lab case of the same organisation (`POST /api/lab-orders/:id/produce`) is retired: it is open to no kind. A clinic sends the order to a linked lab instead.
@@ -39,15 +39,15 @@ Delta Dental Clinic stays a clinic: many tests use it as "another clinic" to pro
 | `/` | Yes | Yes | No | Yes | Yes |
 | `/calendar` | Yes | Yes | No | Yes | Yes |
 | `/patients` | Yes | Yes | No | Yes | Yes |
-| `/lab` | Yes | Yes | No | No | No |
+| `/lab` | Yes | Yes | No | Yes | No |
 | `/plans` | Yes | Yes | No | Yes | No |
 | `/design` | Yes | Yes | No | Yes | No |
 | `/cases` | Yes | Yes | No | Yes | No |
 | `/radiology` | Yes | Yes | No | No | Yes |
 | `/labprod` | No | No | Yes | No | No |
 | `/faculty` | No | No | No | Yes | No |
-| `/outreach` | Yes | Yes | No | No | No |
-| `/crm` | Yes | Yes | No | No | No |
+| `/outreach` | Yes | Yes | No | Yes | No |
+| `/crm` | Yes | Yes | No | Yes | No |
 | `/finances` | Yes | Yes | No | Yes | Yes |
 | `/inventory` | Yes | Yes | Yes | Yes | Yes |
 | `/associates` | Yes | Yes | Yes | Yes | Yes |
@@ -67,7 +67,7 @@ Delta Dental Clinic stays a clinic: many tests use it as "another clinic" to pro
 | radiology: Prices for clinics | No | No | No | No | Yes |
 | radiology: Statements | No | No | No | No | Yes |
 | radiology: Sent to a centre | Yes | Yes | No | No | No |
-| associates: Labs | Yes | Yes | No | No | No |
+| associates: Labs | Yes | Yes | No | Yes | No |
 | associates: Suppliers | Yes | Yes | Yes | Yes | Yes |
 | associates: Insurance companies | Yes | Yes | No | No | No |
 | associates: Referring doctors | Yes | Yes | No | No | Yes |
@@ -77,6 +77,7 @@ Delta Dental Clinic stays a clinic: many tests use it as "another clinic" to pro
 | associates: Teaching faculties | Yes | Yes | No | No | No |
 | analytics: clinic | Yes | Yes | No | Yes | Yes |
 | analytics: hub | Yes | Yes | Yes | Yes | Yes |
+| outreach: Insurance claims | Yes | Yes | No | No | No |
 | settings: Procedures and prices | Yes | Yes | No | Yes | Yes |
 | settings: Rooms | Yes | Yes | No | Yes | Yes |
 | settings: Visit types | Yes | Yes | No | Yes | Yes |
@@ -89,22 +90,24 @@ Delta Dental Clinic stays a clinic: many tests use it as "another clinic" to pro
 |---|---|---|---|---|---|
 | Account and sign in: `/^\/api\/(me\|auth\/.*\|org-types\|health)$/` | Yes | Yes | Yes | Yes | Yes |
 | Account and sign in: `/^\/api\/users\/:id\/2fa-reset$/` | Yes | Yes | Yes | Yes | Yes |
+| Account and sign in: two factor for the whole organisation (each organisation has its own switch): `/^\/api\/security\/two-factor-clinic$/` | Yes | Yes | Yes | Yes | Yes |
 | Settings: users, groups, branches: `/^\/api\/(lookups\|permissions\|permission-groups.*\|users.*\|branches.*\|rooms)$/` | Yes | Yes | Yes | Yes | Yes |
 | Logs: `/^\/api\/logs\/.*$/` | Yes | Yes | Yes | Yes | Yes |
 | Staff, alerts and organisation profile: `/^\/api\/(badges\|alerts\|attendance.*\|salaries.*\|settings\/clinic)$/` | Yes | Yes | Yes | Yes | Yes |
 | Money boxes, expenses, suppliers and stock: `/^\/api\/(treasury\/.*\|expenses\/:id\/(pay\|payments)\|expense-payments\/:id\|associates\/:id\/statement\|inventory\/.*)$/` | Yes | Yes | Yes | Yes | Yes |
 | Procedure catalogue (read): `GET /^\/api\/catalog$/` | Yes | Yes | Yes | Yes | Yes |
 | Hub analytics: `/^\/api\/analytics\/hub$/` | Yes | Yes | Yes | Yes | Yes |
-| Clinic side of the lab and centre links: `/^\/api\/(associates\/:id\/(hub-link\|rad-link\|rad-prices\|rad-statements)\|lab-orders\/:id\/(send-to-hub\|at-lab\|cancel-request.*\|cancel-at-lab\|photos\/:photo)\|lab-price-lists\|lab-invoices)$/` | Yes | Yes | No | No | No |
+| Clinic side of the lab link (clinics and the faculty): `/^\/api\/(associates\/:id\/hub-link\|lab-orders\/:id\/(send-to-hub\|at-lab\|cancel-request.*\|cancel-at-lab\|photos\/:photo)\|lab-price-lists\|lab-invoices)$/` | Yes | Yes | No | Yes | No |
+| Clinic side of the radiology centre link: `/^\/api\/associates\/:id\/(rad-link\|rad-prices\|rad-statements)$/` | Yes | Yes | No | No | No |
 | Clinic side of the radiology centre link: `/^\/api\/(rad-orders.*\|patients\/:id\/rad-referral-preview)$/` | Yes | Yes | No | No | No |
 | Clinic side of the faculty link: `/^\/api\/(fac-partners\/.*\|faculty-referrals.*)$/` | Yes | Yes | No | No | No |
 | Retired: a clinic order made into a case of the same organisation (now sent to a linked lab): `/^\/api\/lab-orders\/:id\/produce$/` | No | No | No | No | No |
 | Lab production: `/^\/api\/labprod\/.*$/` | No | No | Yes | No | No |
 | Faculty teaching: `/^\/api\/faculty\/.*$/` | No | No | No | Yes | No |
 | Radiology centre work: `/^\/api\/(radiology\/.*\|rad-referrals\/.*)$/` | No | No | No | No | Yes |
-| CRM leads: `/^\/api\/leads\/.*$/` | Yes | Yes | No | No | No |
-| Campaigns: `/^\/api\/(campaigns\/.*\|campaign-messages\/:id)$/` | Yes | Yes | No | No | No |
-| Patient portal (staff side): `/^\/api\/(portal-accounts.*\|portal-settings\|patients\/:id\/(portal-account\|portal-link))$/` | Yes | Yes | No | No | No |
+| CRM leads: `/^\/api\/leads\/.*$/` | Yes | Yes | No | Yes | No |
+| Campaigns: `/^\/api\/(campaigns\/.*\|campaign-messages\/:id)$/` | Yes | Yes | No | Yes | No |
+| Patient portal (staff side): `/^\/api\/(portal-accounts.*\|portal-settings\|patients\/:id\/(portal-account\|portal-link))$/` | Yes | Yes | No | Yes | No |
 | Tooth chart and gum chart: `/^\/api\/(patients\/:id\/(chart\|operations\|conditions\|perio\|oral-score)\|operations\/:id\|tooth-conditions\/:id\|perio\/:id)$/` | Yes | Yes | No | Yes | No |
 | Plans, designs, cases, notes and dictation: `/^\/api\/(plans\/.*\|designs\/.*\|ceph\/.*\|cad\/.*\|implant\/check\|cases\/.*\|notes\/structure\|ai\/(transcribe.*\|face-landmarks)\|studies\/:id\/implant-plans)$/` | Yes | Yes | No | Yes | No |
 | Patients and calendar: `/^\/api\/(patients.*\|appointments.*)$/` | Yes | Yes | No | Yes | Yes |
@@ -137,17 +140,24 @@ Delta Dental Clinic stays a clinic: many tests use it as "another clinic" to pro
 | `designs` (Design and planning) | Yes | Yes | No | Yes | No |
 | `implants` (Design and planning) | Yes | Yes | No | Yes | No |
 | `ortho-records` (Design and planning) | Yes | Yes | No | Yes | No |
-| `lab-orders` (Lab orders to an outside lab) | Yes | Yes | No | No | No |
-| `leads` (CRM leads) | Yes | Yes | No | No | No |
+| `lab-orders` (Lab orders to an outside lab) | Yes | Yes | No | Yes | No |
+| `leads` (CRM leads) | Yes | Yes | No | Yes | No |
 | `insurance-approvals` (Insurance) | Yes | Yes | No | No | No |
 | `claims` (Insurance) | Yes | Yes | No | No | No |
-| `campaigns` (Campaigns) | Yes | Yes | No | No | No |
-| `portal-requests` (Patient portal (staff side)) | Yes | Yes | No | No | No |
+| `campaigns` (Campaigns) | Yes | Yes | No | Yes | No |
+| `portal-requests` (Patient portal (staff side)) | Yes | Yes | No | Yes | No |
 | `fac-partners` (Clinic side of the faculty link) | Yes | Yes | No | No | No |
 | `lab-products` (Lab production) | No | No | Yes | No | No |
 | `lab-cases` (Lab production) | No | No | Yes | No | No |
 | `rad-referrals` (Radiology centre work) | No | No | No | No | Yes |
 | every other `fac-...` list (the faculty module adds them) | No | No | No | Yes | No |
+
+## The faculty's portal, CRM and lab orders (seventh round, 5 December 2026)
+
+- Who uses them. The CRM, campaigns and the portal's staff side belong to the screening clinic, the dean and the faculty's administrator (sample groups: the screening clinic gets the CRM, campaigns, messages and the portal; the dean reads the CRM, campaigns, the portal and lab orders; both see the leads of every owner, so the waiting list is one list). Supervisors and department heads do not use the CRM. A student never reaches the CRM, campaigns, the portal's staff side, messages to patients or the clinic screens of lab orders: the guard refuses them with the code `not_for_students` whatever a permission group says (`STUDENT_CLOSED` and `studentRefusal` in server/src/core/orgtypes.ts), and the lab order list hides every order from a student.
+- A student's lab order. A student asks for a lab order only for a patient of one of their own open cases (`POST /api/faculty/my/lab-requests`). It is saved as a draft marked "waiting for the supervisor". It cannot go to the lab, and its status cannot move past draft, until a supervisor who sees that case (same department, same group when the supervisor has one), a department head or the dean approves it (`POST /api/faculty/lab-requests/:id/approve`); the approval sends it to the linked lab at once. A supervisor can send it back with a note; the student corrects it and asks again. Only a dentist approves. This is the same idea as the step sign off.
+- Who sees the lab orders. In the faculty the lab order list shows the dean and the administrator every order, a head or a supervisor the orders of the cases they may see, and nobody else any order. Billing follows the clinics' rule: the lab's bill comes back as one expense of the faculty.
+- What a faculty patient sees in the portal. The same pages as a clinic patient (next visits in the teaching clinics, plans, invoices when the faculty issues them, signed reports, requests and photo check in), plus "your treating team": the treatment, the treating student and the supervisor of each open case and of cases closed in the last 60 days. A fee written on the screening row is not an invoice; it shows in the portal only when an invoice is made.
 
 ## The link tables behind the wall
 

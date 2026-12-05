@@ -10,7 +10,10 @@ const list = (dir: string) => (fs.existsSync(path.join(MEDIA_DIR, dir)) ? fs.rea
 export const PORTRAIT = 'photos/portrait-astronaut.jpg';
 const CREDIT = { pano: 'Sample radiograph, CC BY 4.0: Annotated OPG Dataset, Khurshid et al., Mendeley Data 2025', pa: 'Sample radiograph, CC BY 4.0: Intraoral Radiographic Database, Torres Mendez et al., Mendeley Data', atlas: 'Reference 3D model from the BodyParts3D atlas, CC BY 4.0. Not a scan of a patient', portrait: 'Sample portrait, public domain: NASA portrait of astronaut Eileen Collins, taken from the scikit-image package (astronaut.png). Not a patient' };
 
-const TEMPLATES: [string, string, string, string][] = [
+/** Expense categories and money boxes every organisation starts with (also used by the first run set up). */
+export const EXPENSE_CATEGORIES: [string, string][] = [['Rent', 'الإيجار'], ['Salaries', 'المرتبات'], ['Lab fees', 'أتعاب المعامل'], ['Dental supplies', 'مستلزمات طبية'], ['Electricity and water', 'كهرباء ومياه'], ['Marketing', 'تسويق'], ['Maintenance', 'صيانة'], ['Internet and phones', 'إنترنت وتليفونات'], ['Cleaning', 'نظافة'], ['Other', 'أخرى']];
+export const TREASURY_BOXES: [string, string, 'cash' | 'bank' | 'wallet'][] = [['Cash box', 'خزينة نقدية', 'cash'], ['Bank account', 'حساب البنك', 'bank'], ['Mobile wallet', 'محفظة إلكترونية', 'wallet']];
+export const TEMPLATES: [string, string, string, string][] = [
   ['تذكير بالميعاد', 'appointment_reminder', 'ar', 'أهلاً {first_name}، بنفكرك بميعادك في {clinic} ({branch}) يوم {day} {date} الساعة {time} مع {doctor}. لو محتاج تغير الميعاد رد علينا هنا.'],
   ['Appointment reminder', 'appointment_reminder', 'en', 'Hello {first_name}, this is a reminder of your visit at {clinic} on {date} at {time} with {doctor}. Reply here if you need to change it.'],
   ['تأكيد ميعاد النهارده', 'appointment_confirmation', 'ar', 'أهلاً {first_name}، ميعادك النهارده في {clinic} الساعة {time} مع {doctor}. من فضلك أكد حضورك.'],
@@ -44,11 +47,12 @@ export async function seedRest(c: any, orgId: string, branchIds: string[], docto
     ['supplier', 'Delta Dental Supplies', 'دلتا للمستلزمات الطبية'], ['supplier', 'Pharaoh Medical Trade', 'فرعون للتجارة الطبية'], ['supplier', 'Implant House Egypt', 'إمبلانت هاوس مصر'], ['supplier', 'Ortho Line', 'أورثو لاين'], ['supplier', 'Clean Steri Co', 'كلين ستيري'],
     ['insurance', 'Nile Care', 'نايل كير'], ['insurance', 'Delta Health', 'دلتا هيلث'], ['insurance', 'Pyramid Assurance', 'بيراميد للتأمين'], ['doctor', 'Dr. Karim Lotfy (referring)', 'د. كريم لطفي (محوِّل)'], ['doctor', 'Dr. Heba Aziz (referring)', 'د. هبة عزيز (محوِّلة)'], ['other', 'Building owner', 'مالك العقار']];
   for (const [kind, name, name_ar] of assoc) await run(`insert into associates(org_id, kind, name, name_ar, phone, contact, created_by) values ($1,$2,$3,$4,$5,$6,$7)`, [orgId, kind, name, name_ar, '+2010' + String(10000000 + Math.floor(Math.random() * 89999999)), 'Sample contact', itId]);
-  const cats: [string, string][] = [['Rent', 'الإيجار'], ['Salaries', 'المرتبات'], ['Lab fees', 'أتعاب المعامل'], ['Dental supplies', 'مستلزمات طبية'], ['Electricity and water', 'كهرباء ومياه'], ['Marketing', 'تسويق'], ['Maintenance', 'صيانة'], ['Internet and phones', 'إنترنت وتليفونات'], ['Cleaning', 'نظافة'], ['Other', 'أخرى']];
+  const cats = EXPENSE_CATEGORIES;
   for (const [n, ar] of cats) await run('insert into expense_categories(org_id, name, name_ar, created_by) values ($1,$2,$3,$4)', [orgId, n, ar, itId]);
 
   // treasury boxes, then every past patient payment lands in its box
-  for (const b of branchIds) for (const [name, ar, kind, opening] of [['Cash box', 'خزينة نقدية', 'cash', 5000], ['Bank account', 'حساب البنك', 'bank', 50000], ['Mobile wallet', 'محفظة إلكترونية', 'wallet', 0]] as const)
+  const openings: Record<string, number> = { cash: 5000, bank: 50000, wallet: 0 };   // sample opening amounts only
+  for (const b of branchIds) for (const [name, ar, kind, opening] of TREASURY_BOXES.map(([n, x, k]) => [n, x, k, openings[k]] as const))
     await run('insert into treasuries(org_id, branch_id, name, name_ar, kind, opening, created_by) values ($1,$2,$3,$4,$5,$6,$7)', [orgId, b, name, ar, kind, opening, itId]);
   await run(`insert into treasury_moves(org_id, branch_id, treasury_id, amount, kind, ref_id, note, moved_at, created_by)
     select $1::uuid, pay.branch_id, t.id, pay.amount, 'patient_payment', pay.id, 'Payment ' || pay.number, pay.received_at, pay.created_by from payments pay

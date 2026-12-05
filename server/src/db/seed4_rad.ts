@@ -9,6 +9,12 @@ import { newCode } from '../modules/lablink';
 
 export const RAD_DOMAIN = 'nilescan.test';
 const has = (...prefixes: string[]) => ALL_KEYS.filter((k) => prefixes.some((p) => k === p || k.startsWith(p + '.')));
+/** The permission groups this kind of organisation starts with (the sample data and the first run set up use the same list). */
+export function radiologyGroups(): Record<string, string[]> {
+  return { IT: DEFAULT_GROUPS.IT, 'Branch Manager': DEFAULT_GROUPS['Branch Manager'], 'CRM Specialist': DEFAULT_GROUPS['CRM Specialist'], Doctor: DEFAULT_GROUPS.Doctor,
+    // the radiographer takes and uploads the pictures and moves the referral on; no money, no settings
+    Radiographer: has('dashboard.view', 'calendar.view', 'patients.view', 'imaging.view', 'imaging.upload', 'radiology', 'reports.view', 'tasks', 'attendance.clock') };
+}
 
 export async function seedRadiologyCentre(c: any, password: string) {
   const run = (sql: string, params: any[] = []) => c.query(sql, params).then((r: any) => r.rows);
@@ -16,9 +22,7 @@ export async function seedRadiologyCentre(c: any, password: string) {
   await run("select set_config('app.org_id', $1, true)", [org.id]);
   const [branch] = await run('insert into branches(org_id, name, name_ar, code) values ($1,$2,$3,$4) returning id', [org.id, 'Dokki branch', 'فرع الدقي', 'DOK']);
   const groups: Record<string, string> = {};
-  const defs: Record<string, string[]> = { IT: DEFAULT_GROUPS.IT, 'Branch Manager': DEFAULT_GROUPS['Branch Manager'], 'CRM Specialist': DEFAULT_GROUPS['CRM Specialist'], Doctor: DEFAULT_GROUPS.Doctor,
-    // the radiographer takes and uploads the pictures and moves the referral on; no money, no settings
-    Radiographer: has('dashboard.view', 'calendar.view', 'patients.view', 'imaging.view', 'imaging.upload', 'radiology', 'reports.view', 'tasks', 'attendance.clock') };
+  const defs = radiologyGroups();
   for (const [name, perms] of Object.entries(defs)) groups[name] = (await run('insert into permission_groups(org_id, name, permissions) values ($1,$2,$3) returning id', [org.id, name, perms]))[0].id;
   const pw = hashPassword(password);
   const people: [string, string, string, string, boolean, string][] = [

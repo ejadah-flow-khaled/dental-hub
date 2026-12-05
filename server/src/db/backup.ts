@@ -89,6 +89,8 @@ export async function check(opts: { quiet?: boolean; dir?: string } = {}): Promi
     const missing = Object.keys(manifest.tables).filter((n) => !ts.some((t) => t.name === n)); for (const n of missing) problems.push(`${n}: this table is in the backup but not in the database`);
     const live = await liveCounts(c, ts), changed = ts.filter((t) => live[t.name].rows !== manifest.tables[t.name].rows || live[t.name].sum !== manifest.tables[t.name].sum).map((t) => t.name);
     const out = { pass: !problems.length, restored_matches_backup: !problems.length, live_matches_backup: !changed.length, tables: ts.length, rows, problems, dir };
+    // the result stays next to the backup it checked, so the go live list can show that a recent backup was really read back
+    try { fs.writeFileSync(path.join(dir, 'check.json'), JSON.stringify({ checked_at: new Date().toISOString(), pass: out.pass, tables: out.tables, rows, problems }, null, 1)); } catch { /* a read only backup folder: the check still answers */ }
     if (!opts.quiet) { console.log(`Backup checked: ${dir}`); console.log(out.pass ? `PASS: all ${ts.length} tables came back complete (${rows.toLocaleString('en')} rows, row counts and checksums match the backup)` : `FAIL:\n  ${problems.join('\n  ')}`);
       console.log(changed.length ? `Note: ${changed.length} live tables changed since this backup was made (${changed.slice(0, 8).join(', ')}${changed.length > 8 ? ', ...' : ''}). That is normal on a database in use.` : 'The live tables are identical to this backup.'); }
     return out;

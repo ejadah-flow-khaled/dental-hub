@@ -1,0 +1,30 @@
+/* Deliveries between a lab and its clinics (pages/LabCourier.tsx). */
+.lab4 { display: grid; gap: 12px; }
+.lab4group { margin: 8px 0; }
+.lab4form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.lab4form .field { min-width: 160px; }
+.lab4act { display: flex; flex-wrap: wrap; gap: 4px; }
+.lab4ships .chip { margin-inline-end: 4px; }
+.lab4ask .row { margin-top: 6px; gap: 6px; }
+.lab4driver { gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.lab4box { display: grid; gap: 8px; margin-top: 10px; }
+.lab4box .row { gap: 6px; flex-wrap: wrap; align-items: center; }
+.lab4slip { display: grid; gap: 10px; }
+.lab4qrs { display: flex; flex-wrap: wrap; gap: 12px; }
+.lab4qrs > div { display: grid; justify-items: center; gap: 2px; }
+@media print { .noprint { display: none !important; } }
+
+/* The driver's page: one column, sized for a phone, big buttons. */
+.runpage { max-width: 520px; margin: 0 auto; padding: 12px; display: grid; gap: 10px; font-size: 16px; }
+.runpage header { flex-wrap: nowrap; position: sticky; top: 0; background: var(--bg, #fff); padding: 8px 0; gap: 8px; z-index: 1; }
+.runstop { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 6px; background: var(--surface, #fff); }
+.runstop.done { opacity: .65; }
+.runstop .row { gap: 8px; align-items: center; flex-wrap: wrap; }
+.runstop a[href^="tel:"] { font-size: 18px; font-weight: 600; }
+.runbtns .btn { min-height: 44px; flex: 1 1 auto; }
+.runform { display: grid; gap: 8px; }
+.runform .btn { min-height: 44px; }
+.runform .sigpad { flex-direction: column; align-items: stretch; }
+.runform .sigpad canvas { width: 100%; min-width: 0; }
+.runform .sigpad .btn { align-self: flex-start; }
+.lab4box > .btn { justify-self: start; }

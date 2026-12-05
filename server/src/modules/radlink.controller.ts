@@ -3,6 +3,7 @@ import { tx } from '../db/db';
 import { Auth, CurrentAuth, Perm, allowedBranch, audit, branchClause } from '../core/auth';
 import { asOrg } from './lablink';
 import * as rad from './radlink';
+import * as radc from './radcancel';
 import { findLinkCode } from '../core/linkcode';
 
 /**
@@ -51,6 +52,14 @@ export class RadLinkController {
   @Perm('radiology.manage') @Post('rad-referrals/:id/cancel')
   centreCancel(@CurrentAuth() a: Auth, @Param('id') id: string, @Body() b: any) { return tx(a, async (q) => { await this.branchOf(q, a, 'rad_referrals', id); return rad.centreCancel(q, a, id, b?.reason); }); }
 
+  // ---------- cancellation requests of the clinics (after the patient arrived): the centre answers (radcancel.ts)
+  @Perm('radiology.view') @Get('radiology/cancel-requests')
+  cancelRequests(@CurrentAuth() a: Auth, @Query('referral') referral?: string) { return tx(a, (q) => radc.cancelRequests(q, referral || undefined)); }
+  @Perm('radiology.manage') @Post('radiology/cancel-requests/:id/accept')
+  acceptCancel(@CurrentAuth() a: Auth, @Param('id') id: string, @Body() b: any) { return tx(a, (q) => radc.acceptCancel(q, { ...a, branchOk: (br: string) => allowedBranch(a, br) }, id, b ?? {})); }
+  @Perm('radiology.manage') @Post('radiology/cancel-requests/:id/refuse')
+  refuseCancel(@CurrentAuth() a: Auth, @Param('id') id: string, @Body() b: any) { return tx(a, (q) => radc.refuseCancel(q, { ...a, branchOk: (br: string) => allowedBranch(a, br) }, id, b?.reason)); }
+
   // ---------- statements: the clinic pays by statement
   @Perm('radiology.view') @Get('radiology/statements')
   statements(@CurrentAuth() a: Auth) { return tx(a, (q) => rad.centreStatements(q, a)); }
@@ -62,6 +71,12 @@ export class RadLinkController {
   createStatement(@CurrentAuth() a: Auth, @Body() b: any) { return tx(a, (q) => rad.createStatement(q, a, b ?? {})); }
   @Perm('radiology.manage') @Post('radiology/statements/:id/issue')
   issue(@CurrentAuth() a: Auth, @Param('id') id: string) { return tx(a, (q) => rad.issueStatement(q, a, id)); }
+  /** A correction after issue: a credit note with lines and a reason. It lowers the clinic's bill once; credit above what is owed waits for the next statement. */
+  @Perm('radiology.manage') @Post('radiology/statements/:id/credit')
+  credit(@CurrentAuth() a: Auth, @Param('id') id: string, @Body() b: any) { return tx(a, (q) => radc.creditNote(q, a, id, b ?? {})); }
+  /** Per linked clinic: billed, credited, paid, owed, and credit waiting for the next statement. */
+  @Perm('radiology.view') @Get('radiology/balances')
+  balances(@CurrentAuth() a: Auth) { return tx(a, (q) => radc.clinicBalances(q, a.orgId)); }
   @Perm('radiology.manage') @Delete('radiology/statements/:id')
   deleteDraft(@CurrentAuth() a: Auth, @Param('id') id: string) { return tx(a, (q) => rad.deleteDraftStatement(q, a, id)); }
 
@@ -114,6 +129,11 @@ export class RadLinkController {
   order(@CurrentAuth() a: Auth, @Param('id') id: string) { return tx(a, async (q) => { await this.branchOf(q, a, 'rad_orders', id); return rad.clinicOrder(q, a, id); }); }
   @Perm('radiology.manage') @Post('rad-orders/:id/cancel')
   clinicCancel(@CurrentAuth() a: Auth, @Param('id') id: string, @Body() b: any) { return tx(a, (q) => rad.clinicCancel(q, { ...a, branchOk: (br: string) => allowedBranch(a, br) }, id, b?.reason)); }
+  /** After the patient arrived: ask the centre to cancel. The centre accepts (with a charge or none) or refuses. */
+  @Perm('radiology.manage') @Post('rad-orders/:id/cancel-request')
+  askCancel(@CurrentAuth() a: Auth, @Param('id') id: string, @Body() b: any) { return tx(a, (q) => radc.askCancel(q, { ...a, branchOk: (br: string) => allowedBranch(a, br) }, id, b?.reason)); }
+  @Perm('radiology.manage') @Post('rad-orders/:id/cancel-request/withdraw')
+  withdrawCancel(@CurrentAuth() a: Auth, @Param('id') id: string) { return tx(a, (q) => radc.withdrawCancel(q, { ...a, branchOk: (br: string) => allowedBranch(a, br) }, id)); }
   /** The dentist opened the result: the alert goes away. */
   @Perm('radiology.view') @Post('rad-orders/:id/seen')
   seen(@CurrentAuth() a: Auth, @Param('id') id: string) { return tx(a, async (q) => { await this.branchOf(q, a, 'rad_orders', id); return rad.markSeen(q, a, id); }); }

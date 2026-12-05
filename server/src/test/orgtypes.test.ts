@@ -49,12 +49,15 @@ test('org types: every route and every list has a decision, and every menu page 
   // the web app's menu has exactly the pages of the list, and the pages with type dependent tabs exist
   const app = fs.readFileSync(path.join(ROOT, 'web/src/App.tsx'), 'utf8'), menu = [...app.matchAll(/\{ to: '([^']+)', label:/g)].map((m) => m[1]);
   assert.deepEqual([...menu].sort(), Object.keys(MENU_RULES).sort(), 'web/src/App.tsx MENU and MENU_RULES name the same pages');
-  for (const page of Object.keys(TAB_RULES)) assert.ok(['radiology', 'associates', 'analytics', 'settings'].includes(page), page);
+  for (const page of Object.keys(TAB_RULES)) assert.ok(['radiology', 'associates', 'analytics', 'settings', 'outreach'].includes(page), page);
   // what each type is shown, as the web app reads it
   assert.deepEqual(menuFor('dental_lab').menu.sort(), ['/analytics', '/associates', '/inventory', '/labprod', '/logs', '/settings']);
   assert.ok(!menuFor('clinic').menu.includes('/faculty') && !menuFor('clinic').menu.includes('/labprod') && menuFor('clinic').menu.includes('/radiology'));
   assert.deepEqual(menuFor('clinic_chain').tabs.radiology, ['Reports', 'Report templates', 'Sent to a centre'], 'a clinic writes its own reports and sends referrals');
-  assert.ok(menuFor('faculty').menu.includes('/faculty') && !menuFor('faculty').menu.includes('/lab') && !menuFor('radiology_centre').menu.includes('/faculty'));
+  // the faculty has its teaching screens and, since the seventh round, lab orders to a linked lab, the CRM and the portal; insurance claims stay with clinics
+  assert.ok(menuFor('faculty').menu.includes('/faculty') && !menuFor('radiology_centre').menu.includes('/faculty'));
+  for (const p of ['/lab', '/crm', '/outreach']) { assert.ok(menuFor('faculty').menu.includes(p), p); assert.ok(!menuFor('dental_lab').menu.includes(p) && !menuFor('radiology_centre').menu.includes(p), p); }
+  assert.deepEqual(menuFor('faculty').tabs.outreach, [], 'no insurance claims in a faculty'); assert.ok(menuFor('faculty').tabs.associates.includes('Labs'));
 });
 
 test('org types: every route answers wrong_organisation_type to every type it is not open to, and lets the right type through', async () => {

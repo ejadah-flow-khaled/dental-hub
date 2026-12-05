@@ -96,7 +96,11 @@ export function portalSummary(l: PortalViewer) {
       plans: (await q(`select id, title, note, options, status, accepted_option from treatment_plans where patient_id = $1 and deleted_at is null and status in ('presented','accepted') order by created_at desc limit 5`, [pid])).map((p) => ({ ...p, options: withTotals(p.options) })),
       invoices: await q(`select number, issued_at, total, paid, total - paid as balance from invoices where patient_id = $1 and deleted_at is null order by issued_at desc limit 10`, [pid]),
       reports: await q(`select title, impression, recommendations, signed_at from reports where patient_id = $1 and status = 'signed' and deleted_at is null order by signed_at desc limit 5`, [pid]),
-      checkin: (await q(`select next_checkin, checkin_days from ortho_records where patient_id = $1 and deleted_at is null and checkin_days is not null order by created_at desc limit 1`, [pid]))[0] ?? null }; });
+      checkin: (await q(`select next_checkin, checkin_days from ortho_records where patient_id = $1 and deleted_at is null and checkin_days is not null order by created_at desc limit 1`, [pid]))[0] ?? null,
+      // a patient of a faculty sees who treats them: the student and the supervisor of each open case, and of cases closed in the last 60 days (empty in a clinic)
+      care_team: await q(`select st.name as student, st.name_ar as student_ar, su.name as supervisor, su.name_ar as supervisor_ar, r.title as treatment, r.department, c.status, cl.name as clinic, cl.name_ar as clinic_ar
+        from fac_cases c join fac_students st on st.id = c.student_id join fac_requirements r on r.id = c.requirement_id left join users su on su.id = c.supervisor_id left join fac_clinics cl on cl.id = c.clinic_id
+        where c.patient_id = $1 and c.deleted_at is null and (c.status in ('assigned','in_progress') or c.updated_at > now() - interval '60 days') order by (c.status in ('assigned','in_progress')) desc, c.created_at desc limit 5`, [pid]) }; });
 }
 export function portalAddRequest(l: PortalViewer, b: any) {
   if (!['booking', 'reschedule', 'questionnaire', 'message'].includes(b?.kind)) throw new BadRequestException('Unknown request'); const body = JSON.stringify(b.body ?? {}); if (body.length > 8000) throw new BadRequestException('Too long');

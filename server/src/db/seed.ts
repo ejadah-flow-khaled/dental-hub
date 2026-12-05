@@ -26,7 +26,7 @@ const arr = (a: string[]) => `array[${a.map((x) => `'${x.replace(/'/g, "''")}'`)
 const pickSql = (a: string[]) => `(${arr(a)})[1 + floor(random() * ${a.length})::int]`;
 
 
-const PROCS: [string, string, string, string, string, string, number][] = [
+export const PROCS: [string, string, string, string, string, string, number][] = [
   ['R01', 'Composite filling', 'حشو كومبوزيت', 'Restoration', 'surface', 'fill', 900], ['R02', 'Amalgam filling', 'حشو أملغم', 'Restoration', 'surface', 'fill', 700], ['R03', 'Glass ionomer filling', 'حشو جلاس أيونومر', 'Restoration', 'surface', 'fill', 600],
   ['R04', 'Inlay or onlay', 'إنلاي أو أونلاي', 'Restoration', 'surface', 'fill', 3500], ['R05', 'Core build up', 'بناء دعامة', 'Restoration', 'tooth', 'badge', 1200],
   ['E01', 'Root canal, single canal', 'علاج جذور قناة واحدة', 'Endo', 'tooth', 'endo', 1800], ['E02', 'Root canal, multi canal', 'علاج جذور متعدد القنوات', 'Endo', 'tooth', 'endo', 2800], ['E03', 'Root canal retreatment', 'إعادة علاج جذور', 'Endo', 'tooth', 'endo', 3500],
@@ -42,7 +42,9 @@ const PROCS: [string, string, string, string, string, string, number][] = [
   ['K01', 'Stainless steel crown', 'تاج ستانلس للأطفال', 'Pedo', 'tooth', 'crown', 1200], ['K02', 'Fissure sealant', 'سد شقوق', 'Pedo', 'surface', 'fill', 400], ['K03', 'Space maintainer', 'حافظ مسافة', 'Pedo', 'tooth', 'badge', 1500], ['K04', 'Fluoride application', 'تطبيق فلورايد', 'Pedo', 'mouth', 'badge', 400],
   ['W01', 'Existing filling', 'حشو قديم', 'Old work', 'surface', 'fill', 0], ['W02', 'Existing crown', 'تاج قديم', 'Old work', 'tooth', 'crown', 0], ['W03', 'Existing root canal', 'علاج جذور قديم', 'Old work', 'tooth', 'endo', 0], ['W04', 'Existing implant', 'زرعة قديمة', 'Old work', 'tooth', 'implant', 0], ['W05', 'Tooth extracted earlier', 'سن مخلوع سابقاً', 'Old work', 'tooth', 'extract', 0],
 ];
-const CONDITIONS: [string, string, string][] = [['Caries', 'تسوس', 'fill'], ['Missing', 'مفقود', 'missing'], ['Fracture', 'كسر', 'fracture'], ['Impacted', 'مدفون', 'badge'], ['Mobility', 'حركة', 'badge'], ['Abscess', 'خراج', 'badge'], ['Root remnant', 'بقايا جذر', 'badge'], ['Erosion', 'تآكل', 'badge'], ['Discoloration', 'تغير لون', 'badge'], ['Sensitivity', 'حساسية', 'badge']];
+/** Visit types every organisation that books patients starts with (also used by the first run set up). */
+export const VISIT_TYPES: [string, string, string, number][] = [['Check up', 'كشف', 'grey', 30], ['Root canal', 'علاج جذور', 'blue', 60], ['Filling', 'حشو', 'grey', 30], ['Implant', 'زراعة', 'green', 60], ['Ortho follow up', 'متابعة تقويم', 'purple', 30], ['Crown fitting', 'تركيب تاج', 'amber', 30], ['Extraction', 'خلع', 'red', 30], ['Scaling', 'تنظيف جير', 'teal', 30]];
+export const CONDITIONS: [string, string, string][] = [['Caries', 'تسوس', 'fill'], ['Missing', 'مفقود', 'missing'], ['Fracture', 'كسر', 'fracture'], ['Impacted', 'مدفون', 'badge'], ['Mobility', 'حركة', 'badge'], ['Abscess', 'خراج', 'badge'], ['Root remnant', 'بقايا جذر', 'badge'], ['Erosion', 'تآكل', 'badge'], ['Discoloration', 'تغير لون', 'badge'], ['Sensitivity', 'حساسية', 'badge']];
 const TEETH = '{18,17,16,15,14,13,12,11,21,22,23,24,25,26,27,28,48,47,46,45,44,43,42,41,31,32,33,34,35,36,37,38}';
 
 async function seedPhase2(c: any, orgId: string, doctorIds: string[]) {
@@ -111,7 +113,7 @@ async function seedOrg(c: any, o: { type: string; name: string; name_ar: string;
   }
   const rooms = [['Endo 1', 'علاج جذور 1', 'Endodontics'], ['Ortho 2', 'تقويم 2', 'Orthodontics'], ['Implant 1', 'زراعة 1', 'Implantology'], ['General 3', 'عام 3', 'General'], ['Pedo 1', 'أطفال 1', 'Pedodontics'], ['Surgery 1', 'جراحة 1', 'Surgery']];
   for (const b of branchIds) for (let i = 0; i < rooms.length; i++) await c.query('insert into rooms(org_id, branch_id, name, name_ar, specialty, sort) values ($1,$2,$3,$4,$5,$6)', [org.id, b, rooms[i][0], rooms[i][1], rooms[i][2], i]);
-  const vts: [string, string, string, number][] = [['Check up', 'كشف', 'grey', 30], ['Root canal', 'علاج جذور', 'blue', 60], ['Filling', 'حشو', 'grey', 30], ['Implant', 'زراعة', 'green', 60], ['Ortho follow up', 'متابعة تقويم', 'purple', 30], ['Crown fitting', 'تركيب تاج', 'amber', 30], ['Extraction', 'خلع', 'red', 30], ['Scaling', 'تنظيف جير', 'teal', 30]];
+  const vts = VISIT_TYPES;
   for (const [n, na, col, min] of vts) await c.query('insert into visit_types(org_id, name, name_ar, color, minutes) values ($1,$2,$3,$4,$5)', [org.id, n, na, col, min]);
 
   // Persons and patient files, generated inside the database for speed.

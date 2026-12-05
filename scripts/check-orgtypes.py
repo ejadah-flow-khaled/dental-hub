@@ -10,7 +10,7 @@ LANG = sys.argv[1] if len(sys.argv) > 1 else "en"
 BASE, OUT = os.environ.get("DH_BASE", "http://localhost:4300"), os.environ.get("DH_OUT", "/tmp/orgtypes-shots")
 os.makedirs(OUT, exist_ok=True)
 IT = [("clinic_chain", "it@smilepoint.test"), ("clinic", "it@deltadental.test"), ("dental_lab", "it@deltalab.test"), ("faculty", "it@nilefaculty.test"), ("radiology_centre", "it@nilescan.test")]
-FOREIGN = {"clinic_chain": "/labprod", "clinic": "/faculty", "dental_lab": "/patients", "faculty": "/lab", "radiology_centre": "/labprod"}
+FOREIGN = {"clinic_chain": "/labprod", "clinic": "/faculty", "dental_lab": "/patients", "faculty": "/labprod", "radiology_centre": "/labprod"}
 errors, failed, missing = [], [], set()
 with sync_playwright() as p:
     b = p.chromium.launch()

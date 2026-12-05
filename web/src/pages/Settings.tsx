@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { GoLiveTab, ImportTab } from './GoLive';
 import { api, cairoDay, nm, useApp, useLoad } from '../lib';
 import { secT } from '../ar_sec';
 import { sec2T } from '../ar_sec2';
@@ -13,13 +15,15 @@ import { tabsFor, useOrgRules } from '../orgtypes';
 
 export function SettingsPage() {
   const { t, can, me } = useApp(), rules = useOrgRules(me.org?.id), typeOk = (x: string) => tabsFor(rules, 'settings', [x]).length > 0;   // a lab gets no patient settings (core/orgtypes.ts)
-  const tabs = [['Users', 'settings.users.view'], ['Permission groups', 'settings.groups.view'], ['Branches', 'settings.branches.view'], ['Procedures and prices', 'settings.procedures.manage'], ['Clinic profile', 'settings.clinic.manage'], ['Rooms', 'settings.rooms.manage'], ['Visit types', 'settings.rooms.manage'], ['Expense categories', 'settings.lists.manage'], ['Treasury boxes', 'settings.lists.manage'], ['Messaging', 'settings.messaging.manage|messages.auto.manage']].filter(([x, p]) => p.split('|').some(can) && typeOk(x));
-  const [tab0, setTab] = useState(tabs[0]?.[0] ?? ''), tab = tabs.some(([x]) => x === tab0) ? tab0 : tabs[0]?.[0] ?? '';
+  const tabs = [['Users', 'settings.users.view'], ['Permission groups', 'settings.groups.view'], ['Branches', 'settings.branches.view'], ['Procedures and prices', 'settings.procedures.manage'], ['Clinic profile', 'settings.clinic.manage'], ['Rooms', 'settings.rooms.manage'], ['Visit types', 'settings.rooms.manage'], ['Expense categories', 'settings.lists.manage'], ['Treasury boxes', 'settings.lists.manage'], ['Messaging', 'settings.messaging.manage|messages.auto.manage'], ['Import', 'settings.import'], ['Go live', 'settings.groups.manage']].filter(([x, p]) => p.split('|').some(can) && typeOk(x));
+  const loc = useLocation(), asked = new URLSearchParams(loc.search).get('tab');   // ?tab=Go%20live opens a tab (the go live list links here)
+  const [tab0, setTab] = useState(asked ?? tabs[0]?.[0] ?? ''), tab = tabs.some(([x]) => x === tab0) ? tab0 : tabs[0]?.[0] ?? '';
+  useEffect(() => { if (asked) setTab(asked); }, [asked]);
   return (
     <div className="page">
       <h1>{t('Settings')}</h1>
       <div className="tabs" role="tablist">{tabs.map(([x]) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)}>{t(x)}</button>)}</div>
-      {tab === 'Users' && <Users />}{tab === 'Permission groups' && <><ClinicTwoFactor /><Groups /></>}{tab === 'Branches' && <Branches />}{tab === 'Procedures and prices' && <Procedures />}{tab === 'Clinic profile' && <><Clinic />{typeOk('Dictation') && <SpeechSettings />}</>}{tab === 'Messaging' && <div className="col">{can('settings.messaging.manage') && <MessagingSettings />}{can('settings.messaging.manage') && <MailboxBox />}{can('settings.messaging.manage') && <AttachmentRules />}{(can('messages.auto.manage') || can('settings.messaging.manage')) && <AutoRules />}</div>}{tab === 'Rooms' && <Lists kind="rooms" />}{tab === 'Visit types' && <Lists kind="visit-types" />}{tab === 'Expense categories' && <Lists kind="expense-categories" />}{tab === 'Treasury boxes' && <Lists kind="treasuries" />}
+      {tab === 'Users' && <Users />}{tab === 'Permission groups' && <><ClinicTwoFactor /><Groups /></>}{tab === 'Branches' && <Branches />}{tab === 'Procedures and prices' && <Procedures />}{tab === 'Clinic profile' && <><Clinic />{typeOk('Dictation') && <SpeechSettings />}</>}{tab === 'Messaging' && <div className="col">{can('settings.messaging.manage') && <MessagingSettings />}{can('settings.messaging.manage') && <MailboxBox />}{can('settings.messaging.manage') && <AttachmentRules />}{(can('messages.auto.manage') || can('settings.messaging.manage')) && <AutoRules />}</div>}{tab === 'Rooms' && <Lists kind="rooms" />}{tab === 'Visit types' && <Lists kind="visit-types" />}{tab === 'Expense categories' && <Lists kind="expense-categories" />}{tab === 'Treasury boxes' && <Lists kind="treasuries" />}{tab === 'Import' && <ImportTab />}{tab === 'Go live' && <GoLiveTab />}
       {!tabs.length && <div className="banner warn">{t('Arrives in a later phase')}</div>}
     </div>
   );

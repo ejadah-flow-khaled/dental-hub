@@ -5,14 +5,17 @@
 import { ALL_KEYS } from '../core/permissions';
 import { hashPassword } from '../core/auth';
 import { newCode } from '../modules/lablink';
+import { approveLabRequest, createLabRequest } from '../modules/faculty2';
+import { clinicPriceLists } from '../modules/labbilling';
 
 export const FACULTY = { name: 'Nile Dental Faculty', name_ar: 'كلية طب الأسنان بالنيل', domain: 'nilefaculty.test' };
-const GROUPS: Record<string, string[]> = {
+/** The permission groups a faculty starts with (the sample data and the first run set up use the same list). */
+export const FACULTY_GROUPS: Record<string, string[]> = {
   IT: ALL_KEYS,
-  Dean: ['dashboard.view', 'patients.view', 'chart.view', 'imaging.view', 'timeline.view', 'analytics.view', 'faculty.view', 'faculty.manage', 'faculty.supervise', 'faculty.intake', 'faculty.research', 'attendance.clock'],
+  Dean: ['dashboard.view', 'patients.view', 'chart.view', 'imaging.view', 'timeline.view', 'analytics.view', 'faculty.view', 'faculty.manage', 'faculty.supervise', 'faculty.intake', 'faculty.research', 'attendance.clock', 'crm.view', 'crm.view_all', 'campaigns.view', 'portal.view', 'lab.view'],
   'Department head': ['faculty.view', 'faculty.supervise', 'attendance.clock'],
   Supervisor: ['faculty.view', 'faculty.supervise', 'attendance.clock'],
-  'Screening clinic': ['dashboard.view', 'calendar.view', 'appointments.create', 'patients.view', 'patients.create', 'patients.edit', 'faculty.intake', 'attendance.clock'],
+  'Screening clinic': ['dashboard.view', 'calendar.view', 'appointments.create', 'patients.view', 'patients.create', 'patients.edit', 'faculty.intake', 'attendance.clock', 'crm.view', 'crm.view_all', 'crm.manage', 'campaigns.view', 'campaigns.manage', 'messages.send', 'portal.view', 'portal.manage'],
   Student: ['faculty.student'],
 };
 // login, name, Arabic name, group, dentist, job title, role in the faculty, department, group of students
@@ -46,7 +49,7 @@ export async function seedFaculty(c: any, password: string) {
   const org = await one(`insert into organisations(type, name, name_ar) values ('faculty', $1, $2) returning id`, [FACULTY.name, FACULTY.name_ar]), O = org.id as string;
   await c.query("select set_config('app.org_id', $1, true)", [O]);
   const branch = (await one('insert into branches(org_id, name, name_ar, code) values ($1,$2,$3,$4) returning id', [O, 'Teaching hospital', 'المستشفى التعليمي', 'NDF'])).id;
-  const groups: Record<string, string> = {}; for (const [name, perms] of Object.entries(GROUPS)) groups[name] = (await one('insert into permission_groups(org_id, name, permissions) values ($1,$2,$3) returning id', [O, name, perms])).id;
+  const groups: Record<string, string> = {}; for (const [name, perms] of Object.entries(FACULTY_GROUPS)) groups[name] = (await one('insert into permission_groups(org_id, name, permissions) values ($1,$2,$3) returning id', [O, name, perms])).id;
   const pw = hashPassword(password), users: Record<string, string> = {};
   const login = async (u: string, name: string, name_ar: string, group: string, doctor: boolean, job: string) => {
     const usr = await one('insert into users(email, name, name_ar, password_hash) values ($1,$2,$3,$4) returning id', [`${u}@${FACULTY.domain}`, name, name_ar, pw]);
@@ -103,4 +106,30 @@ export async function seedFaculty(c: any, password: string) {
     await c.query(`insert into fac_materials(org_id, session_on, clinic_id, student_id, item, qty, unit, created_by) values ($1, current_date - 2, $2, $3, $4, $5, $6, $7)`, [O, clinics['Endodontics clinic'], students[si].id, item, qty, unit, users['sup.endo.a']]);
   await c.query(`insert into fac_exams(org_id, title, kind, exam_on, station, student_id, score, result, created_by) values ($1,'Endodontics clinical exam, first term','clinical', current_date - 20, 'Chair 4', $2, 82, 'Passed', $3), ($1,'OSCE station: rubber dam','osce', current_date + 12, 'Station 3', $4, null, null, $3)`, [O, students[0].id, users['head.endo'], students[1].id]);
   await c.query('insert into fac_link_codes(org_id, code, created_by) values ($1,$2,$3)', [O, newCode(), it]);
+
+  // ---------- the portal, the CRM and lab orders in the faculty (seventh round)
+  // Portal accounts for three patients, waiting: the screening clinic gives each one an activation code on a slip when the patient asks.
+  for (const pi of [1, 3, 8]) { const [p] = (await c.query('select p.id, pe.phone from patients p join persons pe on pe.id = p.person_id where p.id = $1', [patients[pi]])).rows;
+    await c.query(`insert into portal_accounts(org_id, patient_id, phone, status, created_by) values ($1,$2,$3,'pending',$4)`, [O, p.id, p.phone, users.screening]); }
+  // The waiting list of the screening clinic, in the CRM: people who called or walked in and wait for a screening appointment.
+  const WAIT: [string, string, string, string, number][] = [['Adel Mahmoud Fathy', '+201005550201', 'Walk in', 'Root canal treatment', 1], ['Rasha Ibrahim Soliman', '+201005550202', 'Phone call', 'Fillings', 2],
+    ['Karim Sayed Younes', '+201005550203', 'Referral', 'Extraction', 3], ['Hoda Gamal Attia', '+201005550204', 'Facebook', 'Complete denture', 5]];
+  for (let i = 0; i < WAIT.length; i++) { const [name, phone, source, interest, days] = WAIT[i];
+    await c.query(`insert into leads(org_id, branch_id, number, name, phone, source, interest, stage, owner_id, next_follow_up, note, created_by, created_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9, current_date + $10::int, $11, $9, now() - make_interval(days => $10::int))`,
+      [O, branch, i + 1, name, phone, source, interest, i % 2 ? 'contacted' : 'new', users.screening, days, 'Waiting list of the screening clinic']); }
+  // The faculty works with the sample lab Delta Dental Lab, linked on the hub, and two lab orders asked by students: one approved by the supervisor and at the lab, one waiting.
+  const [lab] = (await c.query(`select id, name from organisations where type = 'dental_lab' and name = 'Delta Dental Lab'`)).rows;
+  if (lab) {
+    const card = await one(`insert into associates(org_id, kind, name, name_ar, phone, hub_org_id, created_by) values ($1, 'lab', $2, 'معمل دلتا للأسنان', '+201005550300', $3, $4) returning id`, [O, lab.name, lab.id, it]);
+    await c.query('insert into lab_links(lab_org_id, clinic_org_id, associate_id, clinic_name, lab_name) values ($1,$2,$3,$4,$5)', [lab.id, O, card.id, FACULTY.name, lab.name]);
+    const q = async (sql: string, p?: any[]) => (await c.query(sql, p)).rows;
+    const who = (u: string, doctor: boolean, perms: string[]) => ({ userId: users[u], orgId: O, membershipId: '', branchIds: [], perms: new Set(perms), isDoctor: doctor, name: STAFF.find((x) => x[0] === u)?.[1] ?? STUDENTS.find((x) => x[0] === u)?.[1] ?? u });
+    const openCase = async (si: number) => (await q(`select id from fac_cases where student_id = $1 and status in ('assigned','in_progress') and deleted_at is null order by created_at limit 1`, [students[si].id]))[0]?.id as string;
+    await c.query("select set_config('app.org_id', $1, true)", [O]);
+    const prices = (await clinicPriceLists(q, { orgId: O, userId: it }))[card.id] ?? [], product = (prices.find((x: any) => /crown/i.test(x.name)) ?? prices[0])?.id;
+    const first = await createLabRequest(q, who('student1', false, ['faculty.student']) as any, { case_id: await openCase(0), lab_id: card.id, lab_product_id: product, item: product ? undefined : 'Zirconia crown', teeth: [36], shade: 'A2', note: 'After the root canal treatment' });
+    await approveLabRequest(q, who('sup.endo.a', true, ['faculty.supervise']) as any, first.id);
+    await createLabRequest(q, who('student4', false, ['faculty.student']) as any, { case_id: await openCase(3), lab_id: card.id, item: 'Composite inlay', teeth: [26], shade: 'A3', note: 'Large class II cavity' });
+    await c.query("select set_config('app.org_id', $1, true)", [O]);
+  }
 }

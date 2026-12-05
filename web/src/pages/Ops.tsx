@@ -8,6 +8,7 @@ import { Err, Field, Modal } from '../ui/bits';
 import { LabLinkExtra, LabOrderExtra } from './LabLink';
 import { RadCentreCardExtra } from './RadLink';
 import { OrderMarks } from './LabCancel';
+import { QrReceive, ShipMarks } from './LabCourier';
 import { tabsFor, useOrgRules } from '../orgtypes';
 
 export const LAB_STATUSES = ['draft', 'sent', 'in_lab', 'received', 'try_in', 'delivered', 'remake', 'canceled'];
@@ -29,7 +30,7 @@ export function LabOrders({ patientId }: { patientId?: string }) {
       onPick: (x, v) => { const p = (lists[v.lab_id] ?? []).find((y) => y.id === x); return p ? { item: p.name, cost: Number(p.price), ...(p.days && !v.due_on ? { due_on: cairoDay(new Date(Date.now() + p.days * 86400000)) } : {}) } : {}; } },
     { n: 'doctor_id', label: t('Doctor'), type: 'select', options: lookups.doctors.map((d: any) => ({ value: d.id, label: nm(d, lang) })) }, { n: 'teeth', label: t('Teeth'), type: 'teeth', hint: '11, 21' }, { n: 'shade', label: t('Shade'), hint: 'A2' },
     { n: 'status', label: t('Status'), type: 'select', req: true, options: opts(LAB_STATUSES, t) }, { n: 'due_on', label: t('Due back'), type: 'date' }, { n: 'cost', label: `${t('Lab cost')} (EGP)`, type: 'number' }, { n: 'note', label: t('Note'), type: 'textarea' }];
-  const cols: Col[] = [{ key: 'number', label: '#', end: true }, ...(patientId ? [] : [{ key: 'patient', label: t('Patient'), render: ptLink }, { key: 'file_no', label: t('File no.'), end: true, hidden: true }] as Col[]), { key: 'item', label: t('Lab item') }, { key: 'hub_stage', label: t('At the lab on the hub'), sortable: false, render: (r) => (r.hub_case_id ? <span className={`chip ${r.hub_stage === 'cancelled' ? 'red' : 'teal'}`}>#{r.hub_case_number} · {t(r.hub_stage === 'cancelled' ? 'Cancelled' : r.hub_stage)}</span> : '') }, { key: 'hub_cancel_state', label: '', sortable: false, render: (r) => <OrderMarks r={r} /> }, { key: 'teeth', label: t('Teeth'), sortable: false, render: (r) => <span className="num">{teethText(r.teeth)}</span> },
+  const cols: Col[] = [{ key: 'number', label: '#', end: true }, ...(patientId ? [] : [{ key: 'patient', label: t('Patient'), render: ptLink }, { key: 'file_no', label: t('File no.'), end: true, hidden: true }] as Col[]), { key: 'item', label: t('Lab item') }, { key: 'hub_stage', label: t('At the lab on the hub'), sortable: false, render: (r) => (r.hub_case_id ? <span className={`chip ${r.hub_stage === 'cancelled' ? 'red' : 'teal'}`}>#{r.hub_case_number} · {t(r.hub_stage === 'cancelled' ? 'Cancelled' : r.hub_stage)}</span> : '') }, { key: 'hub_cancel_state', label: '', sortable: false, render: (r) => <><OrderMarks r={r} /><ShipMarks r={r} /></> }, { key: 'teeth', label: t('Teeth'), sortable: false, render: (r) => <span className="num">{teethText(r.teeth)}</span> },
     { key: 'shade', label: t('Shade'), hidden: !!patientId }, { key: 'lab', label: t('Lab'), render: (r) => nm(r, lang, 'lab') },
     { key: 'status', label: t('Status'), render: (r) => can('lab.manage') ? <select className={`input chipselect ${LAB_COLOR[r.status]}`} aria-label={t('Status')} value={r.status} onClick={(e) => e.stopPropagation()} onChange={(e) => setStatus(r, e.target.value)}>{LAB_STATUSES.map((s) => <option key={s} value={s}>{t(s)}</option>)}</select> : <span className={`chip ${LAB_COLOR[r.status]}`}>{t(r.status)}</span> },
     { key: 'sent_on', label: t('Sent'), render: (r) => day(r.sent_on) }, { key: 'due_on', label: t('Due back'), render: (r) => <span style={r.late ? { color: 'var(--danger)', fontWeight: 600 } : undefined}>{day(r.due_on)}{r.late ? ` · ${t('late')}` : ''}</span> },
@@ -39,7 +40,7 @@ export function LabOrders({ patientId }: { patientId?: string }) {
     filters={patientId ? [] : [{ name: 'status', label: t('Status'), options: opts(LAB_STATUSES, t) }, { name: 'lab', label: t('Lab'), options: labs.map((l) => ({ value: l.id, label: nm(l, lang) })) }, { name: 'late', label: t('Late only'), options: [{ value: 'true', label: t('Late only') }] }]}
     totals={(x, n) => <><span>{t('Lab orders')} <b className="num">{n.toLocaleString('en-US')}</b></span><span>{t('At the lab now')} <b className="num">{x.at_lab}</b></span><span style={{ color: 'var(--danger)' }}>{t('Late')} <b className="num">{x.late}</b></span><span>{t('Lab cost')} <b className="num">{money(x.cost)}</b></span><span className="muted">EGP</span></>} /></>;
 }
-export function LabPage() { const { t } = useApp(); return <div className="page"><h1>{t('Lab Orders')}</h1><LabOrders /></div>; }
+export function LabPage() { const { t } = useApp(); return <div className="page"><h1>{t('Lab Orders')}</h1><QrReceive /><LabOrders /></div>; }
 
 // ---------- inventory
 export function InventoryPage() {

@@ -148,9 +148,9 @@ test('live state and cancel: the clinic sees booked and arrived; it cancels alon
   assert.equal((await api(DOCTOR, 'POST', `/api/rad-orders/${early.o.id}/cancel`, { reason: 'Patient travelled' })).status, 201);
   assert.equal((await myOrder(early.o.id)).state, 'cancelled'); const er = await centreRef(early.r.id); assert.equal(er.status, 'cancelled'); assert.match(er.cancel_reason, /Cancelled by the clinic: Patient travelled/);
   assert.equal((await api(DOCTOR, 'POST', `/api/rad-orders/${early.o.id}/cancel`, { reason: 'again' })).status, 400); assert.equal((await api(CENTRE, 'PATCH', `/api/r/rad-referrals/${early.r.id}`, { status: 'booked' })).status, 400, 'a cancelled referral stays cancelled');
-  // the patient arrives: now the clinic is told to call the centre
+  // the patient arrives: now the clinic asks the centre to cancel
   assert.equal((await api(RECEPTION, 'PATCH', `/api/r/rad-referrals/${ref.id}`, { status: 'checked_in' })).status, 200); o = await myOrder(); assert.equal(o.state, 'arrived');
-  const no = await api(DOCTOR, 'POST', `/api/rad-orders/${order.id}/cancel`, { reason: 'Changed my mind' }); assert.equal(no.status, 400); assert.match(no.data.message, /already arrived.*Call the centre/); assert.equal((await myOrder()).state, 'arrived');
+  const no = await api(DOCTOR, 'POST', `/api/rad-orders/${order.id}/cancel`, { reason: 'Changed my mind' }); assert.equal(no.status, 400); assert.match(no.data.message, /already arrived.*Ask the centre to cancel/); assert.equal((await myOrder()).state, 'arrived');
   // the centre cancels another one, with a reason the clinic reads
   const third = await send({ payer: 'patient' }); assert.equal((await api(RECEPTION, 'POST', `/api/rad-referrals/${third.r.id}/cancel`, { reason: '' })).status, 400);
   assert.equal((await api(RECEPTION, 'POST', `/api/rad-referrals/${third.r.id}/cancel`, { reason: 'The machine is out of service this week' })).status, 201);

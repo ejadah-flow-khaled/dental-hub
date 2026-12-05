@@ -63,6 +63,7 @@ export async function sendOrderToHub(q: Q, who: Who, orderId: string) {
   if (o.hub_case_id) throw new BadRequestException('This order was already sent to the lab on the hub');
   if (!o.lab_id) throw new BadRequestException('Choose the lab before sending the order');
   if (o.status === 'canceled') throw new BadRequestException('A canceled order cannot be sent');
+  if (o.fac_approval && o.fac_approval !== 'approved') throw new BadRequestException('A student\'s lab order waits for the supervisor\'s approval before it can go to the lab');   // faculty (faculty2.ts)
   return createHubCase(q, who, o);
 }
 /** The clinic asked for a remake of an order that went through the hub: the lab gets a new linked case marked as a remake. */

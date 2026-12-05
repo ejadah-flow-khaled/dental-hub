@@ -7,6 +7,7 @@ import { secT } from './ar_sec';
 import { Dashboard } from './pages/Dashboard';
 import { CalendarPage } from './pages/Calendar';
 import { PatientFile, PatientForm, PatientsList } from './pages/Patients';
+import { SetupScreen } from './pages/GoLive';
 import { SettingsPage } from './pages/Settings';
 import { LogsPage } from './pages/Logs';
 import { FinancePage, InvoicePage } from './pages/Money';
@@ -17,6 +18,7 @@ import { PortalApp } from './pages/PortalLogin';
 import { ForcedTwoFactor, TwoFactorBanner, useTwoFactorWatch } from './pages/Security2';
 import { CasesPage, DesignPage, LabProdPage, OutreachPage, RadiologyPage } from './pages/Hub2';
 import { FacultyHome } from './pages/Faculty';
+import { DriverRun } from './pages/LabCourier';
 import { AlertsPanel, AnalyticsPage, ClockButton, TasksPanel } from './pages/Analytics';
 import { SharePage } from './pages/Imaging';
 import { useLoad } from './lib';
@@ -144,7 +146,8 @@ export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined), [lookups, setLookups] = useState<any>({ rooms: [], visitTypes: [], doctors: [], staff: [] });
   const [lang, setLangState] = useState<Lang>((localStorage.getItem('lang') as Lang) || 'en'), [branch, setBranchState] = useState(localStorage.getItem('branch') || ''), [err, setErr] = useState('');
   // A limited session (two factor required by the group, not set up yet) may ask only who it is: nothing else is loaded for it.
-  const load = () => api<Me>('/api/me').then(async (m) => { if (!(m as any).two_factor?.limited) setLookups(await api('/api/lookups')); setMe(m); }).catch((e) => { if (e.status === 401) setMe(null); else setErr(e.message); });
+  const [setup, setSetup] = useState(false);   // a server with no organisation yet answers 503 setup_required: the set up screen shows on every page
+  const load = () => api<Me>('/api/me').then(async (m) => { if (!(m as any).two_factor?.limited) setLookups(await api('/api/lookups')); setMe(m); }).catch((e) => { if (e.status === 503 && e.data?.code === 'setup_required') setSetup(true); else if (e.status === 401) setMe(null); else setErr(e.message); });
   useTwoFactorWatch(load);
   useEffect(() => { load(); }, []);
   useEffect(() => { document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'; }, [lang]);
@@ -153,10 +156,11 @@ export function App() {
     setLang: (l: Lang) => { setLangState(l); localStorage.setItem('lang', l); }, setBranch: (b: string) => { setBranchState(b); localStorage.setItem('branch', b); },
     t: makeT(lang), can: (p: string) => me.permissions.includes(p),
   }), [me, lang, branch, lookups]);
+  if (setup) return <SetupScreen />;
   // A share link is a public page: it opens without login and without the app menu.
   if (location.pathname.startsWith('/share/')) return <SharePage token={location.pathname.split('/')[2]} t={makeT(lang)} />;
   // pages for people outside the clinic, opened by a private link, with no login
-  { const [, kind, token] = location.pathname.split('/'); if (kind === 'plan' && token) return <PublicPlan token={token} />; if (kind === 'portal' && token) return <PublicPortal token={token} />; if (kind === 'p' && token) return <PortalApp code={token} />; if (kind === 'case' && token) return <PublicCase token={token} />; }
+  { const [, kind, token] = location.pathname.split('/'); if (kind === 'plan' && token) return <PublicPlan token={token} />; if (kind === 'run' && token) return <DriverRun token={token} />; if (kind === 'portal' && token) return <PublicPortal token={token} />; if (kind === 'p' && token) return <PortalApp code={token} />; if (kind === 'case' && token) return <PublicCase token={token} />; }
   if (err) return <div className="page"><Err msg={err} /></div>;
   if (me === undefined) return null;
   if (!me || !state) return <Login onDone={load} />;

@@ -11,6 +11,8 @@
     "test": "npm run test -w server",
     "backup": "npm run backup -w server",
     "backup:check": "npm run backup:check -w server",
-    "restore": "npm run restore -w server --"
+    "restore": "npm run restore -w server --",
+    "org:create": "node server/dist/db/orgcli.js create",
+    "org:list": "node server/dist/db/orgcli.js list"
   }
 }

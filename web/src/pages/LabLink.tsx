@@ -4,6 +4,7 @@ import { api, cairoDay, useApp, useLoad } from '../lib';
 import { Err } from '../ui/bits';
 import { CancelAtLab, ClinicLabInvoices, LabPriceListBox } from './LabBilling';
 import { OrderAtLab, ShippingRuleCard } from './LabCancel';
+import { OrderShipping } from './LabCourier';
 
 /** Inside a lab order (clinic side): send it to production in this organisation, or to the linked lab on the hub, and see where the lab is with it. */
 export function LabOrderExtra({ row, reload }: { row: any; reload: () => void }) {
@@ -16,7 +17,7 @@ export function LabOrderExtra({ row, reload }: { row: any; reload: () => void })
       : <small className="muted">{t('This lab is not linked on the hub. To send orders to it directly, type its link code on the lab card in Associates.')}</small>}
     {!row.hub_case_id && !row.lab_case_id && can('lab.manage') && !msg && <button type="button" className="btn" onClick={() => run(`/api/lab-orders/${row.id}/produce`, 'Sent to lab production')}>{t('Send to lab production')}</button>}
     {msg && <div className="banner ok">{msg} <button type="button" className="btn" onClick={reload}>{t('Close')}</button></div>}<Err msg={err} />
-    <CancelAtLab row={row} reload={reload} /><OrderAtLab row={row} reload={reload} /></div>;
+    <CancelAtLab row={row} reload={reload} /><OrderAtLab row={row} reload={reload} /><OrderShipping row={row} /></div>;
 }
 /** Inside a lab card (clinic side): type the code the lab gave, or end the link. */
 export function LabLinkExtra({ row, reload }: { row: any; reload: () => void }) {

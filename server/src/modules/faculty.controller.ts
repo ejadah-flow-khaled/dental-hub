@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Param, Post, Query } from '@nestjs/commo
 import { tx } from '../db/db';
 import { Auth, CurrentAuth, Perm } from '../core/auth';
 import * as F from './faculty';
+import * as F2 from './faculty2';
 
 /**
  * The faculty as its own organisation: who am I, the student's logbook, the supervisor's sign off queue, attendance, the screening clinic,
@@ -18,6 +19,21 @@ export class FacultyController {
   logbook(@CurrentAuth() a: Auth) { return tx(a, (q) => F.myLogbook(q, a)); }
   @Perm('faculty.student') @Post('faculty/my/cases/:id/ask')
   ask(@CurrentAuth() a: Auth, @Param('id') id: string, @Body() b: any) { return tx(a, (q) => F.askStep(q, a, id, b ?? {})); }
+
+  /** A student asks for a lab order for a patient of one of their own open cases; it waits for the supervisor (faculty2.ts). */
+  @Perm('faculty.student') @Get('faculty/my/lab-options')
+  labOptions(@CurrentAuth() a: Auth) { return tx(a, (q) => F2.labRequestOptions(q, a)); }
+  @Perm('faculty.student') @Post('faculty/my/lab-requests')
+  labAsk(@CurrentAuth() a: Auth, @Body() b: any) { return tx(a, (q) => F2.createLabRequest(q, a, b ?? {})); }
+  @Perm('faculty.student') @Post('faculty/my/lab-requests/:id/again')
+  labAgain(@CurrentAuth() a: Auth, @Param('id') id: string, @Body() b: any) { return tx(a, (q) => F2.resubmitLabRequest(q, a, id, b ?? {})); }
+  /** The lab orders of the cases this user may see: a student their own, a head or supervisor their department's, the dean all. */
+  @Perm('faculty.student', 'faculty.supervise', 'faculty.manage', 'faculty.view') @Get('faculty/lab-requests')
+  labList(@CurrentAuth() a: Auth, @Query('only') only?: string) { return tx(a, (q) => F2.labRequests(q, a, only)); }
+  @Perm('faculty.supervise', 'faculty.manage') @Post('faculty/lab-requests/:id/approve')
+  labApprove(@CurrentAuth() a: Auth, @Param('id') id: string) { return tx(a, (q) => F2.approveLabRequest(q, a, id)); }
+  @Perm('faculty.supervise', 'faculty.manage') @Post('faculty/lab-requests/:id/return')
+  labReturn(@CurrentAuth() a: Auth, @Param('id') id: string, @Body() b: any) { return tx(a, (q) => F2.returnLabRequest(q, a, id, b ?? {})); }
 
   // ---------- the supervisor
   @Perm('faculty.supervise') @Get('faculty/queue')

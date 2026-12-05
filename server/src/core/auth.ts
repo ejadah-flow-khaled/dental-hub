@@ -1,11 +1,12 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable, SetMetadata, UnauthorizedException, createParamDecorator } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, ServiceUnavailableException, SetMetadata, UnauthorizedException, createParamDecorator } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as jwt from 'jsonwebtoken';
 import { tx, Q } from '../db/db';
-import { WRONG_ORG_TYPE, allowedTypes, declaredRoute, orgTypeOf, wrongTypeSentence } from './orgtypes';
+import { STUDENT_CLOSED_CODE, WRONG_ORG_TYPE, allowedTypes, declaredRoute, orgTypeOf, studentRefusal, wrongTypeSentence } from './orgtypes';
+import { SETUP_REQUIRED, SETUP_SENTENCE, hasOrganisation, openBeforeSetup } from './setupstate';
 
 /** Where the user stands with the rule "two factor required" of their groups. `limited` means: past the deadline and not set up, so only the set up steps are open. */
 export type TwoFactorState = { required: boolean; enabled: boolean; limited: boolean; deadline: string | null; daysLeft: number | null; by?: 'group' | 'clinic' };
@@ -78,8 +79,10 @@ export async function loadAuth(uid: string, org: string): Promise<Auth | null> {
 export class AuthGuard implements CanActivate {
   constructor(private reflector: Reflector) {}
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
-    if (this.reflector.getAllAndOverride<boolean>('public', [ctx.getHandler(), ctx.getClass()])) return true;
     const req = ctx.switchToHttp().getRequest();
+    // a server with no organisation yet answers only its set up and health addresses (modules/setup.ts)
+    if (!openBeforeSetup(req.path ?? req.url ?? '') && !(await hasOrganisation())) throw new ServiceUnavailableException({ statusCode: 503, code: SETUP_REQUIRED, message: SETUP_SENTENCE });
+    if (this.reflector.getAllAndOverride<boolean>('public', [ctx.getHandler(), ctx.getClass()])) return true;
     const token = req.cookies?.[COOKIE] || (req.headers.authorization || '').replace(/^Bearer /, '');
     if (!token) throw new UnauthorizedException('Not logged in');
     let p: any;
@@ -96,6 +99,8 @@ export class AuthGuard implements CanActivate {
     // Each part of the app belongs to some organisation types (core/orgtypes.ts): a lab gets no patient screens, a clinic no lab production, and so on.
     const [method, route] = declaredRoute(ctx.getClass(), ctx.getHandler()), allowed = allowedTypes(method, route, req.params ?? {}), type = await orgTypeOf(auth.orgId);
     if (!allowed || !type || !allowed.includes(type)) throw new ForbiddenException({ statusCode: 403, code: WRONG_ORG_TYPE, message: wrongTypeSentence(type, allowed ?? []) });
+    const student = await studentRefusal(type, auth.orgId, auth.userId, method, route, req.params ?? {});   // a faculty student never reaches the CRM, campaigns, the portal's staff side or lab orders
+    if (student) throw new ForbiddenException({ statusCode: 403, code: STUDENT_CLOSED_CODE, message: student });
     const need = this.reflector.getAllAndOverride<string[]>('perms', [ctx.getHandler(), ctx.getClass()]);
     if (need?.length && !need.some((k) => auth.perms.has(k))) throw new ForbiddenException(`Missing permission: ${need.join(' or ')}`);
     return true;
