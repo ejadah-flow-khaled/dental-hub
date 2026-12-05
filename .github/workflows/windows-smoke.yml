@@ -94,11 +94,20 @@ jobs:
           "started as dhsmoke"
           $deadline = (Get-Date).AddMinutes(25)
           $answered = $false
+          $tick = 0
           while ((Get-Date) -lt $deadline) {
             try {
               $r = Invoke-WebRequest -Uri "http://127.0.0.1:8080/" -UseBasicParsing -TimeoutSec 5
               if ($r.StatusCode -eq 200) { "the server answered on 8080 with $($r.StatusCode)"; $answered = $true; break }
             } catch { }
+            $tick++
+            if ($tick % 4 -eq 0) {
+              "--- still waiting ($($tick * 5)s)"
+              if (Test-Path C:\dh\stdout.log) { Get-Content C:\dh\stdout.log -Tail 3 | ForEach-Object { "  out: $_" } }
+              if (Test-Path C:\dh\stderr.log) { Get-Content C:\dh\stderr.log -Tail 3 | ForEach-Object { "  err: $_" } }
+              $pg = Get-Process postgres -ErrorAction SilentlyContinue
+              if ($pg) { "  postgres running: $($pg.Count) process(es)" } else { "  postgres not running" }
+            }
             Start-Sleep -Seconds 5
           }
           if (-not $answered) {
