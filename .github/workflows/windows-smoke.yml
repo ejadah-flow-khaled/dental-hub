@@ -2,9 +2,14 @@ name: windows-smoke
 
 # Proves the portable Windows package really runs on Windows:
 # downloads the published release asset, checks it byte for byte, extracts it,
-# starts the bundled runtime exactly the way START.bat does (minus opening a
-# browser), waits for the server, logs in with the demo account, and keeps the
-# console logs as an artifact.
+# starts the bundled runtime the way START.bat does (minus opening a browser),
+# waits for the server, logs in with the demo account, and keeps the console
+# logs as an artifact.
+#
+# The runner's own account is an administrator, and PostgreSQL refuses to start
+# elevated ("Execution of PostgreSQL by a user with administrative permissions
+# is not permitted"), so the server is started as a plain local user, which is
+# what a normal double click on START.bat is on a real laptop.
 
 on:
   workflow_dispatch:
@@ -57,25 +62,38 @@ jobs:
           & C:\dh\app\node.exe -v
           "--- postgres binaries"
           Get-ChildItem -Recurse C:\dh\app\node_modules\@embedded-postgres -Filter *.exe | Select-Object -First 10 -ExpandProperty FullName
+          "--- who am I"
+          whoami
           "--- vcruntime"
           if (Test-Path "$env:SystemRoot\System32\VCRUNTIME140.dll") { "VCRUNTIME140.dll present on this machine" } else { "VCRUNTIME140.dll MISSING" }
 
-      - name: Start the server the way START.bat does
+      - name: Start the server the way START.bat does, as a normal user
         shell: pwsh
         run: |
-          $env:DH_DATA_DIR = "C:\dh\app\data"
-          $env:PORT = "8080"
-          $env:HOST = "127.0.0.1"
-          $env:DH_SEED_ON_EMPTY = "1"
-          $env:DH_PG_DEBUG = "1"
-          $p = Start-Process -FilePath "C:\dh\app\node.exe" -ArgumentList "launcher.js" `
-               -WorkingDirectory "C:\dh\app" -PassThru `
-               -RedirectStandardOutput C:\dh\stdout.log -RedirectStandardError C:\dh\stderr.log
-          "launcher pid: $($p.Id)"
+          # PostgreSQL will not run elevated, so make a plain local user and run the app as that user.
+          $pw = "Dh!Smoke2026x"
+          try { net user dhsmoke $pw /add | Out-Null } catch { "net user failed: $($_.Exception.Message)" }
+          net user dhsmoke | Select-String -Pattern "User name|Local Group|Account active"
+          icacls C:\dh /grant "dhsmoke:(OI)(CI)F" /T /Q | Select-Object -Last 2
+          if (Test-Path C:\dh\app\data) { Remove-Item -Recurse -Force C:\dh\app\data }
+          @"
+@echo off
+set DH_DATA_DIR=C:\dh\app\data
+set PORT=8080
+set HOST=127.0.0.1
+set DH_SEED_ON_EMPTY=1
+set DH_PG_DEBUG=1
+cd /d C:\dh\app
+C:\dh\app\node.exe launcher.js > C:\dh\stdout.log 2> C:\dh\stderr.log
+"@ | Set-Content -Encoding ascii C:\dh\run-as-user.bat
+          icacls C:\dh\run-as-user.bat /grant "dhsmoke:F" | Out-Null
+          $sec = ConvertTo-SecureString $pw -AsPlainText -Force
+          $cred = New-Object System.Management.Automation.PSCredential("dhsmoke", $sec)
+          Start-Process -FilePath "cmd.exe" -ArgumentList "/c C:\dh\run-as-user.bat" -Credential $cred -WorkingDirectory "C:\dh" -WindowStyle Hidden
+          "started as dhsmoke"
           $deadline = (Get-Date).AddMinutes(25)
           $answered = $false
           while ((Get-Date) -lt $deadline) {
-            if ($p.HasExited) { "server process exited early, code $($p.ExitCode)"; break }
             try {
               $r = Invoke-WebRequest -Uri "http://127.0.0.1:8080/" -UseBasicParsing -TimeoutSec 5
               if ($r.StatusCode -eq 200) { "the server answered on 8080 with $($r.StatusCode)"; $answered = $true; break }
@@ -83,8 +101,9 @@ jobs:
             Start-Sleep -Seconds 5
           }
           if (-not $answered) {
-            "--- stdout tail"; if (Test-Path C:\dh\stdout.log) { Get-Content C:\dh\stdout.log -Tail 80 }
-            "--- stderr tail"; if (Test-Path C:\dh\stderr.log) { Get-Content C:\dh\stderr.log -Tail 80 }
+            "--- stdout"; if (Test-Path C:\dh\stdout.log) { Get-Content C:\dh\stdout.log -Tail 60 }
+            "--- stderr"; if (Test-Path C:\dh\stderr.log) { Get-Content C:\dh\stderr.log -Tail 60 }
+            "--- data folder"; if (Test-Path C:\dh\app\data) { Get-ChildItem C:\dh\app\data | Select-Object -First 20 -ExpandProperty Name }
             throw "the server never answered on http://127.0.0.1:8080"
           }
 
@@ -93,7 +112,7 @@ jobs:
         run: |
           $page = Invoke-WebRequest -Uri "http://127.0.0.1:8080/" -UseBasicParsing
           "page status: $($page.StatusCode), bytes: $($page.Content.Length)"
-          if ($page.Content -notmatch "<div id=\"root\"|<div id=root") { throw "the page does not look like the app shell" }
+          if ($page.Content -notmatch '<div id="root"|<div id=root') { throw "the page does not look like the app shell" }
           $body = @{ email = "it@smilepoint.test"; password = "Demo@2026" } | ConvertTo-Json -Compress
           try {
             $r = Invoke-WebRequest -Uri "http://127.0.0.1:8080/api/auth/login" -Method POST -Body $body `
@@ -109,19 +128,19 @@ jobs:
           $me = Invoke-WebRequest -Uri "http://127.0.0.1:8080/api/me" -UseBasicParsing -WebSession $sess
           "me status: $($me.StatusCode)"
           "me body: $($me.Content.Substring(0, [Math]::Min(400, $me.Content.Length)))"
+          "--- server said"
+          if (Test-Path C:\dh\stdout.log) { Get-Content C:\dh\stdout.log -Tail 20 }
 
       - name: Stop the server and keep the logs
         if: always()
         shell: pwsh
         run: |
           $pidFile = "C:\dh\app\data\server.pid"
-          if (Test-Path $pidFile) {
-            $serverPid = (Get-Content $pidFile -Raw).Trim()
-            "server.pid says $serverPid"
-            try { Stop-Process -Id ([int]$serverPid) -Force; "stopped" } catch { "could not stop: $($_.Exception.Message)" }
-          }
+          if (Test-Path $pidFile) { $serverPid = (Get-Content $pidFile -Raw).Trim(); "server.pid says $serverPid"; try { Stop-Process -Id ([int]$serverPid) -Force; "stopped" } catch { "could not stop: $($_.Exception.Message)" } }
+          Get-Process postgres -ErrorAction SilentlyContinue | ForEach-Object { "leftover postgres pid $($_.Id)"; try { Stop-Process -Id $_.Id -Force } catch { } }
           Get-Process node -ErrorAction SilentlyContinue | ForEach-Object { "leftover node pid $($_.Id)"; try { Stop-Process -Id $_.Id -Force } catch { } }
-          if (Test-Path C:\dh\app\data) { Get-ChildItem C:\dh\app\data -Recurse -Depth 1 | Select-Object -First 40 FullName, Length | Format-Table -AutoSize | Out-String | Write-Output }
+          if (Test-Path C:\dh\app\data) { "--- data folder"; Get-ChildItem C:\dh\app\data | Select-Object -First 25 -ExpandProperty Name }
+          net user dhsmoke /delete 2>$null | Out-Null
 
       - name: Upload the console logs
         if: always()
