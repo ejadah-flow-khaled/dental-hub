@@ -18,7 +18,8 @@ const DEFAULT_BODY: Record<string, string> = {
 /** Reminder lists are worked out on demand, so nothing has to run in the background and no paid message service is needed. */
 async function reminderRows(q: Q, a: Auth, kind: string, branch?: string): Promise<any[]> {
   const params: any[] = [kind];
-  const sent = (ref: string) => `exists (select 1 from message_log ml where ml.ref_id = ${ref} and ml.kind = $1 and ml.sent_at > now() - interval '20 hours') as sent`;
+  // a message the system tried to send and could not (failed or cancelled in the outbox) does not count as sent, so the person stays on the list
+  const sent = (ref: string) => `exists (select 1 from message_log ml where ml.ref_id = ${ref} and ml.kind = $1 and ml.sent_at > now() - interval '20 hours' and not exists (select 1 from msg_outbox o where o.id = ml.outbox_id and o.state in ('failed','cancelled'))) as sent`;
   const pj = 'join patients p on p.id = ap.patient_id join persons pe on pe.id = p.person_id left join users d on d.id = ap.doctor_id left join branches b on b.id = ap.branch_id';
   if (kind === 'appointment_reminder' || kind === 'appointment_confirmation') {
     const day = kind === 'appointment_reminder' ? 'current_date + 1' : 'current_date';
@@ -100,8 +101,8 @@ export class CrmController {
   }
   @Perm('logs.messages.view', 'messages.send') @Get('messages/log')
   messages(@CurrentAuth() a: Auth, @Query() query: any) {
-    return tx(a, (q) => runList(q, { from: 'message_log m left join users u on u.id = m.created_by left join patients p on p.id = m.patient_id left join persons pe on pe.id = p.person_id left join leads l on l.id = m.lead_id', where: 'true',
-      columns: { id: 'm.id', sent_at: 'm.sent_at', kind: 'm.kind', channel: 'm.channel', phone: 'm.phone', body: 'm.body', user: 'u.name', to_name: 'coalesce(pe.full_name, l.name)', patient_id: 'm.patient_id' },
+    return tx(a, (q) => runList(q, { from: 'message_log m left join users u on u.id = m.created_by left join patients p on p.id = m.patient_id left join persons pe on pe.id = p.person_id left join leads l on l.id = m.lead_id left join msg_outbox o on o.id = m.outbox_id', where: 'true',
+      columns: { id: 'm.id', sent_at: 'm.sent_at', kind: 'm.kind', channel: 'm.channel', phone: 'm.phone', body: 'm.body', user: 'u.name', to_name: 'coalesce(pe.full_name, l.name)', patient_id: 'm.patient_id', direction: 'm.direction', state: 'o.state', reason: 'o.reason' },
       search: ['m.body', 'm.phone', 'pe.full_name', 'l.name'], dateColumn: 'm.sent_at', filters: { kind: 'm.kind = $v', channel: 'm.channel = $v', patient: 'm.patient_id = $v' }, defaultSort: 'sent_at', defaultDir: 'desc' }, query));
   }
 }

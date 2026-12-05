@@ -3,16 +3,17 @@ import { api, cairoDay, nm, useApp, useLoad } from '../lib';
 import { secT } from '../ar_sec';
 import { Err, Field, Modal } from '../ui/bits';
 import { Crud, opts, useRows } from '../ui/Crud';
+import { MessagingSettings } from './Messaging';
 
 export function SettingsPage() {
   const { t, can } = useApp();
-  const tabs = [['Users', 'settings.users.view'], ['Permission groups', 'settings.groups.view'], ['Branches', 'settings.branches.view'], ['Procedures and prices', 'settings.procedures.manage'], ['Clinic profile', 'settings.clinic.manage'], ['Rooms', 'settings.rooms.manage'], ['Visit types', 'settings.rooms.manage'], ['Expense categories', 'settings.lists.manage'], ['Treasury boxes', 'settings.lists.manage']].filter(([, p]) => can(p));
+  const tabs = [['Users', 'settings.users.view'], ['Permission groups', 'settings.groups.view'], ['Branches', 'settings.branches.view'], ['Procedures and prices', 'settings.procedures.manage'], ['Clinic profile', 'settings.clinic.manage'], ['Rooms', 'settings.rooms.manage'], ['Visit types', 'settings.rooms.manage'], ['Expense categories', 'settings.lists.manage'], ['Treasury boxes', 'settings.lists.manage'], ['Messaging', 'settings.messaging.manage']].filter(([, p]) => can(p));
   const [tab, setTab] = useState(tabs[0]?.[0] ?? '');
   return (
     <div className="page">
       <h1>{t('Settings')}</h1>
       <div className="tabs" role="tablist">{tabs.map(([x]) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)}>{t(x)}</button>)}</div>
-      {tab === 'Users' && <Users />}{tab === 'Permission groups' && <Groups />}{tab === 'Branches' && <Branches />}{tab === 'Procedures and prices' && <Procedures />}{tab === 'Clinic profile' && <Clinic />}{tab === 'Rooms' && <Lists kind="rooms" />}{tab === 'Visit types' && <Lists kind="visit-types" />}{tab === 'Expense categories' && <Lists kind="expense-categories" />}{tab === 'Treasury boxes' && <Lists kind="treasuries" />}
+      {tab === 'Users' && <Users />}{tab === 'Permission groups' && <Groups />}{tab === 'Branches' && <Branches />}{tab === 'Procedures and prices' && <Procedures />}{tab === 'Clinic profile' && <Clinic />}{tab === 'Messaging' && <MessagingSettings />}{tab === 'Rooms' && <Lists kind="rooms" />}{tab === 'Visit types' && <Lists kind="visit-types" />}{tab === 'Expense categories' && <Lists kind="expense-categories" />}{tab === 'Treasury boxes' && <Lists kind="treasuries" />}
       {!tabs.length && <div className="banner warn">{t('Arrives in a later phase')}</div>}
     </div>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseDicom } from '../dicom';
 import { Plane, Slice, Volume, axial, buildVolume, coronal, distanceMm, sagittal, sortSlices, tooBig } from '../volume';
+import SegPanel, { SegOverlay, segT } from './SegPanel';
 
 type TFn = (k: string) => string;
 type FileRow = { id: string; name: string; mime: string };
@@ -10,11 +11,12 @@ const LINE: Record<View, string> = { axial: '#38BDF8', coronal: '#34D399', sagit
 
 /**
  * Slice viewer for a CBCT scan: three linked views (axial, coronal, sagittal) built from the DICOM slices of one study.
- * It reads uncompressed grey slices only, with this project's own reader. It shows slices; it does not make a 3D surface and it finds nothing by itself.
+ * It reads uncompressed grey slices only, with this project's own reader. The viewer itself finds nothing.
+ * With a study id it also offers the segmentation panel: the server separates bone and dense material in the background, and the result is drawn over the slices.
  */
-export default function VolumeViewer({ title, files, urlFor, t, onClose }: { title: string; files: FileRow[]; urlFor: (f: FileRow) => string; t: TFn; onClose: () => void }) {
+export default function VolumeViewer({ title, files, urlFor, t, onClose, studyId, canRun }: { title: string; files: FileRow[]; urlFor: (f: FileRow) => string; t: TFn; onClose: () => void; studyId?: string; canRun?: boolean }) {
   const [vol, setVol] = useState<Volume | null>(null), [loaded, setLoaded] = useState(0), [skipped, setSkipped] = useState(0), [err, setErr] = useState('');
-  const [pos, setPos] = useState({ x: 0, y: 0, z: 0 }), [win, setWin] = useState({ c: 0, w: 1 }), [tool, setTool] = useState<'cross' | 'ruler'>('cross'), [active, setActive] = useState<View>('axial'), [rule, setRule] = useState<{ view: View; a: number[]; b: number[] } | null>(null);
+  const [pos, setPos] = useState({ x: 0, y: 0, z: 0 }), [win, setWin] = useState({ c: 0, w: 1 }), [tool, setTool] = useState<'cross' | 'ruler'>('cross'), [active, setActive] = useState<View>('axial'), [rule, setRule] = useState<{ view: View; a: number[]; b: number[] } | null>(null), [segOpen, setSegOpen] = useState(false), [overlay, setOverlay] = useState<SegOverlay | null>(null), tr = segT(t);
   const dcm = useMemo(() => files.filter((f) => f.mime === 'application/dicom'), [files]);
   useEffect(() => {
     let live = true;
@@ -40,6 +42,7 @@ export default function VolumeViewer({ title, files, urlFor, t, onClose }: { tit
     <div className="viewer" role="dialog" aria-label={title} style={{ zIndex: 80 }}>
       <div className="vbar"><b>{title}</b><span className="vsub">{t('CBCT slices')}{vol ? ` · ${vol.nz} ${t('slices')} · ${vol.nx} × ${vol.ny} · ${t('voxel')} ${vol.dx.toFixed(2)} × ${vol.dy.toFixed(2)} × ${vol.dz.toFixed(2)} mm` : ''}</span><span className="grow" />
         <button className="vbtn wide" aria-pressed={tool === 'cross'} onClick={() => setTool('cross')}>{t('Crosshair')}</button><button className="vbtn wide" aria-pressed={tool === 'ruler'} onClick={() => setTool('ruler')}>{t('Ruler')}</button>
+        {studyId && vol && <button className="vbtn wide" data-seg="toggle" aria-pressed={segOpen} onClick={() => setSegOpen(!segOpen)}>{tr('Segmentation')}</button>}
         <button className="vbtn wide" onClick={onClose}>{t('Close')} ✕</button></div>
       {vol && <div className="vtools">
         <label className="vslider">{t('Grey level')}<input type="range" min={vol.min} max={vol.max} step={(vol.max - vol.min) / 400 || 1} value={win.c} onChange={(e) => setWin({ ...win, c: Number(e.target.value) })} /></label>
@@ -50,20 +53,20 @@ export default function VolumeViewer({ title, files, urlFor, t, onClose }: { tit
         {skipped > 0 && <span className="vmeasure" style={{ color: '#FFB4A8' }}>{skipped} {t('slices could not be read and were left out. Compressed DICOM is not supported')}</span>}
       </div>}
       {err ? <div className="vmsg" style={{ flex: 1 }}>{t(err)}</div> : !vol ? <div className="vmsg" style={{ flex: 1 }}>{t('Loading slices')} {loaded} / {dcm.length}</div> :
-        <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1, background: '#20262C' }}>
-          {(['axial', 'coronal', 'sagittal'] as View[]).map((view) => <Pane key={view} view={view} vol={vol} pos={pos} win={win} tool={tool} active={active === view} rule={rule?.view === view ? rule : null} t={t}
+        <div style={{ flex: 1, minHeight: 0, display: 'flex' }}><div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1, background: '#20262C' }}>
+          {(['axial', 'coronal', 'sagittal'] as View[]).map((view) => <Pane key={view} view={view} vol={vol} pos={pos} win={win} tool={tool} active={active === view} rule={rule?.view === view ? rule : null} t={t} overlay={overlay}
             onActive={() => setActive(view)} onRule={(a, b) => setRule({ view, a, b })}
             onPos={(p) => setPos((o) => ({ x: clamp(p.x ?? o.x, lim.x), y: clamp(p.y ?? o.y, lim.y), z: clamp(p.z ?? o.z, lim.z) }))} />)}
-        </div>}
-      <div className="vcaption"><span>{t('Slices are shown as they are. Nothing is detected automatically. The left and right sides follow the file, check the side markers of your machine.')}</span><span>{vol ? `x ${pos.x} · y ${pos.y} · z ${pos.z}` : ''}</span></div>
+        </div>{studyId && segOpen && <SegPanel studyId={studyId} canRun={!!canRun} t={t} onOverlay={setOverlay} />}</div>}
+      <div className="vcaption"><span>{overlay ? tr('Coloured areas were separated by the server. Check them against the grey slices. The left and right sides follow the file, check the side markers of your machine.') : t('Slices are shown as they are. Nothing is detected automatically. The left and right sides follow the file, check the side markers of your machine.')}</span><span>{vol ? `x ${pos.x} · y ${pos.y} · z ${pos.z}` : ''}</span></div>
     </div>
   );
 }
 
 /** One view. The picture is drawn with square pixels of the smallest voxel side, so shapes and lengths are true even when slices are thicker than pixels. */
-function Pane({ view, vol, pos, win, tool, active, rule, t, onActive, onRule, onPos }: { view: View; vol: Volume; pos: { x: number; y: number; z: number }; win: { c: number; w: number }; tool: 'cross' | 'ruler'; active: boolean; rule: { a: number[]; b: number[] } | null; t: TFn;
+function Pane({ view, vol, pos, win, tool, active, rule, t, overlay, onActive, onRule, onPos }: { view: View; vol: Volume; pos: { x: number; y: number; z: number }; win: { c: number; w: number }; tool: 'cross' | 'ruler'; active: boolean; rule: { a: number[]; b: number[] } | null; t: TFn; overlay?: SegOverlay | null;
   onActive: () => void; onRule: (a: number[], b: number[]) => void; onPos: (p: { x?: number; y?: number; z?: number }) => void }) {
-  const canvas = useRef<HTMLCanvasElement>(null), raw = useRef<HTMLCanvasElement | null>(null), drag = useRef<number[] | null>(null);
+  const canvas = useRef<HTMLCanvasElement>(null), raw = useRef<HTMLCanvasElement | null>(null), over = useRef<HTMLCanvasElement | null>(null), drag = useRef<number[] | null>(null);
   const index = view === 'axial' ? pos.z : view === 'coronal' ? pos.y : pos.x, max = view === 'axial' ? vol.nz - 1 : view === 'coronal' ? vol.ny - 1 : vol.nx - 1;
   const plane: Plane = useMemo(() => (view === 'axial' ? axial(vol, index) : view === 'coronal' ? coronal(vol, index) : sagittal(vol, index)), [vol, view, index]);
   const unit = Math.min(plane.sx, plane.sy), W = Math.max(1, Math.round((plane.width * plane.sx) / unit)), H = Math.max(1, Math.round((plane.height * plane.sy) / unit));
@@ -74,11 +77,18 @@ function Pane({ view, vol, pos, win, tool, active, rule, t, onActive, onRule, on
     const rx = r.getContext('2d')!, img = rx.createImageData(plane.width, plane.height), lo = win.c - win.w / 2, k = 255 / Math.max(1e-6, win.w), v = plane.values;
     for (let i = 0, j = 0; i < v.length; i++, j += 4) { let g = (v[i] - lo) * k; g = g < 0 ? 0 : g > 255 ? 255 : g; img.data[j] = img.data[j + 1] = img.data[j + 2] = g; img.data[j + 3] = 255; }
     rx.putImageData(img, 0, 0); c.width = W; c.height = H; const x = c.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.drawImage(r, 0, 0, W, H);
+    if (overlay) {   // the separated structures, painted over this cut. One label cell covers `factor` scan voxels in each direction.
+      const { lab, show, alpha } = overlay, f = lab.factor, o = (over.current ??= document.createElement('canvas')); o.width = plane.width; o.height = plane.height; const ox = o.getContext('2d')!, pic = ox.createImageData(plane.width, plane.height);
+      const rgb: Record<number, number[]> = {}; for (const s of lab.structures) if (show[s.id] ?? true) rgb[s.id] = [parseInt(s.color.slice(1, 3), 16), parseInt(s.color.slice(3, 5), 16), parseInt(s.color.slice(5, 7), 16)];
+      const cell = (i: number, j: number, k: number) => lab.data[(Math.min(lab.nz - 1, (k / f) | 0) * lab.ny + Math.min(lab.ny - 1, (j / f) | 0)) * lab.nx + Math.min(lab.nx - 1, (i / f) | 0)];
+      for (let q = 0, n = 0; q < plane.height; q++) for (let p = 0; p < plane.width; p++, n += 4) { const id = view === 'axial' ? cell(p, q, index) : view === 'coronal' ? cell(p, index, vol.nz - 1 - q) : cell(index, p, vol.nz - 1 - q), col = id ? rgb[id] : undefined; if (col) { pic.data[n] = col[0]; pic.data[n + 1] = col[1]; pic.data[n + 2] = col[2]; pic.data[n + 3] = 255; } }
+      ox.putImageData(pic, 0, 0); x.save(); x.globalAlpha = alpha; x.imageSmoothingEnabled = false; x.drawImage(o, 0, 0, W, H); x.restore();
+    }
     const u = Math.max(1, W / 420); x.lineWidth = u; x.setLineDash([6 * u, 4 * u]);
     x.strokeStyle = LINE[view === 'sagittal' ? 'coronal' : 'sagittal']; x.beginPath(); x.moveTo(cx, 0); x.lineTo(cx, H); x.stroke();
     x.strokeStyle = LINE[view === 'axial' ? 'coronal' : 'axial']; x.beginPath(); x.moveTo(0, cy); x.lineTo(W, cy); x.stroke(); x.setLineDash([]);
     if (rule) { x.strokeStyle = '#FFD166'; x.fillStyle = '#FFD166'; x.lineWidth = 1.6 * u; x.beginPath(); x.moveTo(rule.a[0], rule.a[1]); x.lineTo(rule.b[0], rule.b[1]); x.stroke(); for (const p of [rule.a, rule.b]) { x.beginPath(); x.arc(p[0], p[1], 3 * u, 0, 7); x.fill(); } }
-  }, [plane, win, cx, cy, rule, W, H]);
+  }, [plane, win, cx, cy, rule, W, H, overlay]);
   // the canvas is fitted inside its box, so a mouse position is first turned into a picture pixel
   const at = (e: { clientX: number; clientY: number }) => { const b = canvas.current!.getBoundingClientRect(), k = Math.min(b.width / W, b.height / H), ox = (b.width - W * k) / 2, oy = (b.height - H * k) / 2; return [(e.clientX - b.left - ox) / k, (e.clientY - b.top - oy) / k]; };
   const go = (p: number[]) => { const u = p[0] / (plane.sx / unit) - 0.5, v = p[1] / (plane.sy / unit) - 0.5; if (view === 'axial') onPos({ x: u, y: v }); else if (view === 'coronal') onPos({ x: u, z: vol.nz - 1 - v }); else onPos({ y: u, z: vol.nz - 1 - v }); };

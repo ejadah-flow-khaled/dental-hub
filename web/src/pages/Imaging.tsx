@@ -173,7 +173,7 @@ export function ImagingTab({ patientId, group }: { patientId: string; group: 'xr
           {can('imaging.delete') && <button className="vbtn wide danger" onClick={() => run(async () => { await api(`/api/r/studies/${open}`, { method: 'DELETE' }); setOpen(null); list.reload(); })}>{t('Delete study')}</button>}
           {err && <small style={{ color: '#ff9a8f' }}>{t(err)}</small>}
         </div>} />}
-      {mpr && open && study.data && <Suspense fallback={null}><VolumeViewer title={`${study.data.patient} · ${study.data.title || t('cbct')}`} files={study.data.files} urlFor={(f) => `/api/files/${f.id}`} t={t} onClose={() => setMpr(false)} /></Suspense>}
+      {mpr && open && study.data && <Suspense fallback={null}><VolumeViewer title={`${study.data.patient} · ${study.data.title || t('cbct')}`} files={study.data.files} urlFor={(f) => `/api/files/${f.id}`} t={t} onClose={() => setMpr(false)} studyId={open} canRun={can('ai.run')} /></Suspense>}
     </div>
   );
 }

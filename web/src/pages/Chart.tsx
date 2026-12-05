@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { MsgState } from './Messaging';
 import { useNavigate } from 'react-router-dom';
 import { api, money, nm, useApp, useLoad } from '../lib';
 import { Err, Modal } from '../ui/bits';
@@ -87,7 +88,7 @@ export function ChartTab({ patientId, onMoneyChange }: { patientId: string; onMo
       {sub === 'Lab Orders' && <LabOrders patientId={patientId} />}
       {sub === 'Insurance approvals' && <ApprovalsTab patientId={patientId} />}
       {sub === 'Inventory usage' && <DataList id="usage-patient" endpoint="/api/inventory/moves" dateRange={false} extra={{ f_patient: patientId }} columns={[{ key: 'moved_at', label: t('When'), render: (r) => <span className="num">{fmtDateTime(r.moved_at)}</span> }, { key: 'item', label: t('Item'), render: (r) => nm(r, lang, 'item') }, { key: 'qty', label: t('Quantity'), end: true, render: (r) => Math.abs(Number(r.qty)) }, { key: 'unit', label: t('Unit') }, { key: 'user', label: t('User') }, { key: 'note', label: t('Note') }]} />}
-      {sub === 'Reminders' && <DataList id="msg-patient" endpoint="/api/messages/log" dateRange={false} extra={{ f_patient: patientId }} columns={[{ key: 'sent_at', label: t('When'), render: (r) => <span className="num">{fmtDateTime(r.sent_at)}</span> }, { key: 'channel', label: t('Channel'), render: (r) => <span className="chip">{t(r.channel)}</span> }, { key: 'body', label: t('Message'), render: (r) => <span dir="auto" style={{ whiteSpace: 'normal' }}>{r.body}</span> }, { key: 'user', label: t('User') }]} />}
+      {sub === 'Reminders' && <DataList id="msg-patient" endpoint="/api/messages/log" dateRange={false} extra={{ f_patient: patientId }} columns={[{ key: 'sent_at', label: t('When'), render: (r) => <span className="num">{fmtDateTime(r.sent_at)}</span> }, { key: 'channel', label: t('Channel'), render: (r) => <span className="chip">{t(r.channel)}</span> }, { key: 'body', label: t('Message'), render: (r) => <span dir="auto" style={{ whiteSpace: 'normal' }}>{r.body}</span> }, { key: 'state', label: t('Status'), sortable: false, render: (r) => <MsgState row={r} /> }, { key: 'user', label: t('User') }]} />}
       {sub === 'Quotations' && <Quotation operations={c.operations} patientName={c.patient_name ?? ''} fileNo={c.file_no ?? ''} />}
       {sub === 'Forms' && <FormsTab patientId={patientId} kind="medical" allowed={!!c.clinical_entry_allowed} />}
       {sub === 'Treatment list' && <div className="panel">

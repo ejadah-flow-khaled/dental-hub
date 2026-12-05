@@ -82,6 +82,37 @@ export function structureNote(text: string, procedures: { id: string; name: stri
 }
 
 import { clinicStatement } from './labbilling';
+/** Who is looking at the portal: a private link (it has an id and an expiry day) or a logged in portal session. Both see one patient of one clinic. */
+export type PortalViewer = { org_id: string; patient_id: string; id?: string; expires_at?: any };
+/** What the patient sees in the portal. The same for the private link and for the portal login. */
+export function portalSummary(l: PortalViewer) {
+  const pid = l.patient_id;
+  return tx(guest(l), async (q) => { if (l.id) await q('update hub_links set views = views + 1 where id = $1', [l.id]);
+    const [me] = await q(`select split_part(pe.full_name, ' ', 1) as first_name, p.file_no, p.no_marketing, o.name as clinic, o.name_ar as clinic_ar from patients p join persons pe on pe.id = p.person_id join organisations o on o.id = p.org_id where p.id = $1`, [pid]);
+    return { ...me, expires_at: l.expires_at ?? null,
+      appointments: await q(`select a.starts_at, a.status, u.name as doctor, b.name as branch from appointments a left join users u on u.id = a.doctor_id left join branches b on b.id = a.branch_id where a.patient_id = $1 and a.starts_at > now() - interval '1 hour' and a.deleted_at is null and a.status not in ('cancelled','no_show') order by a.starts_at limit 5`, [pid]),
+      plans: (await q(`select id, title, note, options, status, accepted_option from treatment_plans where patient_id = $1 and deleted_at is null and status in ('presented','accepted') order by created_at desc limit 5`, [pid])).map((p) => ({ ...p, options: withTotals(p.options) })),
+      invoices: await q(`select number, issued_at, total, paid, total - paid as balance from invoices where patient_id = $1 and deleted_at is null order by issued_at desc limit 10`, [pid]),
+      reports: await q(`select title, impression, recommendations, signed_at from reports where patient_id = $1 and status = 'signed' and deleted_at is null order by signed_at desc limit 5`, [pid]),
+      checkin: (await q(`select next_checkin, checkin_days from ortho_records where patient_id = $1 and deleted_at is null and checkin_days is not null order by created_at desc limit 1`, [pid]))[0] ?? null }; });
+}
+export function portalAddRequest(l: PortalViewer, b: any) {
+  if (!['booking', 'reschedule', 'questionnaire', 'message'].includes(b?.kind)) throw new BadRequestException('Unknown request'); const body = JSON.stringify(b.body ?? {}); if (body.length > 8000) throw new BadRequestException('Too long');
+  return tx(guest(l), async (q) => { const [n] = await q(`select count(*)::int as n from portal_requests where patient_id = $1 and created_at > now() - interval '1 day'`, [l.patient_id]); if (n.n >= 20) throw new BadRequestException('Too many requests today. Please call the clinic.');
+    const [r] = await q('insert into portal_requests(org_id, patient_id, kind, body) values ($1,$2,$3,$4) returning id', [l.org_id, l.patient_id, b.kind, body]); await audit(q, guest(l), 'create', 'portal_request', r.id, b.kind); return r; });
+}
+export function portalAcceptPlan(l: PortalViewer, id: string, b: any) {
+  return tx(guest(l), async (q) => { const [p] = await q('select id from treatment_plans where id = $1 and patient_id = $2', [id, l.patient_id]); if (!p) throw new NotFoundException(); return acceptPlan(q, guest(l), id, b); });
+}
+export function portalAddPhoto(l: PortalViewer, data: Buffer, mime: string) {
+  if (!Buffer.isBuffer(data) || !data.length) throw new BadRequestException('No photo was sent'); if (!/^image\/(png|jpeg|webp)$/.test(mime)) throw new BadRequestException('Send a photo (JPEG, PNG or WebP)');
+  return tx(guest(l), async (q) => { const [pt] = await q('select branch_id from patients where id = $1', [l.patient_id]);
+    const [s] = await q(`insert into studies(org_id, branch_id, patient_id, kind, title, note) values ($1,$2,$3,'photo','Photo check in from the patient','Sent through the patient portal') returning id`, [l.org_id, pt.branch_id, l.patient_id]);
+    await storeFile(q, { orgId: l.org_id }, s.id, `checkin-${new Date().toISOString().slice(0, 10)}.${mime.split('/')[1]}`, mime, data);
+    await q(`update ortho_records set next_checkin = current_date + checkin_days where patient_id = $1 and checkin_days is not null and deleted_at is null`, [l.patient_id]);
+    const [r] = await q(`insert into portal_requests(org_id, patient_id, kind, body) values ($1,$2,'photo_checkin',$3) returning id`, [l.org_id, l.patient_id, JSON.stringify({ study_id: s.id })]); return { id: r.id, study_id: s.id }; });
+}
+
 @Controller('api')
 export class HubController {
   // ---------- 15. treatment plans
@@ -308,37 +339,14 @@ export class HubController {
   @Perm('patients.edit') @Post('patients/:id/marketing')
   marketing(@CurrentAuth() a: Auth, @Param('id') id: string, @Body() b: any) { return tx(a, async (q) => { await q('update patients set no_marketing = $2 where id = $1', [id, !b.allow]); await audit(q, a, 'update', 'patient', id, b.allow ? 'marketing messages allowed' : 'opted out of marketing messages'); return { no_marketing: !b.allow }; }); }
   @Public() @Get('pub/portal/:token')
-  async portal(@Param('token') token: string) {
-    const l = await openLink(token, 'portal'), pid = l.patient_id;
-    return tx(guest(l), async (q) => { await q('update hub_links set views = views + 1 where id = $1', [l.id]);
-      const [me] = await q(`select split_part(pe.full_name, ' ', 1) as first_name, p.file_no, p.no_marketing, o.name as clinic, o.name_ar as clinic_ar from patients p join persons pe on pe.id = p.person_id join organisations o on o.id = p.org_id where p.id = $1`, [pid]);
-      return { ...me, expires_at: l.expires_at,
-        appointments: await q(`select a.starts_at, a.status, u.name as doctor, b.name as branch from appointments a left join users u on u.id = a.doctor_id left join branches b on b.id = a.branch_id where a.patient_id = $1 and a.starts_at > now() - interval '1 hour' and a.deleted_at is null and a.status not in ('cancelled','no_show') order by a.starts_at limit 5`, [pid]),
-        plans: (await q(`select id, title, note, options, status, accepted_option from treatment_plans where patient_id = $1 and deleted_at is null and status in ('presented','accepted') order by created_at desc limit 5`, [pid])).map((p) => ({ ...p, options: withTotals(p.options) })),
-        invoices: await q(`select number, issued_at, total, paid, total - paid as balance from invoices where patient_id = $1 and deleted_at is null order by issued_at desc limit 10`, [pid]),
-        reports: await q(`select title, impression, recommendations, signed_at from reports where patient_id = $1 and status = 'signed' and deleted_at is null order by signed_at desc limit 5`, [pid]),
-        checkin: (await q(`select next_checkin, checkin_days from ortho_records where patient_id = $1 and deleted_at is null and checkin_days is not null order by created_at desc limit 1`, [pid]))[0] ?? null }; });
-  }
+  async portal(@Param('token') token: string) { return portalSummary(await openLink(token, 'portal')); }
   @Public() @Post('pub/portal/:token/requests')
-  async portalRequest(@Param('token') token: string, @Body() b: any) {
-    const l = await openLink(token, 'portal'); if (!['booking', 'reschedule', 'questionnaire', 'message'].includes(b.kind)) throw new BadRequestException('Unknown request'); const body = JSON.stringify(b.body ?? {}); if (body.length > 8000) throw new BadRequestException('Too long');
-    return tx(guest(l), async (q) => { const [n] = await q(`select count(*)::int as n from portal_requests where patient_id = $1 and created_at > now() - interval '1 day'`, [l.patient_id]); if (n.n >= 20) throw new BadRequestException('Too many requests today. Please call the clinic.');
-      const [r] = await q('insert into portal_requests(org_id, patient_id, kind, body) values ($1,$2,$3,$4) returning id', [l.org_id, l.patient_id, b.kind, body]); await audit(q, guest(l), 'create', 'portal_request', r.id, b.kind); return r; });
-  }
+  async portalRequest(@Param('token') token: string, @Body() b: any) { return portalAddRequest(await openLink(token, 'portal'), b); }
   @Public() @Post('pub/portal/:token/plans/:id/accept')
-  async portalAccept(@Param('token') token: string, @Param('id') id: string, @Body() b: any) {
-    const l = await openLink(token, 'portal'); return tx(guest(l), async (q) => { const [p] = await q('select id from treatment_plans where id = $1 and patient_id = $2', [id, l.patient_id]); if (!p) throw new NotFoundException(); return acceptPlan(q, guest(l), id, b); });
-  }
+  async portalAccept(@Param('token') token: string, @Param('id') id: string, @Body() b: any) { return portalAcceptPlan(await openLink(token, 'portal'), id, b); }
   /** A photo sent by the patient (orthodontic or after surgery check in). It lands in the Gallery and moves the next check in date forward. */
   @Public() @Post('pub/portal/:token/photo')
-  async portalPhoto(@Param('token') token: string, @Req() req: Request) {
-    const l = await openLink(token, 'portal'), data = req.body as Buffer, mime = String(req.headers['content-type'] || ''); if (!Buffer.isBuffer(data) || !data.length) throw new BadRequestException('No photo was sent'); if (!/^image\/(png|jpeg|webp)$/.test(mime)) throw new BadRequestException('Send a photo (JPEG, PNG or WebP)');
-    return tx(guest(l), async (q) => { const [pt] = await q('select branch_id from patients where id = $1', [l.patient_id]);
-      const [s] = await q(`insert into studies(org_id, branch_id, patient_id, kind, title, note) values ($1,$2,$3,'photo','Photo check in from the patient','Sent through the patient portal') returning id`, [l.org_id, pt.branch_id, l.patient_id]);
-      await storeFile(q, { orgId: l.org_id }, s.id, `checkin-${new Date().toISOString().slice(0, 10)}.${mime.split('/')[1]}`, mime, data);
-      await q(`update ortho_records set next_checkin = current_date + checkin_days where patient_id = $1 and checkin_days is not null and deleted_at is null`, [l.patient_id]);
-      const [r] = await q(`insert into portal_requests(org_id, patient_id, kind, body) values ($1,$2,'photo_checkin',$3) returning id`, [l.org_id, l.patient_id, JSON.stringify({ study_id: s.id })]); return { id: r.id, study_id: s.id }; });
-  }
+  async portalPhoto(@Param('token') token: string, @Req() req: Request) { return portalAddPhoto(await openLink(token, 'portal'), req.body as Buffer, String(req.headers['content-type'] || '')); }
 
   // ---------- 25. tax e-invoice document. It is prepared here; sending it needs the clinic's own tax registration and signing device.
   @Perm('einvoice.view') @Get('invoices/:id/eta')

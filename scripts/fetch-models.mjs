@@ -5,9 +5,11 @@
  *
  * Plain Node 22, no extra packages.   Usage:   node scripts/fetch-models.mjs [flags]
  *   --only eurico|subglitch   one model only
+ *   --only dentalsegmentator  the CBCT segmentation model (DentalSegmentator). Never installed unless asked for by name: it is a large download
+ *                             and needs Python with PyTorch and nnU-Net once, to turn the weights into the ONNX file the server runs
  *   --skip-convert            download and check only, do not make the ONNX file
  *   --install-tools           allow this script to run "python -m pip install ultralytics onnx" when they are missing
- *   --from <file>             use a best.pt you already have, instead of downloading (needs --only)
+ *   --from <file>             use a best.pt (or, for dentalsegmentator, the zip from Zenodo) you already have, instead of downloading (needs --only)
  *
  * SAFETY: a .pt file is a Python "pickle". Opening one runs code that is inside it. Take these files only from the two sources named below,
  * check the size and the checksum printed here, and never open a .pt that someone sent you by other means.
@@ -39,7 +41,7 @@ const MODELS = {
 const args = process.argv.slice(2), flag = (n) => args.includes(n), value = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
 if (flag('--help') || flag('-h')) { console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('*/')[0].replace(/^#!.*\n\/\*\*\n?/, '').replace(/^ \* ?/gm, '')); process.exit(0); }
 const only = value('--only'), from = value('--from');
-if (only && !MODELS[only]) { console.error(`Unknown model "${only}". Use eurico or subglitch.`); process.exit(2); }
+if (only && !MODELS[only] && only !== 'dentalsegmentator') { console.error(`Unknown model "${only}". Use eurico, subglitch or dentalsegmentator.`); process.exit(2); }
 if (from && !only) { console.error('--from needs --only, so the script knows which model the file is.'); process.exit(2); }
 if (!existsSync(MANIFEST)) { console.error(`The manifest is missing: ${MANIFEST}. Run this script from a full copy of the project.`); process.exit(2); }
 
@@ -47,10 +49,10 @@ const sha256 = (file) => new Promise((ok, bad) => { const h = createHash('sha256
 const mb = (n) => `${(n / 1048576).toFixed(1)} MB`;
 
 /** Downloads with Node itself; if that fails (for example behind a company proxy) tries the curl program, which follows the proxy settings of the computer. */
-async function download(url, file) {
+async function download(url, file, minutes = 15) {
   const tmp = `${file}.part`;
   try {
-    const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(15 * 60000) });
+    const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(minutes * 60000) });
     if (!r.ok || !r.body) throw new Error(`the server answered ${r.status}`);
     const total = Number(r.headers.get('content-length')) || 0; let got = 0, shown = -1;
     const body = Readable.fromWeb(r.body); body.on('data', (d) => { got += d.length; const p = total > 2e6 ? Math.min(10, Math.floor((got * 10) / total)) : -1; if (p !== shown && p >= 0) { shown = p; process.stdout.write(`\r   ${p * 10}% of ${mb(total)}`); } });
@@ -58,7 +60,7 @@ async function download(url, file) {
     renameSync(tmp, file); return null;
   } catch (e) {
     rmSync(tmp, { force: true });
-    const curl = spawnSync('curl', ['-L', '--fail', '--silent', '--show-error', '--max-time', '900', '-o', tmp, url], { encoding: 'utf8' });
+    const curl = spawnSync('curl', ['-L', '--fail', '--silent', '--show-error', '--max-time', String(minutes * 60), '-o', tmp, url], { encoding: 'utf8' });
     if (curl.status === 0 && existsSync(tmp)) { renameSync(tmp, file); return null; }
     rmSync(tmp, { force: true });
     return `${String(e?.cause?.code ?? e?.message ?? e).slice(0, 120)}${curl.error ? '' : `; curl: ${String(curl.stderr || '').trim().slice(0, 120)}`}`;
@@ -132,10 +134,94 @@ async function install(id) {
   return { id, ok: true, why: `installed: server/models/${e.file} (${mb(statSync(onnx).size)})` };
 }
 
+// ---------- CBCT segmentation: DentalSegmentator (nnU-Net). Code Apache 2.0, weights CC BY 4.0 as stated on its Zenodo record. Research-grade, not a medical device.
+// STATUS, said plainly: this export step was written from the published nnU-Net interfaces and has NOT been run by the authors of this script,
+// because the weights could not be downloaded where the script was written. The server engine that runs the exported file is tested with a stand in network.
+// Check the first results against the slices before relying on them.
+const DSEG = { key: 'dentalsegmentator', record: 'https://zenodo.org/api/records/10829675', page: 'https://zenodo.org/records/10829675' };
+const EXPORT_3D = `
+import glob, json, os, sys, zipfile, warnings
+warnings.filterwarnings('ignore')
+import torch
+from nnunetv2.inference.predict_from_raw_data import nnUNetPredictor
+zip_path, work, onnx_out, cfg_out, meta_in = sys.argv[1:6]
+meta = json.load(open(meta_in))
+with zipfile.ZipFile(zip_path) as z: z.extractall(work)
+plans = sorted(glob.glob(os.path.join(work, '**', 'plans.json'), recursive=True), key=len)
+if not plans: sys.exit('No plans.json inside the downloaded zip: this is not an nnU-Net model folder')
+folder = os.path.dirname(plans[0])
+folds = sorted(d for d in glob.glob(os.path.join(folder, 'fold_*')) if os.path.isdir(d))
+if not folds: sys.exit('No fold folder inside the model folder')
+fold = os.path.basename(folds[0]).split('_', 1)[1]; fold = int(fold) if fold.isdigit() else fold
+ckpt = 'checkpoint_final.pth' if os.path.exists(os.path.join(folds[0], 'checkpoint_final.pth')) else 'checkpoint_best.pth'
+p = nnUNetPredictor(tile_step_size=0.5, use_gaussian=True, use_mirroring=False, perform_everything_on_device=False, device=torch.device('cpu'), verbose=False, verbose_preprocessing=False, allow_tqdm=False)
+p.initialize_from_trained_model_folder(folder, use_folds=(fold,), checkpoint_name=ckpt)
+net = p.network; net.load_state_dict(p.list_of_parameters[0]); net.eval()
+if hasattr(net, 'decoder') and hasattr(net.decoder, 'deep_supervision'): net.decoder.deep_supervision = False
+cm = p.configuration_manager; patch = [int(v) for v in cm.patch_size]
+plans_json = json.load(open(plans[0])); ds = json.load(open(os.path.join(folder, 'dataset.json')))
+channels = len(ds.get('channel_names', ds.get('modality', {'0': 'CT'})))
+if channels != 1: sys.exit('This model expects %d input channels; the Dental Hub engine feeds one' % channels)
+if len(patch) != 3: sys.exit('This is not a 3D model')
+with torch.no_grad(): torch.onnx.export(net, torch.zeros(1, 1, *patch), onnx_out, opset_version=17, input_names=['scan'], output_names=['scores'], do_constant_folding=True)
+labels = {str(int(v)): str(k) for k, v in ds['labels'].items() if isinstance(v, int) and v > 0}
+if len(labels) != len([v for v in ds['labels'].values() if v != 0]): sys.exit('This model uses region labels, which the Dental Hub engine does not read')
+scheme = list(cm.normalization_schemes)[0]; props = plans_json['foreground_intensity_properties_per_channel']['0']
+norm = {'type': 'ct', 'clip': [float(props['percentile_00_5']), float(props['percentile_99_5'])], 'mean': float(props['mean']), 'std': float(props['std'])} if scheme == 'CTNormalization' else {'type': 'zscore'}
+cfg = dict(meta, patch=patch, spacing=[float(v) for v in cm.spacing], step=0.5, normalisation=norm, labels=labels, transpose=[int(v) for v in plans_json.get('transpose_forward', [0, 1, 2])], input_name='scan', output_name='scores',
+           nnunet={'configuration': p.configuration_manager.configuration_name if hasattr(p.configuration_manager, 'configuration_name') else '3d_fullres', 'fold': str(fold), 'checkpoint': ckpt, 'normalization_scheme': scheme,
+                   'differences': 'Resizing is linear here (nnU-Net uses a cubic spline). Mirroring at test time is off. One fold is used.'})
+json.dump(cfg, open(cfg_out, 'w'), indent=1)
+print('EXPORTED', onnx_out, patch, cfg['spacing'], labels)
+`;
+async function installDentalSegmentator() {
+  const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8')), e = (manifest.volume_engines ?? []).find((x) => x.key === DSEG.key);
+  if (!e) return { id: DSEG.key, ok: false, why: 'the manifest has no volume engine "dentalsegmentator"' };
+  console.log(`\n== ${e.name}\n   ${e.licence}. Research-grade, not a medical device.`);
+  console.log('   NOTE: this export step has not been run by the authors of this script. Check the first results against the slices.');
+  const zip = join(DIR, 'dentalsegmentator-weights.zip'), onnx = join(DIR, e.file), cfg = join(DIR, e.config); let sum = null, source = DSEG.page;
+  // 1. the weights: the list of files and their checksums is read from the Zenodo record itself, nothing is assumed
+  if (from) { if (!existsSync(from)) return { id: DSEG.key, ok: false, why: `the file ${from} does not exist` }; writeFileSync(zip, readFileSync(from)); console.log(`   weights copied from ${from}`); }
+  else {
+    let rec; try { const r = await fetch(DSEG.record, { signal: AbortSignal.timeout(60000) }); if (!r.ok) throw new Error(`the server answered ${r.status}`); rec = await r.json(); } catch (err) { return { id: DSEG.key, ok: false, why: `the Zenodo record could not be read (${String(err?.cause?.code ?? err?.message ?? err).slice(0, 120)}). Download the zip by hand from ${DSEG.page} and run again with --only dentalsegmentator --from <file>` }; }
+    const files = Array.isArray(rec.files) ? rec.files : [], f = files.find((x) => /\.zip$/i.test(String(x.key ?? x.filename ?? '')));
+    if (!f) return { id: DSEG.key, ok: false, why: `the Zenodo record lists no zip file. Download the model by hand from ${DSEG.page} and run again with --only dentalsegmentator --from <file>` };
+    const url = f.links?.self ?? f.links?.download ?? `${DSEG.page}/files/${f.key}?download=1`, size = Number(f.size ?? f.filesize) || 0, md5 = String(f.checksum ?? '').replace(/^md5:/, ''); source = url;
+    if (existsSync(zip) && size && statSync(zip).size === size) console.log('   weights already downloaded');
+    else { console.log(`   downloading ${url}${size ? ` (${mb(size)})` : ''}`); const err = await download(url, zip, 120); if (err) return { id: DSEG.key, ok: false, why: `the download failed (${err}). Download the zip by hand from ${DSEG.page} and run again with --only dentalsegmentator --from <file>` }; }
+    if (size && statSync(zip).size !== size) { rmSync(zip, { force: true }); return { id: DSEG.key, ok: false, why: 'the downloaded file does not have the size the Zenodo record gives. It was deleted' }; }
+    if (/^[0-9a-f]{32}$/.test(md5)) { const got = await new Promise((ok, bad) => { const h = createHash('md5'); createReadStream(zip).on('data', (d) => h.update(d)).on('end', () => ok(h.digest('hex'))).on('error', bad); }); if (got !== md5) { rmSync(zip, { force: true }); return { id: DSEG.key, ok: false, why: `the checksum does not match the Zenodo record (got ${got}). The file was deleted` }; } console.log('   checksum matches the Zenodo record'); }
+  }
+  sum = await sha256(zip); console.log(`   size ${mb(statSync(zip).size)}, sha256 ${sum}`);
+  if (flag('--skip-convert')) return { id: DSEG.key, ok: false, why: 'downloaded and checked; conversion skipped as asked (--skip-convert)' };
+  // 2. Python with PyTorch, nnU-Net and onnx, needed once for the conversion. The server itself never starts Python.
+  let py = null; for (const cmd of [['python3'], ['python'], ['py', '-3']]) { const v = spawnSync(cmd[0], [...cmd.slice(1), '--version'], { encoding: 'utf8' }); if (v.status === 0) { py = { cmd, version: (v.stdout || v.stderr).trim() }; break; } }
+  if (!py) return { id: DSEG.key, ok: false, why: 'the weights are downloaded, but Python was not found on this computer, and Python is needed once to convert them. Install Python 3.10 or newer from https://www.python.org, then run this script again with --only dentalsegmentator --install-tools' };
+  const has = () => spawnSync(py.cmd[0], [...py.cmd.slice(1), '-c', 'import torch, nnunetv2, onnx'], { encoding: 'utf8' }).status === 0;
+  if (!has()) {
+    if (!flag('--install-tools')) return { id: DSEG.key, ok: false, why: `the weights are downloaded, but the conversion tools are missing. Run this script again with --install-tools, or run this yourself and then run the script again:\n      ${py.cmd.join(' ')} -m pip install nnunetv2 onnx` };
+    console.log('   installing the conversion tools (nnunetv2 with PyTorch, onnx). This downloads about 2 GB the first time.');
+    const pip = spawnSync(py.cmd[0], [...py.cmd.slice(1), '-m', 'pip', 'install', 'nnunetv2', 'onnx'], { stdio: 'inherit' });
+    if (pip.status !== 0 || !has()) return { id: DSEG.key, ok: false, why: 'the conversion tools could not be installed. See the messages above' };
+  }
+  // 3. conversion: unpack, load the network on the processor, write the ONNX file and the small settings file the server reads
+  console.log(`   converting to ONNX with ${py.version} (several minutes, needs about 8 GB of free memory)`);
+  const work = join(DIR, '.dentalsegmentator'), script = join(DIR, '.export3d.py'), meta = join(DIR, '.export3d.json'); rmSync(work, { recursive: true, force: true }); mkdirSync(work, { recursive: true }); writeFileSync(script, EXPORT_3D);
+  writeFileSync(meta, JSON.stringify({ key: e.key, name: e.name, file: e.file, version: 'Zenodo record 10829675', licence: e.licence, source: e.source }));
+  const run = spawnSync(py.cmd[0], [...py.cmd.slice(1), script, zip, work, onnx, cfg, meta], { encoding: 'utf8', maxBuffer: 64 * 1048576, env: { ...process.env, nnUNet_raw: work, nnUNet_preprocessed: work, nnUNet_results: work } });
+  rmSync(script, { force: true }); rmSync(meta, { force: true }); rmSync(work, { recursive: true, force: true });
+  if (run.status !== 0 || !existsSync(onnx) || !existsSync(cfg)) { rmSync(onnx, { force: true }); rmSync(cfg, { force: true }); return { id: DSEG.key, ok: false, why: `the conversion failed: ${String(run.stderr || run.stdout).trim().split('\n').slice(-3).join(' ').slice(0, 400)}` }; }
+  const made = JSON.parse(readFileSync(cfg, 'utf8')), record = join(DIR, 'installed.json'), all = existsSync(record) ? JSON.parse(readFileSync(record, 'utf8')) : {};
+  all[e.key] = { installed_at: new Date().toISOString(), source, weights_sha256: sum, onnx_sha256: await sha256(onnx), patch: made.patch, spacing: made.spacing, labels: made.labels, converted_with: py.version };
+  writeFileSync(record, `${JSON.stringify(all, null, 1)}\n`);
+  console.log(`   window ${made.patch.join(' x ')} voxels at ${made.spacing.join(' x ')} mm, labels: ${Object.values(made.labels).join(', ')}`);
+  return { id: DSEG.key, ok: true, why: `installed: server/models/${e.file} (${mb(statSync(onnx).size)}) and server/models/${e.config}. Restart the server; the CBCT viewer then offers it under Segmentation. On a processor one scan can take many minutes` };
+}
+
 mkdirSync(DIR, { recursive: true });
 console.log('Dental Hub: AI models for internal use only. Licences and limits: docs/AI-LICENSING.md');
 console.log('Safety: a .pt file can run code when opened. This script takes it only from the named source and checks its size and checksum first.');
-const results = []; for (const id of only ? [only] : Object.keys(MODELS)) results.push(await install(id));
+const results = []; for (const id of only ? [only] : Object.keys(MODELS)) results.push(id === 'dentalsegmentator' ? await installDentalSegmentator() : await install(id));
 console.log('\nSummary');
 for (const r of results) console.log(` ${r.ok ? 'INSTALLED    ' : 'NOT INSTALLED'}  ${r.id}: ${r.why}`);
 console.log(results.some((r) => r.ok) ? '\nRestart the server. The X-ray screen will offer the installed model. Until then the rule engine and the dentist\'s own measurements keep working.' : '\nNothing was installed. The app keeps working with the rule engine and the dentist\'s own measurements.');

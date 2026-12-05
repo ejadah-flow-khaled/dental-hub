@@ -1,0 +1,10 @@
+/* Sending from the system: the small send buttons, the outbox bar and the settings tab. Uses the brand tokens of styles.css. */
+.sysend { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.sysenderr { flex-basis: 100%; color: var(--danger-ink); max-width: 340px; white-space: normal; }
+.msgstate { display: inline-flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.msgstate small { white-space: normal; max-width: 300px; }
+.campsend { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+.outboxbar { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.patmsg { margin-top: 6px; }
+.msgset h3 { margin: 0; }
+.msgset .tplrow { gap: 6px; }

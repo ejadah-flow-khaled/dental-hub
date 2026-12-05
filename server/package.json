@@ -21,6 +21,7 @@
     "cookie-parser": "^1.4.7",
     "embedded-postgres": "^19.0.0-beta.20",
     "jsonwebtoken": "^9.0.3",
+    "nodemailer": "^10.6.3",
     "onnxruntime-node": "^1.31.1",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
@@ -30,9 +31,13 @@
     "@types/cookie-parser": "^1.4.10",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
+    "@types/mailparser": "^3.9.0",
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
+    "@types/smtp-server": "^3.5.13",
     "jpeg-js": "0.4.4",
+    "mailparser": "^3.15.2",
+    "smtp-server": "^3.21.9",
     "typescript": "^7.0.2"
   }
 }

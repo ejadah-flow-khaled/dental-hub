@@ -13,6 +13,7 @@ import { FinancePage, InvoicePage } from './pages/Money';
 import { AssociatesPage, InventoryPage, LabPage } from './pages/Ops';
 import { CrmPage } from './pages/Crm';
 import { PlansPage, PublicCase, PublicPlan, PublicPortal } from './pages/Hub';
+import { PortalApp } from './pages/PortalLogin';
 import { CasesPage, DesignPage, FacultyPage, LabProdPage, OutreachPage, RadiologyPage } from './pages/Hub2';
 import { AlertsPanel, AnalyticsPage, ClockButton, TasksPanel } from './pages/Analytics';
 import { SharePage } from './pages/Imaging';
@@ -144,7 +145,7 @@ export function App() {
   // A share link is a public page: it opens without login and without the app menu.
   if (location.pathname.startsWith('/share/')) return <SharePage token={location.pathname.split('/')[2]} t={makeT(lang)} />;
   // pages for people outside the clinic, opened by a private link, with no login
-  { const [, kind, token] = location.pathname.split('/'); if (kind === 'plan' && token) return <PublicPlan token={token} />; if (kind === 'portal' && token) return <PublicPortal token={token} />; if (kind === 'case' && token) return <PublicCase token={token} />; }
+  { const [, kind, token] = location.pathname.split('/'); if (kind === 'plan' && token) return <PublicPlan token={token} />; if (kind === 'portal' && token) return <PublicPortal token={token} />; if (kind === 'p' && token) return <PortalApp code={token} />; if (kind === 'case' && token) return <PublicCase token={token} />; }
   if (err) return <div className="page"><Err msg={err} /></div>;
   if (me === undefined) return null;
   if (!me || !state) return <Login onDone={load} />;

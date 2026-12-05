@@ -10,6 +10,7 @@ import { migrate } from './db/migrate';
 import { ensureDatabase } from './db/embedded';
 import { pool } from './db/db';
 import { scheduleDaily } from './db/backup';
+import { startMessagingWorker } from './modules/messaging';
 
 export async function createApp() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn'] });
@@ -17,8 +18,10 @@ export async function createApp() {
   // File uploads arrive as the raw request body. This reader runs before the normal JSON reader, only on the upload address.
   app.use('/api/studies/:id/files', express.raw({ type: () => true, limit: '300mb' }));
   app.use('/api/pub/portal/:token/photo', express.raw({ type: () => true, limit: '15mb' }));   // a photo sent by a patient from the portal
+  app.use('/api/portal/session/photo', express.raw({ type: () => true, limit: '15mb' }));      // the same photo, sent by a patient who logged in to the portal
   app.use('/api/files/:id/analyse', express.raw({ type: () => true, limit: '20mb' }));          // the picture to analyse, sent by the viewer as plain RGB bytes
   app.use('/api/ai/face-landmarks', express.raw({ type: () => true, limit: '2mb' }));            // a face photo for the smile design tool, plain RGB bytes, at most 640 pixels a side
+  app.use('/api/pub/wa/:hook', express.raw({ type: () => true, limit: '2mb' }));                 // Meta's webhook: the signature is checked over the exact bytes received
   // The same server hands out the web app, so the browser and the desktop shell load one address.
   const web = path.join(__dirname, '../../web/dist');
   if (fs.existsSync(web)) {
@@ -39,6 +42,7 @@ if (require.main === module) {
     const port = Number(process.env.PORT || 4300);
     await app.listen(port, process.env.HOST || '0.0.0.0');
     console.log(`Dental Hub is running on http://localhost:${port}`);
+    startMessagingWorker();   // sends what waits in the outbox (email, and WhatsApp when the clinic switched it on)
     if (scheduleDaily()) console.log(`A backup is made every day in hour ${process.env.DH_BACKUP_HOUR} (clinic time), in the folder backups. The last 14 are kept.`);
   })().catch((e) => { console.error(e); process.exit(1); });
 }

@@ -151,7 +151,7 @@
    "needs_gpu": true,
    "licence": "Code Apache 2.0, weights CC BY 4.0 (as reported, Pending source)",
    "source": "https://github.com/gaudot/SlicerDentalSegmentator",
-   "reason": "Its weights are on Zenodo, which the build machine cannot reach. It needs Python with nnU-Net on the server. Without a graphics card one scan takes a long time. Install steps are in docs/AI-LICENSING.md."
+   "reason": "This older hook starts a separate Python service and stays off. The supported way runs inside this server: node scripts/fetch-models.mjs --only dentalsegmentator, then choose the trained model in the CBCT viewer."
   },
   {
    "key": "oralseg",
@@ -162,6 +162,18 @@
    "licence": "CC BY-NC 4.0 (as stated by the owner, Pending source)",
    "source": "Pending source",
    "reason": "Its weights were not downloaded and its licence page was not read from the build machine. It needs Python on the server and a graphics card. Steps are in docs/AI-LICENSING.md."
+  }
+ ],
+ "volume_engines": [
+  {
+   "key": "dentalsegmentator",
+   "name": "DentalSegmentator (CBCT: upper skull, mandible, upper teeth, lower teeth, nerve canal)",
+   "file": "dentalsegmentator.onnx",
+   "config": "dentalsegmentator.json",
+   "licence": "Code Apache 2.0, weights CC BY 4.0 (as stated on its Zenodo record, Pending source)",
+   "source": "https://github.com/gaudot/SlicerDentalSegmentator, weights: Zenodo record 10829675",
+   "install": "To install it, run on the server: node scripts/fetch-models.mjs --only dentalsegmentator --install-tools",
+   "status": "Export script and engine written; the engine is tested with a stand in network; the real weights have not been run yet."
   }
  ]
 }

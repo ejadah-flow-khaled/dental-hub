@@ -118,8 +118,8 @@ with sync_playwright() as p:
     step("24 patient portal: private page, booking request reaches the clinic", portal)
     # ---------- 25, 26
     def outreach():
-        tab(it, 1); cp = js(it, "/api/r/campaigns", "POST", {"name": f"Recall {stamp}", "body": "Hello {name}, it is time for your check up at {clinic}.", "segment": {}}); js(it, f"/api/campaigns/{cp['id']}/build", "POST")
-        it.reload(); tab(it, 1); it.wait_for_selector("table tbody tr"); it.click(f"table tbody tr:has-text('Recall {stamp}')"); it.wait_for_selector(".msglist .row"); snap(it, "26-campaign"); close(it); tab(it, 2); snap(it, "25-claims")
+        tab(it, 2); cp = js(it, "/api/r/campaigns", "POST", {"name": f"Recall {stamp}", "body": "Hello {name}, it is time for your check up at {clinic}.", "segment": {}}); js(it, f"/api/campaigns/{cp['id']}/build", "POST")
+        it.reload(); tab(it, 2); it.wait_for_selector("table tbody tr"); it.click(f"table tbody tr:has-text('Recall {stamp}')"); it.wait_for_selector(".msglist .row"); snap(it, "26-campaign"); close(it); tab(it, 3); snap(it, "25-claims")
         inv = js(it, "/api/invoices?pageSize=1")["rows"][0]; it.goto(f"{BASE}/invoices/{inv['id']}"); it.wait_for_selector(".btn"); it.click("button:has-text('e-invoice'), button:has-text('الفاتورة الإلكترونية')"); it.wait_for_selector(".modal ul li"); snap(it, "25-e-invoice")
     step("25 e-invoice document and claims, 26 campaign with prepared messages", outreach)
     # ---------- 12, 13 viewer tools; 13 score; 27 dictation

@@ -110,12 +110,13 @@ export const PERMISSIONS: { key: string; module: string; label: string; label_ar
   { key: 'settings.rooms.manage', module: 'Settings', label: 'Manage rooms and visit types', label_ar: 'إدارة الغرف وأنواع الزيارات' },
   { key: 'settings.lists.manage', module: 'Settings', label: 'Manage expense categories and treasuries', label_ar: 'إدارة بنود المصروفات والخزائن' },
   { key: 'logs.messages.view', module: 'Logs', label: 'View sent messages log', label_ar: 'عرض سجل الرسائل المرسلة' },
+  { key: 'settings.messaging.manage', module: 'Settings', label: 'Set up email and WhatsApp sending', label_ar: 'إعداد إرسال الإيميل والواتساب' },
 ];
 export const ALL_KEYS = PERMISSIONS.map((p) => p.key);
 const pick = (...prefixes: string[]) => ALL_KEYS.filter((k) => prefixes.some((p) => k === p || k.startsWith(p + '.')));
 export const DEFAULT_GROUPS: Record<string, string[]> = {
   IT: ALL_KEYS,
-  'Branch Manager': ALL_KEYS.filter((k) => !k.startsWith('settings.groups.manage')),
+  'Branch Manager': ALL_KEYS.filter((k) => !k.startsWith('settings.groups.manage') && k !== 'settings.messaging.manage'),   // mailbox and WhatsApp credentials are for IT only
   'CRM Specialist': pick('dashboard.view', 'dashboard.followup', 'calendar.view', 'appointments.create', 'appointments.edit', 'appointments.status', 'patients.view', 'patients.create', 'patients.edit', 'crm', 'messages.send', 'campaigns', 'portal', 'radiology', 'tasks', 'attendance.clock', 'lab.view', 'insurance.view', 'timeline.view'),
   Accountant: pick('dashboard.view', 'dashboard.money', 'patients.view', 'patients.view_balance', 'patients.export', 'chart.view', 'invoices', 'payments', 'claims', 'einvoice', 'labprod', 'expenses', 'treasury', 'insurance', 'associates', 'inventory.view', 'inventory.export', 'lab.view', 'lab.export', 'salaries', 'analytics', 'tasks', 'attendance.clock'),
   Doctor: pick('dashboard.view', 'calendar.view', 'appointments.status', 'patients.view', 'patients.edit', 'chart.view', 'chart.edit', 'imaging.view', 'imaging.upload', 'imaging.share', 'ai', 'cases', 'reports', 'plans', 'designs', 'faculty', 'radiology', 'labprod.view', 'portal', 'medical', 'encounters', 'perio', 'prescriptions', 'timeline.view', 'lab.view', 'lab.manage', 'insurance.view', 'tasks', 'attendance.clock'),

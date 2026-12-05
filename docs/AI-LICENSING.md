@@ -29,7 +29,8 @@ Columns as the owner asked. "Needs GPU" means a CUDA graphics card.
 |---|---|---|---|---|---|---|
 | YOLO26 Dental Detection (EuricoGVP) | https://huggingface.co/EuricoGVP/YOLO26_Dental_Detection, file `best.pt`, 44.1 MB | AGPL 3.0 or later for code and weights, read on the model card | OralXrays-9 (Chen et al., CVPR 2025), 12,688 panoramic pictures. The card states no dataset licence and says access is granted by the dataset authors. Non commercial as stated by the owner, Pending source | No | Installed by the fetch script. Converted to ONNX on the build machine on 5 December 2026 and run inside the app; proofs in `docs/screenshots/ai/app-proof-numbering-en.png` and `app-proof-bone-auto-en.png` | First choice detector on panoramic pictures: caries, lesions around roots (apical periodontitis), fillings, root canal fillings, implants, porcelain crowns, ceramic bridges, wisdom teeth, missing teeth. Default threshold 0.35 |
 | DentalXrayAI (SubGlitch1) | https://github.com/SubGlitch1/DentalXrayAI, commit 5b8b126, file `best.pt`, 44,041,881 bytes | Repository Apache 2.0. Trained with Ultralytics, so AGPL 3.0 applies as Ultralytics states | Roboflow "dental-iyn0e" version 1, CC BY 4.0 as stated by the model author, Pending source | No | Installed by the fetch script. Installed and run on the build machine | Second detector on panoramic pictures: fillings, crowns and bridges, root canal fillings, impacted teeth, root remnants, caries (weak). Default threshold 0.25 |
-| DentalSegmentator | Code https://github.com/gaudot/SlicerDentalSegmentator, weights on Zenodo record 10829675 | Code Apache 2.0, weights CC BY 4.0, as reported by a third party page and by the owner, Pending source (Zenodo cannot be reached from the build machine) | CBCT scans collected by its authors | Yes in practice. It can run on a processor, but one scan then takes very long | Documented add on. The server hook and the service wrapper are written and NOT tested | CBCT: upper jaw and skull, lower jaw, upper teeth, lower teeth, lower jaw nerve canal, as STL surfaces in the patient file |
+| DentalSegmentator | Code https://github.com/gaudot/SlicerDentalSegmentator, weights on Zenodo record 10829675 | Code Apache 2.0, weights CC BY 4.0, as reported by a third party page and by the owner, Pending source (Zenodo cannot be reached from the build machine) | CBCT scans collected by its authors | No to run: it runs inside the server on the processor, through the ONNX engine of section 6. Time per scan on a processor: not measured, Pending source; expect many minutes | Optional. Installed with `node scripts/fetch-models.mjs --only dentalsegmentator`. The export step and the engine inside the server are written; the engine is tested with a stand in network; the real weights have not been run yet. Research-grade, not a medical device | CBCT: upper jaw and skull, lower jaw, upper teeth, lower teeth, lower jaw nerve canal, as coloured overlays on the slices and STL surfaces in the patient file |
+| CBCT density rules (own code) | Own code: `server/src/core/segrules.ts`, `mcubes.ts`, `volread.ts`. The two marching cubes lookup tables are the classic public ones, copied from three.js | Own code. Tables: MIT (three.js) | None. No training | No | Built in and tested (6 automated checks in `seg.test.ts` and a browser run in English and Arabic). The automatic levels were tried on shapes made here and on the geometric phantom only, never on a patient scan | CBCT: bone, and the densest material (teeth, fillings, metal), split into upper and lower only when a clear gap exists. Teeth are not separated one by one and the nerve canal is not found |
 | OralSeg | Pending source | CC BY-NC 4.0, as stated by the owner, Pending source | Pending source | Yes | Documented add on. A manifest entry exists, switched off. No wrapper was written for it | CBCT segmentation, same hook as DentalSegmentator |
 | GEPAR3D | Hugging Face, behind an access request | CC BY-NC 4.0, as stated by the owner, Pending source | Pending source | Yes | Gated. The weights need a Hugging Face account and the approval of the model owner. We cannot request access for the owner | 3D tooth and root segmentation on CBCT. Would enter through the same hook |
 | ToothXpert | Pending source | Weights Apache 2.0, about 15 GB, as stated by the owner, Pending source | Pending source | Yes | GPU only. Ready to install on a machine with a CUDA graphics card, not on a normal clinic computer | Large dental model. Not wired in. Would need its own service entry |
@@ -55,10 +56,12 @@ Bone loss detection, tooth numbering and the nerve canal on 2D pictures: no down
 2. DentalXrayAI (SubGlitch1). Timed on the build machine, 2 processor cores: 0.6 to 0.85 seconds per panoramic picture.
 3. The dense material detector and all measurements by the dentist: instant, in the browser.
 4. Face landmarks for smile design (face-api). Timed on the build machine, 2 processor cores: 1.4 to 2.2 seconds per photo, in plain JavaScript on a helper thread, so the rest of the server keeps answering.
+5. CBCT segmentation by density rules. Timed on the build workspace of this step, 2 processor cores shared with other work, on a helper thread: the phantom (128 x 128 x 64 voxels) 1.0 second and about 90 MB of memory; a test scan of 400 x 400 x 300 voxels made by enlarging the phantom 8.9 seconds and about 0.6 GB. A real scan has more bone and more noise, so expect somewhat more.
+6. DentalSegmentator through the ONNX engine: it runs on the processor, but its time per scan is not measured (Pending source). The engine refuses a scan that would need more than 6 GB of memory and says so.
 
 ### Needs a graphics card
 
-1. DentalSegmentator: works without one only with long waits. Treat it as needing one.
+1. DentalSegmentator: not required since it runs on the processor (see above), but without one expect long waits per scan.
 2. OralSeg.
 3. GEPAR3D, and it is also gated by an access request.
 4. ToothXpert, about 15 GB.
@@ -116,35 +119,59 @@ The owner's decision to use a research model on real patients' pictures goes bey
 
 Missing from the pipeline today: automatic tooth numbering by a model (the dentist's three mark numbering guide gives estimated numbers by geometry), bone loss detection, segmentation of teeth or the nerve canal on 2D pictures, and any measurement of the model's accuracy on the clinic's own patients.
 
-For CBCT: the slice viewer shows the scan. Segmentation is the optional add on of section 6.
+For CBCT: the slice viewer shows the scan. Segmentation by density rules is built in, and a trained model is the optional add on; both are in section 6.
 
-## 6. Optional add on: DentalSegmentator on CBCT
+## 6. CBCT segmentation: density rules built in, DentalSegmentator as the optional trained model
 
-Built: the server address `POST /api/studies/:id/segment?engine=dentalsegmentator`, the manifest entry under "services" (switched off), and the wrapper `scripts/segment_service.py`. Not done: none of it was run against the real model, because Zenodo could not be reached and the build machine has no graphics card. Until it is installed the address answers 501 "This optional engine is not installed" with the reason, and nothing else is affected. This is covered by an automated test.
+Everything runs inside the Dental Hub server, on the processor, on a helper thread, one scan at a time. No other program is opened and nothing leaves the server. The dentist starts it from the CBCT slice viewer (button "Segmentation"), the screen shows queued, running with a percent, done or failed, and the state is kept in the database so it is still there after a reload.
 
-Steps on the clinic server, for someone comfortable with Python:
+### 6.1 Density rules (built in, own code)
 
-1. Install Python 3.10 or newer and, for usable speed, a CUDA graphics card with its drivers.
-2. `pip install nnunetv2 SimpleITK scikit-image numpy`
-3. Download the model zip from the DentalSegmentator record on Zenodo (record 10829675) and read its licence there.
-4. `nnUNetv2_install_pretrained_model_from_zip <the zip>` and set the folders nnU-Net asks for (`nnUNet_results` and the two others).
-5. `python3 scripts/segment_service.py`. It listens on 127.0.0.1:8765 only.
-6. In `server/models/manifest.json` set `"enabled": true` for the service `dentalsegmentator`, then restart Dental Hub.
-7. Test on the CBCT test phantom first, then on one scan whose anatomy you know, before any other use.
+1. The server reads the DICOM slices of the study (uncompressed only), in the order of their place in space. A scan of more than about 50 million voxels is averaged down (2 or 3 voxels become one in each direction) while it is read.
+2. Three brightness levels are chosen from the histogram (Otsu's method for four groups: air, soft tissue, bone, densest material). The dentist can set the bone level and the dense level by hand and run again.
+3. Dense material: connected bodies above the dense level; bodies under 4 cubic mm are dropped as specks. Bone: connected bodies at or above the bone level, without the one voxel shell around dense bodies; bodies under 100 cubic mm or under 1% of the largest are dropped.
+4. Upper and lower: dense voxels are counted per slice; only when a clear gap exists between two humps is the dense material split, body by body. With teeth in contact, or one jaw only, it is not split and the result says so.
+5. One closed surface per structure is built with marching cubes and smoothed without shrinking (Taubin's method), at most 400,000 triangles each, written as binary STL in mm.
+6. It is stored as a new study titled "Segmentation (density rules)" in the patient's file: one STL per structure and a packed label map. The slice viewer paints the structures over the three views (each can be switched off, with a see through slider) and opens the surfaces in the 3D viewer, one colour per structure.
 
-The wrapper turns the DICOM slices into one volume, calls `nnUNetv2_predict`, and writes one STL surface per structure. Dental Hub stores them as a new study titled "Segmentation" in the patient file, with a note that a research engine made it. Tools based on 3D Slicer use the same model; here it is called directly, so no outside program opens.
+Said on the screen and stored with the result: "Separated by density rules, not by a trained model. Teeth are not separated one by one, and the nerve canal is not found. Metal causes streaks that are picked up as dense material. Not a diagnosis."
+
+Limits, plainly: CBCT brightness is not calibrated like medical CT, so the automatic levels can be wrong on a real machine; they were tried only on shapes made here and on the geometric phantom. Dentin and dense bone overlap in brightness on real scans, so "dense material" will mostly be enamel, fillings and metal, and roots may fall into "bone". Volumes are voxel counts times the voxel size the files give.
+
+### 6.2 DentalSegmentator (optional, trained, research-grade, not a medical device)
+
+What is written: (a) an engine inside the server (`server/src/core/seg3d.ts`) that runs a 3D network exported to ONNX with onnxruntime-node: resizing to the model's voxel size, scaling of the values, overlapping windows with half steps and bell shaped blending as nnU-Net does, the most likely label per voxel, and the label map brought back to the grid of the scan; (b) an install step in `scripts/fetch-models.mjs` that reads the file list and checksum from the Zenodo record, downloads the zip, and uses Python once (PyTorch and nnU-Net) to write `server/models/dentalsegmentator.onnx` and the settings file `dentalsegmentator.json` (window size, voxel size, scaling values and label names, taken from the model's own plans).
+
+What is tested: the engine, with a tiny stand in network written by the tests themselves (one step, with an answer known in advance): window places against nnU-Net's published rule, blended scores equal to the formula at every voxel, labels after a change of voxel size and padding, and a whole job from DICOM files to surfaces. The stand in is not a model and is never offered to users.
+
+What is NOT done: the real DentalSegmentator weights have not been run yet, and the export step has not been run, because Zenodo is closed where this step was built. So the first results on a real scan must be checked against the slices by a dentist before any use. Known differences from nnU-Net's own inference: resizing is linear (nnU-Net uses a cubic spline), mirroring at test time is off, one fold is used. Whether the direction of the slices matches what the model was trained on is not verified.
+
+To install, on the clinic server:
+
+1. Read the licence on the Zenodo record 10829675.
+2. `node scripts/fetch-models.mjs --only dentalsegmentator --install-tools` (needs Python 3.10 or newer once; it downloads PyTorch and nnU-Net, about 2 GB, and the model zip). If the download is blocked: download the zip by hand and add `--from <the zip>`.
+3. Restart Dental Hub. In the CBCT viewer, "Segmentation" then offers the trained model beside the density rules, with the line "research-grade, not a medical device".
+4. Try it on the CBCT test phantom first, then on one scan whose anatomy you know.
+
+Until then the screen offers the density rules only and says how to install the trained model, and `POST /api/studies/:id/segmentation` with that method answers 501 "This trained model is not installed on this server". Covered by an automated test.
+
+### 6.3 The older hook
+
+`POST /api/studies/:id/segment?engine=dentalsegmentator` with `scripts/segment_service.py` (a separate Python service) is still in the code, switched off, and was never tested. The path of 6.2 replaces it, because it keeps the model inside the server.
 
 ## 7. Pending source
 
 1. Dataset licence of OralXrays-9 (the model card states none).
 2. Dataset licence page of Roboflow "dental-iyn0e" used by the SubGlitch model.
 3. Licences of DentalSegmentator weights, OralSeg, GEPAR3D, ToothXpert and PXseg, read on their own pages. They are recorded here as stated by the owner or by third party pages.
-4. The nnU-Net dataset number and label numbers of DentalSegmentator used in `scripts/segment_service.py` (written from memory of its instructions).
+4. The nnU-Net dataset number and label numbers of DentalSegmentator used in `scripts/segment_service.py` (written from memory of its instructions). The newer install step reads the label names from the model's own files instead.
 5. Whether internal use of AGPL weights creates any duty, and whether non commercial licences allow use in a private clinic. Ask a lawyer.
 6. Whether the Egyptian Drug Authority requires registration for this kind of software.
 7. The checksum of the Hugging Face `best.pt`: the fetch script prints it at the first download. Write it down and compare it on later downloads.
 8. Speed and accuracy of the first choice model on a clinic computer and on the clinic's own pictures: not measured by us.
 9. Names and licences of the picture sets used to train the two face-api weight files. The original README gives only their sizes. The weight files themselves are MIT.
+10. DentalSegmentator inside the server: that the export step works on the published zip, the time and memory per scan on a clinic processor, and whether the slice direction matches the model's training data. None of these could be checked without the weights.
+11. The automatic levels of the CBCT density rules on real scans from the clinic's own machine: not measured.
 10. Accuracy of the face landmarks on real patient photos (retractors, open mouth, glasses, tilted heads): not measured. Checked on one public domain portrait only.
 
 ## Update, 5 December 2026

@@ -19,9 +19,12 @@ import { FaceController } from './modules/face.controller';
 import { HubController } from './modules/hub.controller';
 import { LabLinkController } from './modules/lablink.controller';
 import { LabBillingController } from './modules/labbilling.controller';
+import { PortalController } from './modules/portal.controller';
+import { MessagingController } from './modules/messaging.controller';
+import { SegController } from './modules/seg.controller';
 
 @Module({
-  controllers: [AuthController, SettingsController, PatientsController, AppointmentsController, DashboardController, LogsController, ClinicalController, FinanceController, RecordsController, Money2Controller, CrmController, OpsController, AiController, FaceController, HubController, LabLinkController, LabBillingController, ResourceController],
+  controllers: [AuthController, SettingsController, PatientsController, AppointmentsController, DashboardController, LogsController, ClinicalController, FinanceController, RecordsController, Money2Controller, CrmController, OpsController, AiController, FaceController, SegController, HubController, LabLinkController, LabBillingController, PortalController, MessagingController, ResourceController],
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
 })
 export class AppModule {}
